@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../omega/connect";
-import { FakeDocsServer } from "../../data/fake";
+import { FakeDocsServer, GRACE_ID } from "../../data/fake";
 import { events, setDocsTransport } from "../../data/store";
 import { resetSigned } from "../../data/images";
 import { makeServices, THROTTLE_MS } from "./services";
@@ -36,6 +36,21 @@ describe("page services: files and images", () => {
     const now = srcs.map((src) => sv.fileUrl!({ src }));
     expect(now.every((u) => u?.startsWith("/api/v1/docs/unfurl/image?u="))).toBe(true);
     stop();
+  });
+
+  it("people for the editor's @: the bare person id (what a mention stores and the server resolves), the email for display", async () => {
+    const hits = await makeServices("p", "ENG", openers).searchPeople!("grace");
+    expect(hits).toEqual([{ id: GRACE_ID, email: "grace@exowatt.com", name: "Grace Hopper", avatar: undefined }]);
+  });
+
+  it("the person card asks by id: that person (any case), never a stored address; an unknown id is no one", async () => {
+    const sv = makeServices("p", "ENG", openers);
+    expect(await sv.searchPeople!(GRACE_ID.toUpperCase())).toEqual([{ id: GRACE_ID, email: "grace@exowatt.com", name: "Grace Hopper", avatar: undefined }]);
+    expect(s.calls).toContain(`GET __root__/api/v1/people/${GRACE_ID}`);
+    expect(await sv.searchPeople!("0190a000-0000-7000-8000-00000000dead")).toEqual([]);
+    // Not active in Omega Star: still that person (their name), marked so the chip says nobody is told.
+    s.people.set(GRACE_ID, { id: GRACE_ID, email: "grace@exowatt.com", name: "Grace Hopper", active: false });
+    expect(await sv.searchPeople!(GRACE_ID)).toEqual([{ id: GRACE_ID, email: "grace@exowatt.com", name: "Grace Hopper", avatar: undefined, active: false }]);
   });
 
   it("a refused src stays null and is never asked again", async () => {

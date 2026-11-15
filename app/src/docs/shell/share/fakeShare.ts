@@ -32,6 +32,8 @@ export interface ShareFake {
   /** Own lists of restricted pages. */
   pageAcl: Map<string, GrantIn[]>;
   requests: AccessRequest[];
+  /** Keys the server refuses in a grant body (422 docs_unknown_principals: set aside, gone from Bingo). */
+  refuses: Set<string>;
   /** Every write with its body ("PUT /pages/<id>/access"). */
   writes: { call: string; body: Record<string, unknown>; ifMatch?: string }[];
   restrict(pageId: string, grants: GrantIn[]): void;
@@ -57,6 +59,7 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     pageAcl: new Map(),
     requests: [],
     bump: () => {},
+    refuses: new Set(),
     writes: [],
     restrict: (id, grants) => (f.pageAcl.set(id, grants), (s.pages.get(id)!.meta.restricted = true)),
     setSpace: (key, grants) => void f.spaceAcl.set(key, grants),
@@ -102,10 +105,12 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
   const grantOut = (g: GrantIn): Grant => {
     const p = f.directory.find((x) => x.principal === g.principal);
     const kind = (p?.kind ?? (g.principal === "everyone" ? "everyone" : g.principal.split(":")[0])) as PrincipalKind;
-    const value = p?.value ?? g.principal.slice(g.principal.indexOf(":") + 1);
-    const label = p?.label ?? value;
-    const pr = kind === "person" ? { id: fakeId(), email: value ?? "", name: label, avatar_url: null } : null;
-    return { principal: g.principal, kind, value, label, level: g.level, person: pr, agent: null, member_count: p?.member_count ?? null };
+    // Since API.md §1 (2026-11-14) id-keyed rows carry no value: the person's email rides on their PersonRef only.
+    const value = p ? (p.value ?? null) : g.principal.slice(g.principal.indexOf(":") + 1);
+    const label = p?.label ?? value ?? "";
+    const email = p?.value ?? p?.sublabel?.split(" · ")[0] ?? value ?? "";
+    const pr = kind === "person" ? { id: p?.id ?? fakeId(), email, name: label, avatar_url: null } : null;
+    return { principal: g.principal, kind, value, label, level: g.level, person: pr, agent: null, member_count: p?.member_count ?? null, ...(p?.gone ? { gone: true } : {}) };
   };
 
   const pageAccess = (id: string): PageAccess => {
@@ -136,6 +141,8 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
   const record = (call: string, { if_match, ...body }: Record<string, unknown>) => f.writes.push({ call, body: structuredClone(body), ...(if_match ? { ifMatch: String(if_match) } : {}) });
   const grantsOf = (b: Record<string, unknown>): GrantIn[] => {
     const gs = Array.isArray(b.grants) ? (b.grants as GrantIn[]) : [];
+    const bad = gs.map((g) => g.principal).filter((k) => f.refuses.has(k)).sort();
+    if (bad.length) throw new ConnectError({ status: 422, code: "docs_unknown_principals", message: "Unknown principals", hint: "Pick them again from GET /principals.", body: { error: { code: "docs_unknown_principals", principals: bad } } });
     if (gs.some((g) => typeof g.principal !== "string" || !g.principal || !LEVELS.includes(g.level))) throw fail(400, "bad_request", "A grant needs a principal and a level", "Use a key from GET /principals.");
     return gs.map((g) => ({ principal: g.principal, level: g.level }));
   };

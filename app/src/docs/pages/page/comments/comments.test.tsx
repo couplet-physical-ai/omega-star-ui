@@ -5,16 +5,20 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../../omega/connect";
-import { FakeDocsServer } from "../../../data/fake";
+import { FakeDocsServer, GRACE_ID } from "../../../data/fake";
 import { setDocsTransport } from "../../../data/store";
 import type { Anchor, Level, PersonRef } from "../../../data/types";
 import { pmSchema } from "../../../schema/pm";
 import type { DocEditorApi, InlineThread, SelectionInfo } from "../../../shell/editorApi";
 import { CommentsPanel, startInlineComment, useCommentCount, useInlineThreads } from ".";
 import { bodyToDraft, mentionQuery, textToBody } from "./body";
+import { CommentBody, resolvedName } from "./CommentBody";
+import { DocStatic } from "../../../editor/static";
+import { NOT_LINKED } from "../../../editor/mentionText";
 import { installCommentRoutes, seedComment } from "./fakeComments";
 import { resetCommentsUi, setOrphans } from "./store";
 
+const MARY_ID = "0190a000-0000-7000-8000-0000000000c3";
 const GRACE: PersonRef = { id: "0190a000-0000-7000-8000-0000000000b2", email: "grace@exowatt.com", name: "Grace Hopper", avatar_url: null };
 const SEL: SelectionInfo = { text: "the boiler valve", empty: false, blockIds: ["bAAAAAAAAA"], from: 4, to: 20 };
 
@@ -68,11 +72,11 @@ afterEach(() => {
 
 describe("comment bodies", () => {
   it("one paragraph per line, picked mentions and bare links, all valid in the docs schema", () => {
-    const body = textToBody("Thanks @Grace Hopper!\n\nSee https://exowatt.com/x. Ping @Nobody", [{ id: "person:grace@exowatt.com", email: "grace@exowatt.com", label: "Grace Hopper" }]);
+    const body = textToBody("Thanks @Grace Hopper!\n\nSee https://exowatt.com/x. Ping @Nobody", [{ id: GRACE_ID, label: "Grace Hopper" }]);
     expect(body.content?.map((p) => p.type)).toEqual(["paragraph", "paragraph", "paragraph"]);
     expect(body.content?.[0].content).toEqual([
       { type: "text", text: "Thanks " },
-      { type: "mention", attrs: { id: "person:grace@exowatt.com", email: "grace@exowatt.com", label: "Grace Hopper" } },
+      { type: "mention", attrs: { id: GRACE_ID, label: "Grace Hopper" } },
       { type: "text", text: "!" },
     ]);
     expect(body.content?.[1].content).toBeUndefined();
@@ -81,6 +85,35 @@ describe("comment bodies", () => {
     expect(bodyToDraft(body).text).toBe("Thanks @Grace Hopper!\n\nSee https://exowatt.com/x. Ping @Nobody");
     expect(mentionQuery("hi @gra", 7)).toEqual({ start: 3, q: "gra" });
     expect(mentionQuery("mail a@b", 8)).toBeNull();
+  });
+
+  it("mention identity (API.md §8): only a bare person id names someone; nothing is unwrapped or upgraded on read", () => {
+    const MARY = "0190a000-0000-7000-8000-0000000000b2";
+    const body = textToBody("Over to @Mary Jackson and @Old Grace", [{ id: MARY, label: "Mary Jackson" }, { id: "person:grace@exowatt.com", label: "Old Grace" }]);
+    expect(body.content?.[0].content).toEqual([
+      { type: "text", text: "Over to " },
+      { type: "mention", attrs: { id: MARY, label: "Mary Jackson" } },
+      { type: "text", text: " and @Old Grace" },
+    ]);
+    expect(() => validate(body)).not.toThrow();
+    expect(bodyToDraft(body)).toEqual({ text: "Over to @Mary Jackson and @Old Grace", mentions: [{ id: MARY, label: "Mary Jackson" }] });
+    // Stored nodes whose id isn't a bare uuid read as naming nobody: never turned into a working mention.
+    const stored = { type: "doc", content: [{ type: "paragraph", content: [
+      { type: "mention", attrs: { id: `person:${MARY}`, email: null, label: "Wrapped" } },
+      { type: "mention", attrs: { id: "person:grace@exowatt.com", email: "grace@exowatt.com", label: "Addressed" } },
+      { type: "mention", attrs: { id: null, email: "grace@exowatt.com", label: "Address only" } },
+    ] }] };
+    expect(bodyToDraft(stored).mentions).toEqual([]);
+    const { container } = render(<CommentBody body={stored} text="" />);
+    expect([...container.querySelectorAll(".cm-mention")]).toHaveLength(0);
+    const none = [...container.querySelectorAll(".cm-mention-none")];
+    expect(none.map((n) => n.firstChild?.textContent)).toEqual(["@Wrapped", "@Addressed", "@Address only"]);
+    // The editor's sentence (views/inline NOT_LINKED), on hover and read out after the name.
+    expect(none.every((n) => n.getAttribute("title") === "Not linked to a person, so no one is notified")).toBe(true);
+    expect(none[0].textContent).toBe("@Wrapped, not linked to a person, so no one is notified");
+    // A person id in capitals is still a person id (read lowercase, as the editor reads it); no email is written.
+    const caps = { type: "doc", content: [{ type: "paragraph", content: [{ type: "mention", attrs: { id: MARY.toUpperCase(), email: null, label: "Mary" } }] }] };
+    expect(bodyToDraft(caps).mentions).toEqual([{ id: MARY, label: "Mary" }]);
   });
 });
 
@@ -115,6 +148,126 @@ describe("CommentsPanel", () => {
     expect(seen.count).toBe(1);
   });
 
+  it("a comment by an agent writing for no person (candidate A): the agent's name and glyph, no 'via', never 'Someone'", async () => {
+    const SCRIBE = { id: "0190a000-0000-7000-8000-00000000a9e1", name: "Scribe" };
+    const t = seedComment(s, pageId, { text: "Summary posted", author: null, agent: SCRIBE });
+    render(<Harness />);
+    await screen.findByText("Summary posted");
+    const el = thread(t.id)!;
+    expect(el.getAttribute("aria-label")).toBe("Comment by Scribe");
+    expect(document.getElementById(el.getAttribute("aria-describedby")!)!.textContent).toBe("Summary posted");
+    expect(el.querySelector(".cm-name")!.textContent).toBe("Scribe");
+    expect(el.querySelector(".cm-via")).toBeNull();
+    expect(el.querySelector(".dx-avatar-agent")).toBeTruthy();
+    expect(el.textContent).not.toMatch(/Someone|undefined|null/);
+    expect(box("Reply to Scribe")).toBeTruthy();
+  });
+
+  it("a comment stored without its audit entry (docs_write_unaudited): shown once, the box empty, nothing to send again", async () => {
+    render(<Harness />);
+    await screen.findByText("No comments yet");
+    const el = box("Comment on this page");
+    fireEvent.focus(el);
+    type(el, "Audit-less note");
+    s.unauditedNext = /^POST \/pages\/[^/]+\/comments$/;
+    send(el);
+    await waitFor(() => expect(document.querySelectorAll(".cm-thread")).toHaveLength(1));
+    await screen.findByText("Audit-less note");
+    await new Promise((r) => setTimeout(r, 30));
+    expect([el.value, document.querySelectorAll(".cm-thread").length, s.comments.length]).toEqual(["", 1, 1]);
+    expect(s.calls.filter((c) => /^POST \/pages\/[^/]+\/comments$/.test(c))).toHaveLength(1);
+    expect(document.querySelector(".cm-error")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Try again|Retry/ })).toBeNull();
+  });
+
+  describe("a mention's name is the person its id resolves to, never the stored label", () => {
+    const ALICE_LABEL = "Alice Jones";
+    const said = (id: string, label = ALICE_LABEL) => {
+      const body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Ask " }, { type: "mention", attrs: { id, email: null, label } }] }] };
+      return seedComment(s, pageId, { text: "Ask", body, body_text: `Ask @${label}` });
+    };
+    const chip = async (t: { id: string }, cls: string) => {
+      await waitFor(() => expect(thread(t.id)?.querySelector(`.${cls}`)).toBeTruthy());
+      return thread(t.id)!.querySelector<HTMLElement>(`.${cls}`)!;
+    };
+
+    it("the id resolves (label says someone else): the reader sees and hears the resolved name; the label only while it loads", async () => {
+      s.latency = 40;
+      const t = said(GRACE_ID);
+      render(<Harness />);
+      const pending = await chip(t, "cm-mention");
+      expect([pending.textContent, pending.getAttribute("aria-busy")]).toEqual([`@${ALICE_LABEL}`, "true"]);
+      await waitFor(() => expect(thread(t.id)!.querySelector(".cm-mention")!.textContent).toBe("@Grace Hopper"));
+      const el = thread(t.id)!.querySelector(".cm-mention")!;
+      expect([el.getAttribute("aria-busy"), el.getAttribute("title")]).toEqual([null, null]);
+      expect(thread(t.id)!.querySelector(".cm-body")!.textContent).not.toContain(ALICE_LABEL);
+      // Spoken: the thread is described by the body as drawn (not body_text, which carries the stored label).
+      const th = thread(t.id)!;
+      expect([th.getAttribute("aria-label"), document.getElementById(th.getAttribute("aria-describedby")!)!.textContent]).toEqual(["Comment by Ada Lovelace", "Ask @Grace Hopper"]);
+      // Editing it: the draft names the resolved person, with the same id.
+      expect(bodyToDraft(t.body, t.body_text, resolvedName)).toEqual({ text: "Ask @Grace Hopper", mentions: [{ id: GRACE_ID, label: "Grace Hopper" }] });
+    });
+
+    it("legacy mentions that stored an address show none: the thread, its spoken text, the edit draft and the page reader", async () => {
+      const ADDRESS = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
+      const body = { type: "doc", content: [{ type: "paragraph", content: [
+        { type: "mention", attrs: { id: GRACE_ID, email: "grace@exowatt.com", label: "" } },
+        { type: "text", text: " " },
+        { type: "mention", attrs: { id: null, email: "ada@exowatt.com", label: "Ada" } },
+        { type: "text", text: " " },
+        { type: "mention", attrs: { id: null, email: "x@exowatt.com", label: "" } },
+      ] }] };
+      s.latency = 40;
+      const t = seedComment(s, pageId, { text: "x", body, body_text: "@Grace Hopper @Ada @someone" });
+      render(<Harness />);
+      // While the id resolves, and after: never the address.
+      const busy = await chip(t, "cm-mention");
+      expect(busy.textContent).toBe("@someone");
+      await waitFor(() => expect(thread(t.id)!.querySelector(".cm-mention")!.textContent).toBe("@Grace Hopper"));
+      const th = thread(t.id)!;
+      // Label-only and empty: grey, "@Label" / "@someone", said as naming nobody.
+      expect([...th.querySelectorAll(".cm-mention-none")].map((e) => [e.firstChild!.textContent, e.getAttribute("title")])).toEqual([["@Ada", NOT_LINKED], ["@someone", NOT_LINKED]]);
+      expect(th.textContent).not.toMatch(ADDRESS);
+      expect(document.getElementById(th.getAttribute("aria-describedby")!)!.textContent).not.toMatch(ADDRESS);
+      const draft = bodyToDraft(t.body, t.body_text, resolvedName);
+      expect(draft.text).toBe("@Grace Hopper @Ada @someone");
+      expect(JSON.stringify(draft)).not.toMatch(ADDRESS);
+      // The page reader (DocStatic) draws the same nodes without one either.
+      const page = render(<DocStatic doc={body} width="narrow" />);
+      expect(page.container.textContent).not.toMatch(ADDRESS);
+      expect(page.container.textContent).toContain("@Ada");
+    });
+
+    it("an id no one has: the stored label, marked like an id-less mention (names nobody this reader can verify)", async () => {
+      const t = said("0190a000-0000-7000-8000-00000000dead");
+      render(<Harness />);
+      const el = await chip(t, "cm-mention-none");
+      expect([el.firstChild?.textContent, el.getAttribute("title"), el.textContent]).toEqual([`@${ALICE_LABEL}`, "Omega Star can't confirm who this names", `@${ALICE_LABEL}, omega star can't confirm who this names`]);
+      expect(thread(t.id)!.querySelector(".cm-mention")).toBeNull();
+    });
+
+    it("a lookup the server refuses (403, 401, an outage): the same as unknown, nothing shown beyond the stored label", async () => {
+      s.people.set(MARY_ID, { id: MARY_ID, email: "mary@exowatt.com", name: "Mary Jackson", active: true });
+      s.on("GET", /^__root__\/api\/v1\/people\//, () => {
+        throw new ConnectError({ status: 403, code: "forbidden", message: "Mary Jackson <mary@exowatt.com> is hidden", hint: "" });
+      });
+      const t = said(MARY_ID);
+      render(<Harness />);
+      const el = await chip(t, "cm-mention-none");
+      expect(el.getAttribute("title")).toBe("Omega Star can't confirm who this names");
+      expect(thread(t.id)!.textContent).not.toMatch(/Mary|mary@/);
+    });
+
+    it("a person not active in Omega Star: their resolved name (not the label), quiet, and nobody is told", async () => {
+      s.people.set(MARY_ID, { id: MARY_ID, email: "mary@exowatt.com", name: "Mary Jackson", active: false });
+      const t = said(MARY_ID);
+      render(<Harness />);
+      const el = await chip(t, "cm-mention-none");
+      expect([el.firstChild?.textContent, el.getAttribute("title")]).toEqual(["@Mary Jackson", "Not active in Omega Star, so no one is notified"]);
+      expect(thread(t.id)!.textContent).not.toContain(ALICE_LABEL);
+    });
+  });
+
   it("replies to a thread, under its first comment", async () => {
     const root = seedComment(s, pageId, { text: "Who owns the valve?", author: GRACE });
     render(<Harness />);
@@ -127,6 +280,26 @@ describe("CommentsPanel", () => {
     const t = thread(root.id)!;
     expect(within(t).getByText("Ops does")).toBeTruthy();
     expect(seen.count).toBe(1);
+  });
+
+  it("an arrow pressed the moment the people arrive keeps its choice (no reset racing it on a busy box)", async () => {
+    render(<Harness />);
+    await screen.findByText("No comments yet");
+    const el = box("Comment on this page");
+    fireEvent.focus(el);
+    let pressed = false;
+    // The key lands in the same task as the list's first paint, before React's after-paint work.
+    const watch = new MutationObserver(() => {
+      if (pressed || !document.querySelector('[role="option"]')) return;
+      pressed = true;
+      fireEvent.keyDown(el, { key: "ArrowDown" });
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    type(el, "Thanks @a");
+    await waitFor(() => expect(pressed).toBe(true));
+    watch.disconnect();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getByRole("option", { name: /Grace Hopper/ }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("@mention autocomplete: arrows and Enter pick a person; the body carries a mention node the schema accepts", async () => {
@@ -146,7 +319,8 @@ describe("CommentsPanel", () => {
     send(el);
     await waitFor(() => expect(s.comments).toHaveLength(1));
     const body = s.comments[0].body as { content: { content: unknown[] }[] };
-    expect(body.content[0].content).toContainEqual({ type: "mention", attrs: { id: "person:grace@exowatt.com", email: "grace@exowatt.com", label: "Grace Hopper" } });
+    // The bare person id the server resolves (a `person:` key would notify nobody); no email from an id-keyed row.
+    expect(body.content[0].content).toContainEqual({ type: "mention", attrs: { id: GRACE_ID, label: "Grace Hopper" } });
     expect(() => validate(body)).not.toThrow();
     const mention = await screen.findByText("@Grace Hopper");
     expect(mention.className).toBe("cm-mention");

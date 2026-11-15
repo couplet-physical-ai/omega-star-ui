@@ -3,7 +3,7 @@
 
 import { useMemo, type RefObject } from "react";
 import { createPage, movePage, renamePage, restorePage, trashPage } from "../../../data/actions";
-import { moveRefusal, movesMore, ONLY_ADMIN_MOVES, type MoveRefusal } from "../../../data/codeWords";
+import { moveRefusal, movesMore, ONLY_ADMIN_MOVES, savedAnyway, type MoveRefusal } from "../../../data/codeWords";
 import { paths } from "../../../data/client";
 import { cache, docs } from "../../../data/store";
 import { heightOf, tooDeep, type Row, type TreeIndex } from "../../../data/tree";
@@ -38,7 +38,7 @@ export interface TreeNow {
   maxDepth: number | null;
 }
 
-const settled = (p: Promise<unknown>) => p.then(() => true, () => false);
+const settled = (p: Promise<unknown>) => p.then(() => true, savedAnyway);
 
 function putTitle(space: string, id: string, title: string) {
   const key = paths.tree(space);
@@ -81,7 +81,7 @@ export function useTreeWrites(space: string, now: RefObject<TreeNow>, ui: TreeUi
       if (deep(parent, parent, 1, "Couldn't add the page.")) return;
       const id = uuidv7();
       const made = createPage({ id, space, parent, title: "" });
-      made.catch((e) => ui.setNotice(error(parent, "Couldn't add the page.", e)));
+      made.catch((e) => savedAnyway(e) || ui.setNotice(error(parent, "Couldn't add the page.", e)));
       const row = cache.peek<SpaceTree>(paths.tree(space))?.nodes.find((n) => n.id === id);
       if (!row) return;
       making.set(row.id, made);

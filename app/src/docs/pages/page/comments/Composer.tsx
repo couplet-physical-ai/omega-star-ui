@@ -6,10 +6,12 @@ import { AlertCircle } from "lucide-react";
 import { keys } from "../../../../ui/human";
 import { docs } from "../../../data/store";
 import type { Principal } from "../../../data/types";
+import { personId } from "../../../data/people";
 import { Avatar } from "../../../shell/ui";
 import { mentionQuery, textToBody, type MentionPick, type PMNode } from "./body";
 import { cx } from "./ctx";
 import { errorWords } from "./model";
+import { savedAnyway as isSaved } from "../../../data/codeWords";
 
 export interface ComposerDraft {
   text: string;
@@ -47,7 +49,7 @@ function usePeople(q: string | null): Principal[] {
     let live = true;
     const t = setTimeout(() => {
       docs().principals(q, "person").then(
-        (r) => live && setHits(r.items.filter((p) => p.kind === "person" && !!p.value).slice(0, MAX_HITS)),
+        (r) => live && setHits(r.items.filter((p) => p.kind === "person" && personId(p)).slice(0, MAX_HITS)),
         () => live && setHits([]),
       );
     }, 120);
@@ -69,8 +71,10 @@ function useMentionList(text: string, caret: number) {
   }, [none]);
   const asking = mq && mq.start !== dismissed ? mq : null;
   const hits = usePeople(asking ? asking.q : null);
-  const [active, setActive] = useState(0);
-  useEffect(() => setActive(0), [hits]);
+  // The choice belongs to the hits it was made in: new hits start at the first, with no effect to race an arrow key.
+  const [pick, setPick] = useState<{ hits: Principal[]; i: number }>({ hits, i: 0 });
+  const active = pick.hits === hits ? pick.i : 0;
+  const setActive = (i: number) => setPick({ hits, i });
   const open = !!asking && hits.length > 0;
   return { mq: asking, hits, open, active: Math.min(active, Math.max(0, hits.length - 1)), setActive, dismiss: () => setDismissed(mq?.start ?? null) };
 }
@@ -87,6 +91,7 @@ export function Composer(p: ComposerProps) {
   const [mentions, setMentions] = useState<MentionPick[]>(p.initialMentions ?? []);
   const [caret, setCaret] = useState(text.length);
   const [error, setError] = useState<string | null>(p.initialError ?? null);
+  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -109,7 +114,9 @@ export function Composer(p: ComposerProps) {
   }, [text, open]);
 
   const pick = (who: Principal) => {
-    if (!list.mq || !who.value) return;
+    // A mention names a person by id alone (API.md §8): a row without one can't be mentioned.
+    const id = personId(who);
+    if (!list.mq || !id) return;
     list.dismiss();
     const insert = `@${who.label} `;
     const next = text.slice(0, list.mq.start) + insert + text.slice(caret);
@@ -117,7 +124,7 @@ export function Composer(p: ComposerProps) {
     setText(next);
     setCaret(at);
     placeCaret.current = at;
-    setMentions((ms) => (ms.some((m) => m.email === who.value) ? ms : [...ms, { id: who.principal, email: who.value!, label: who.label }]));
+    setMentions((ms) => (ms.some((m) => m.id === id) ? ms : [...ms, { id, label: who.label }]));
   };
 
   const reset = () => {
@@ -130,12 +137,15 @@ export function Composer(p: ComposerProps) {
     if (!text.trim() || busy) return;
     const d: ComposerDraft = { text, mentions, body: textToBody(text, mentions) };
     setError(null);
+    setSaved(false);
     if (clearOnSend) reset();
     else setBusy(true);
     try {
       await p.onSubmit(d);
     } catch (e) {
       if (!live.current) return;
+      // Stored, only its audit entry isn't (docs_write_unaudited): nothing to send again, so the box stays empty.
+      if (isSaved(e)) return void (reset(), setError(null), setSaved(true));
       if (clearOnSend) restore(d);
       setError(errorWords(e));
     } finally {
@@ -205,6 +215,7 @@ export function Composer(p: ComposerProps) {
         />
         {list.open && <MentionList id={listId} hits={list.hits} active={list.active} onPick={pick} onHover={list.setActive} />}
       </div>
+      {saved && !error && <p className="cm-saved" role="status">Your comment was saved.</p>}
       {error && (
         <p className="cm-error" id={errId} role="alert">
           <AlertCircle size={13} aria-hidden />
@@ -238,7 +249,7 @@ function MentionList({ id, hits, active, onPick, onHover }: { id: string; hits: 
           onMouseEnter={() => onHover(i)}
           onClick={() => onPick(h)}
         >
-          <Avatar person={{ name: h.label, email: h.value ?? "", avatar_url: h.avatar_url }} size={20} />
+          <Avatar person={{ name: h.label, email: h.value ?? h.sublabel ?? "", avatar_url: h.avatar_url }} size={20} />
           <span className="cm-mention-name">{h.label}</span>
           {h.sublabel && <span className="cm-mention-sub">{h.sublabel}</span>}
         </li>

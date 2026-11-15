@@ -7,9 +7,10 @@ import { renamePage, updatePage } from "../../data/actions";
 import type { LiveDoc } from "../../data/liveDoc";
 import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
-import { Ago, Avatar, personLabel } from "../../shell/ui";
+import { Ago, Avatar, personLabel, writerLabel } from "../../shell/ui";
 import type { DocUser } from "../../shell/editorApi";
 import { usePresence } from "./presence";
+import { PresenceRow, whoOf, type CollabApi } from "./PresenceRow";
 import { IconPicker } from "./actions/IconPicker";
 import { CUT_WHY } from "../../data/codeWords";
 
@@ -29,9 +30,14 @@ export interface PageHeaderProps {
   roomLine?: ReactNode;
   /** The editor locked itself (content it cannot show): no toolbar is coming. */
   locked?: boolean;
+  /** Jump to and follow others' carets (the live editor's API; null for static readers). */
+  collab?: CollabApi | null;
+  /** The awareness client this window follows (the editor's onFollowChange), and how the header starts or stops it. */
+  following?: number | null;
+  onFollow?(client: number | null): void;
 }
 
-export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorFailed = false, roomLine, locked = false }: PageHeaderProps) {
+export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, editorFailed = false, roomLine, locked = false, collab = null, following = null, onFollow }: PageHeaderProps) {
   const slot = useToolbarSlot(toolbarSlotRef);
   // An editable editor always draws its toolbar here, so the room is held from the first paint and given back only
   // on a definite signal: read-only (Docs updating, the server's word) or the editor's code failing to load.
@@ -39,7 +45,7 @@ export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, edit
   const reserve = canEdit && !notice && !locked && !state?.readOnly;
   return (
     <>
-      <Head page={page} live={live} state={state} me={me} notice={notice} roomLine={roomLine} />
+      <Head page={page} live={live} state={state} me={me} notice={notice} roomLine={roomLine} collab={collab} following={following} onFollow={onFollow} />
       {toolbarSlotRef && canEdit && !editorFailed && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
       {canEdit && editorFailed && reserve && <EditorFailed />}
     </>
@@ -78,8 +84,9 @@ function useToolbarSlot(onSlot: PageHeaderProps["toolbarSlotRef"]) {
   return { ref, filled };
 }
 
-function Head({ page, live, state, me, notice, roomLine }: Omit<PageHeaderProps, "toolbarSlotRef" | "editorFailed" | "locked">) {
+function Head({ page, live, state, me, notice, roomLine, collab = null, following = null, onFollow }: Omit<PageHeaderProps, "toolbarSlotRef" | "editorFailed" | "locked">) {
   const others = usePresence(live?.provider.awareness ?? null, me.id);
+  const followed = following === null ? null : (others.find((p) => p.client === following) ?? null);
   return (
     <header className="dx-head">
       <PageIcon page={page} />
@@ -94,7 +101,7 @@ function Head({ page, live, state, me, notice, roomLine }: Omit<PageHeaderProps,
         )}
         <span className="dx-meta-item">
           Updated <Ago ts={page.edited_at} />
-          {page.updated_by && page.updated_by.id !== page.owner?.id && <> by {personLabel(page.updated_by)}</>}
+          {page.updated_by_agent && !page.updated_by ? <> by {writerLabel(null, page.updated_by_agent)}</> : page.updated_by && page.updated_by.id !== page.owner?.id && <> by {personLabel(page.updated_by)}</>}
         </span>
         {page.verified && (
           <span className="dx-meta-item dx-verified" title={`Verified by ${personLabel(page.verified.by)}`}>
@@ -107,18 +114,10 @@ function Head({ page, live, state, me, notice, roomLine }: Omit<PageHeaderProps,
           </span>
         )}
         <LiveWord state={state} level={page.my_level} />
-        {others.length > 0 && (
-          <span className="dx-meta-item dx-here" aria-label={`Here now: ${others.map((p) => p.name).join(", ")}`}>
-            {others.slice(0, 5).map((p) => (
-              <span key={`${p.id}:${p.agent ?? ""}`} className="dx-here-face" title={p.agent ? `${p.agent} for ${p.name}` : p.name}>
-                <Avatar person={{ name: p.agent ?? p.name, email: p.email, avatar_url: p.avatar }} size={20} />
-                <span className="dx-here-dot" style={{ background: p.color }} aria-hidden />
-              </span>
-            ))}
-            {others.length > 5 && <span className="dx-here-more">+{others.length - 5}</span>}
-          </span>
-        )}
+        {live?.keptSent() && <span className="dx-meta-item">Changes kept on this computer were sent</span>}
+        <PresenceRow others={others} api={collab} following={following} onFollow={(c) => onFollow?.(c)} />
       </div>
+      {followed && <p className="dx-following" role="status">Following {whoOf(followed)} · Esc to stop</p>}
       {notice && (
         <p className="dx-notice" role="status">
           <Info size={14} aria-hidden /> {notice}
@@ -168,18 +167,31 @@ function CutLine() {
 }
 
 /** Only what's worth saying: offline (edits kept here), read-only, or the page gone. */
-const SAVING_WORD = { pending: "Saving", saved: "Saved", behind: "Not saved, reconnecting", lost: "Not saved" } as const;
+const SAVING_WORD = { pending: "Saving", saved: "Saved", behind: "Not saved, reconnecting", lost: "Not saved", unknown: "Not confirmed" } as const;
+
+export type RoomWord = "level" | "gone" | "busy" | "notSaved" | "saving" | "offline";
+
+/** Which word the meta row says, first match wins: what needs the person to act (their level, a shut room, too many
+ *  tabs) before "Not saved", which holds through a retry's drops; then the save word; then plain offline. */
+export function roomWord(state: LiveState | null, level: Page["my_level"]): RoomWord {
+  if (!atLeast(level, "edit")) return "level";
+  if (state?.status === "gone") return "gone";
+  if (state?.busy) return "busy";
+  if (state?.refused !== undefined) return "notSaved";
+  if (state?.readOnly) return "level";
+  if (state?.saving === "behind" || state?.saving === "lost") return "notSaved";
+  return !state || state.status === "live" || state.status === "connecting" ? "saving" : "offline";
+}
 
 function LiveWord({ state, level }: { state: LiveState | null; level: Page["my_level"] }) {
-  if (!atLeast(level, "edit")) return <span className="dx-meta-item">{level === "comment" ? "You can comment" : "View only"}</span>;
-  if (state?.status === "gone") return null;
-  // A refused update: "Not saved" through the rejoins (the room line says why and offers the text).
-  if (state?.refused !== undefined && state.saving === "lost") return <SavingWord state={state} />;
-  if (!state || state.status === "live" || state.status === "connecting") return <SavingWord state={state} />;
-  if (state.busy) return <TooManyTabs unsent={state.unsent} />;
+  const word = roomWord(state, level);
+  if (word === "level") return <span className="dx-meta-item">{level === "comment" ? "You can comment" : "View only"}</span>;
+  if (word === "gone") return null;
+  if (word === "busy") return <TooManyTabs unsent={!!state?.unsent} />;
+  if (word === "notSaved" || word === "saving") return <SavingWord state={state} />;
   return (
     <span className="dx-meta-item dx-offline" title="Your edits are kept on this computer and sync when the connection is back.">
-      <CloudOff size={13} aria-hidden /> Offline{state.unsent ? ", edits saved here" : ""}
+      <CloudOff size={13} aria-hidden /> Offline{state?.unsent ? ", edits saved here" : ""}
     </span>
   );
 }
@@ -195,13 +207,20 @@ function TooManyTabs({ unsent }: { unsent: boolean }) {
   );
 }
 
+const NOT_SAVED_TIP = "The server hasn't stored your latest edits. Omega Star keeps sending them; they're kept on this computer meanwhile.";
+const UNCONFIRMED_TIP = "This Omega Star server doesn't confirm what it stores, so Docs can't say your edits are saved. They're kept on this computer.";
+const NO_NETWORK_TIP = "No connection; kept on this computer. They're sent when the connection is back.";
+/** The browser itself says there is no network (the word stays "Not saved"; only the hover says why). */
+const noNetwork = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
 /** Saved only once the room confirmed it (data/saved.ts), never because a socket is open. */
 function SavingWord({ state }: { state: LiveState | null }) {
   const s = state?.saving;
   if (!s) return null;
   const bad = s === "behind" || s === "lost";
+  const tip = bad ? (noNetwork() ? NO_NETWORK_TIP : NOT_SAVED_TIP) : s === "unknown" ? UNCONFIRMED_TIP : undefined;
   return (
-    <span className={`dx-meta-item${bad ? " dx-offline" : ""}`} role="status">
+    <span className={`dx-meta-item${bad ? " dx-offline" : ""}`} role="status" title={tip}>
       {bad && <CloudOff size={13} aria-hidden />} {SAVING_WORD[s]}
     </span>
   );

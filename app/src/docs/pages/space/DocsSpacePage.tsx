@@ -5,6 +5,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import { Archive, ExternalLink, Plus, Settings, Share2, Star } from "lucide-react";
 import type { PageProps } from "../../../pages/types";
 import { createPage, setSpaceStar } from "../../data/actions";
+import { savedAnyway } from "../../data/codeWords";
 import { paths } from "../../data/client";
 import { useDocsQuery, useSpace, useTree } from "../../data/hooks";
 import { cache } from "../../data/store";
@@ -128,22 +129,22 @@ function SpaceHeader({ space, open, onShare, onSettings }: { space: DocSpace; op
 /** A new, empty top-level page, opened as soon as the server has it. */
 function NewPage({ space, open }: { space: DocSpace; open: Open }) {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
   const go = async () => {
     setBusy(true);
-    setFailed(false);
+    setSaid(null);
     try {
       const page = await createPage({ space: space.key, parent: null, title: "" });
       open(docsRef.page(space.key, page.id));
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      setSaid(savedAnyway(e) ? "The page was made: it's in the page tree." : "The page wasn't created. Try again.");
     } finally {
       setBusy(false);
     }
   };
   return (
     <>
-      {failed && <span className="dv-form-error" role="alert">The page wasn't created. Try again.</span>}
+      {said && <span className="dv-form-error" role="alert">{said}</span>}
       <button type="button" className="btn primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void go()}>
         <Plus aria-hidden /> New page
       </button>

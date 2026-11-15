@@ -11,7 +11,9 @@ import { setDocsOwner } from "../../../shell/docsHost";
 import { installViewRoutes } from "../home/fakeViews";
 import { viewProps } from "../home/viewTesting";
 import { makeServices } from "../page/services";
-import { retryBusy } from "../../data/client";
+import { docsApi, retryBusy } from "../../data/client";
+import type { DocsTransport } from "../../data/transport";
+import { codeWords } from "../../data/codeWords";
 import type { PageProps } from "../../../pages/types";
 import DocsSearchPage from "./DocsSearchPage";
 
@@ -154,10 +156,51 @@ describe("the one silent retry's wait (API.md §1 error.retry_after_s)", () => {
   it("the server's seconds (floor 250 ms), 1 s when absent; past 30 s it is shown, never waited out; other codes aren't retried", async () => {
     expect(await waitFor1(refusal(429, "docs_rate_limited", 2))).toEqual({ r: "ok", waits: [2000], n: 2 });
     expect(await waitFor1(refusal(429, "docs_rate_limited", 0))).toEqual({ r: "ok", waits: [250], n: 2 });
+    expect(await waitFor1(refusal(429, "rate_limited"))).toEqual({ r: "ok", waits: [1000], n: 2 });
+    expect(await waitFor1(refusal(429, "rate_limited", 31))).toEqual({ r: "shown", waits: [], n: 1 });
     expect(await waitFor1(refusal(503, "docs_search_busy"))).toEqual({ r: "ok", waits: [1000], n: 2 });
     expect(await waitFor1(refusal(503, "docs_import_settling", 5))).toEqual({ r: "ok", waits: [5000], n: 2 });
     expect(await waitFor1(refusal(423, "room_held", 300))).toEqual({ r: "shown", waits: [], n: 1 });
     expect(await waitFor1(refusal(503, "docs_tree_busy", 300))).toEqual({ r: "shown", waits: [], n: 1 });
     expect(await waitFor1(refusal(409, "docs_move_cycle"))).toEqual({ r: "shown", waits: [], n: 1 });
+  });
+
+  it("a content write's 503 db_busy (nothing applied, API.md §15 18:3xZ) goes again once; /state's room_store_slow too, after its 5 s", async () => {
+    const api = (answers: ConnectError[]) => {
+      const sent: string[] = [];
+      const t = { request: async (m: string, p: string) => (sent.push(`${m} ${p}`), answers.length ? Promise.reject(answers.shift()) : { ok: true }) };
+      return { sent, api: docsApi(t as unknown as DocsTransport, { unsure: (p) => sent.push(`reread ${p}`) }) };
+    };
+    const busy = () => refusal(503, "db_busy", 0.25);
+    // A restore: refused once with nothing applied, sent again by itself, done; no "may have gone through", no re-read.
+    let r = api([busy()]);
+    await expect(r.api.restoreVersion("pg1", 3)).resolves.toEqual({ ok: true });
+    expect(r.sent).toEqual(["POST /pages/pg1/versions/3/restore", "POST /pages/pg1/versions/3/restore"]);
+    // Refused twice: nothing was changed either time, said so; still no re-read.
+    r = api([busy(), busy()]);
+    const e = await r.api.restoreVersion("pg1", 3).catch((x: ConnectError) => x);
+    expect([codeWords(e), r.sent.length, r.sent.some((x) => x.startsWith("reread"))]).toEqual(["Omega Star was too busy, so nothing was changed. Try again in a moment.", 2, false]);
+    // Any other write keeps the db_busy rule: never repeated by itself, the page read again.
+    r = api([busy()]);
+    await expect(r.api.updatePage("pg1", { title: "x" })).rejects.toMatchObject({ code: "db_busy" });
+    expect(r.sent).toEqual(["PATCH /pages/pg1", "reread /pages/pg1"]);
+    // The stored state not flushed yet: a read, asked once more after its Retry-After.
+    const waits: number[] = [];
+    let n = 0;
+    const flushed = await retryBusy(async () => (n++ ? "stored" : Promise.reject(refusal(503, "room_store_slow", 5))), async (ms) => void waits.push(ms)).catch(() => "shown");
+    expect([flushed, waits]).toEqual(["stored", [5000]]);
+    expect(codeWords(refusal(503, "room_store_slow"))).toBe("Omega Star couldn't confirm your change was saved. The page now shows what was saved: check it before you try again.");
+  });
+
+  it("503 db_busy (candidate A): a read goes again after its 2 s; a write is never repeated by itself (it may have landed)", async () => {
+    const e = refusal(503, "db_busy", 2);
+    const once = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE") => {
+      const waits: number[] = [];
+      let n = 0;
+      return retryBusy(async () => (n++ ? "ok" : Promise.reject(e)), async (ms) => void waits.push(ms), method).catch(() => "shown").then((r) => ({ r, waits, n }));
+    };
+    expect(await once("GET")).toEqual({ r: "ok", waits: [2000], n: 2 });
+    for (const m of ["POST", "PUT", "PATCH", "DELETE"] as const) expect(await once(m), m).toEqual({ r: "shown", waits: [], n: 1 });
+    expect(codeWords(e)).toBe("Omega Star was too busy to finish that, and it may have gone through. The page now shows what was saved: try again if your change isn't there.");
   });
 });

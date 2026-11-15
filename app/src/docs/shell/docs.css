@@ -2,6 +2,7 @@
 .dx-emoji { display: inline-grid; place-items: center; flex: none; line-height: 1; }
 .dx-glyph { flex: none; color: var(--ink-3); }
 .dx-lock { display: inline-grid; place-items: center; flex: none; color: var(--ink-3); }
+.dx-avatar.dx-avatar-agent { border-radius: var(--r-sm); }
 .dx-avatar {
   display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; object-fit: cover;
   background: var(--panel-2); color: var(--ink-2); font-weight: 600; letter-spacing: 0; user-select: none;

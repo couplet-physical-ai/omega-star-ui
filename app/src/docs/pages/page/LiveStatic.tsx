@@ -9,6 +9,8 @@ import type { AnchorsResolved, DocEditorApi, DocStaticProps, InlineThread, Outli
 // Straight from the editor's Yjs-only mapper, never its index: viewers must not load the editor entry.
 import { inlineHighlights } from "../../editor/highlights";
 import type { DocHighlight } from "../../editor/types";
+import type { Awareness } from "y-protocols/awareness";
+import { ViewerCarets, type CaretCtl } from "./viewerCarets";
 
 interface Props {
   Static: ComponentType<DocStaticProps>;
@@ -25,17 +27,22 @@ interface Props {
   onHighlightClick?(threadId: string): void;
   /** Which of `comments` the renderer found in the text (DocStatic's report, as the editor's). */
   onAnchorsResolved?(r: AnchorsResolved): void;
+  /** The room's awareness: other people's carets and selections drawn over the text. */
+  awareness?: Awareness | null;
+  /** Following a peer's caret started or stopped (as the editor's). */
+  onFollowChange?(client: number | null): void;
 }
 
 type Json = { type?: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
 
-export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comments, activeThread, onReady, onOutline, onHighlightClick, onAnchorsResolved }: Props) {
+export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comments, activeThread, onReady, onOutline, onHighlightClick, onAnchorsResolved, awareness, onFollowChange }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const doc = useLiveJson(ydoc, synced, visible, initial, root);
   const current = useRef(doc);
   current.current = doc;
   const flashes = useMemo(() => new Set<ReturnType<typeof setTimeout>>(), []);
-  const api = useMemo(() => staticApi(() => current.current as Json, () => root.current, flashes), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const carets = useRef<CaretCtl | null>(null);
+  const api = useMemo(() => staticApi(() => current.current as Json, () => root.current, flashes, carets), []); // eslint-disable-line react-hooks/exhaustive-deps
   // A flash still pending when the view goes is cleared with it (no timer outlives the page).
   useEffect(() => () => flashes.forEach((t) => clearTimeout(t)), [flashes]);
   const outline = useMemo(() => outlineOf(doc as Json), [doc]);
@@ -60,6 +67,7 @@ export function LiveStatic({ Static, ydoc, synced, visible, initial, base, comme
   return (
     <div ref={root} style={{ display: "contents" }}>
       <Static {...base} doc={doc} highlights={highlights} activeThread={activeThread ?? null} onHighlightClick={clickHl} threads={threads} onAnchorsResolved={resolved} />
+      {awareness && <ViewerCarets root={root} ydoc={ydoc} awareness={awareness} doc={doc} visible={visible} ctl={carets} onFollowChange={onFollowChange} />}
     </div>
   );
 }
@@ -218,7 +226,7 @@ export function blockOfAnchor(ydoc: Y.Doc, start: unknown): string | null {
 
 const FLASH_MS = 1200;
 
-function staticApi(doc: () => Json, root: () => HTMLElement | null, flashes: Set<ReturnType<typeof setTimeout>>): DocEditorApi {
+function staticApi(doc: () => Json, root: () => HTMLElement | null, flashes: Set<ReturnType<typeof setTimeout>>, carets: { current: CaretCtl | null }): DocEditorApi {
   const block = (id: string) => root()?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`) ?? null;
   return {
     getOutline: () => outlineOf(doc()),
@@ -241,9 +249,9 @@ function staticApi(doc: () => Json, root: () => HTMLElement | null, flashes: Set
     blockIdAt: () => null,
     openFind: () => {},
     openShortcuts: () => {},
-    // A reader has no carets of its own to move, follow with or comment from.
-    jumpTo: () => false,
-    follow: () => {},
+    // Others' carets as drawn over the text (viewerCarets.tsx); a reader has no selection to comment on.
+    jumpTo: (client) => carets.current?.jumpTo(client) ?? false,
+    follow: (client) => carets.current?.follow(client),
     setCommenting: () => {},
     wordCount() {
       const t = textOf(doc()).trim();

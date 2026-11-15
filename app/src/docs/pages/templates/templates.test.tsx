@@ -70,6 +70,24 @@ describe("Docs templates", () => {
     expect(s.calls.filter((c) => /^POST \/templates\/.+\/use$/.test(c))).toHaveLength(1);
   });
 
+  it("a template's page stored without its audit entry (docs_write_unaudited): said made, nothing left to send again", async () => {
+    const props = viewProps("docs.templates", { ds: "ENG" });
+    render(<DocsTemplatesPage {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Meeting notes" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Meeting notes" })).getByRole("button", { name: "Use template" }));
+    const dialog = screen.getByRole("dialog", { name: "New page from “Meeting notes”" });
+    fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Audit-less sync" } });
+    s.unauditedNext = /^POST \/templates\/.+\/use$/;
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Create page" })));
+    await within(dialog).findByText("The page was made. It's in the space's page tree.");
+    expect(within(dialog).queryByRole("button", { name: /Create page|Try again|Retry/ })).toBeNull();
+    expect(within(dialog).queryByLabelText(/^Title/)).toBeNull();
+    expect(dialog.textContent).not.toMatch(/Try again/);
+    expect(s.calls.filter((c) => /^POST \/templates\/.+\/use$/.test(c))).toHaveLength(1);
+    expect([...s.pages.values()].filter((p) => p.meta.title === "Audit-less sync")).toHaveLength(1);
+    expect(props.open).not.toHaveBeenCalled();
+  });
+
   it("a space admin creates a template for their space and deletes it; readers can't", async () => {
     render(<DocsTemplatesPage {...viewProps("docs.templates", { ds: "ENG" })} />);
     fireEvent.click(await screen.findByRole("button", { name: /Create template/ }));

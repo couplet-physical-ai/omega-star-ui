@@ -16,7 +16,7 @@ export const toIn = (g: Pick<T.Grant, "principal" | "level">): T.GrantIn => ({ p
 
 /** The row a picked principal becomes until the server answers with its own. */
 export function grantOf(p: T.Principal, level: T.Level): T.Grant {
-  const person = p.kind === "person" ? { id: "", email: p.sublabel || p.value || "", name: p.label, avatar_url: p.avatar_url ?? null } : null;
+  const person = p.kind === "person" ? { id: p.id ?? "", email: p.sublabel || p.value || "", name: p.label, avatar_url: p.avatar_url ?? null } : null;
   return { principal: p.principal, kind: p.kind, value: p.value ?? null, label: p.label, level, person, agent: null, member_count: p.member_count ?? null };
 }
 
@@ -125,8 +125,23 @@ const KNOWN: Record<string, [string, string]> = {
   forbidden: ["Only admins can change who has access.", "Ask an admin of this page to make the change."],
   not_found: ["This isn't available to you anymore.", "It may have been deleted, or your access changed."],
   network: ["Can't reach Omega Star.", "Check your connection, then try again."],
+  docs_unknown_principals: ["Someone on the list can no longer be added.", "They're no longer in Bingo. Remove them, then try again."],
+  docs_principal_form: ["Someone on the list can no longer be added.", "Pick them again from the list of people."],
   timeout: ["Omega Star took too long to answer.", "Try again in a moment."],
 };
+
+/** The keys a grant write named that the server can't take (422 docs_unknown_principals / docs_principal_form, the
+ *  error's `principals`: set aside, gone, or an old email form), else none. */
+export function refusedPrincipals(error: unknown): string[] {
+  const e = asConnectError(error);
+  if (e.code !== "docs_unknown_principals" && e.code !== "docs_principal_form") return [];
+  const b = e.body as { principals?: unknown; error?: { principals?: unknown } } | null;
+  const list = b?.error?.principals ?? b?.principals;
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** "Ada Lovelace can no longer be added": the rows named go, the rest of the change is made again. */
+export const cantAdd = (names: string): Refusal => ({ title: `${names} can no longer be added.`, hint: "They're no longer in Bingo, so they were left out." });
 
 export interface Refusal {
   title: string;

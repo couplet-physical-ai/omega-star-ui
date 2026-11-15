@@ -256,6 +256,24 @@ describe("PageTree", () => {
     expect([...s.pages.values()].some((p) => p.meta.parent_id === f.C.id && p.meta.title === "")).toBe(true);
   });
 
+  it("a page added in place, stored without its audit entry (docs_write_unaudited): one row, named and opened, no notice", async () => {
+    const f = eng();
+    const { onOpen } = mount("ENG");
+    await screen.findByRole("tree");
+    s.unauditedNext = /^POST \/pages$/;
+    fireEvent.click(addButton("Bravo"));
+    const input = screen.getByRole("textbox", { name: "New page title" });
+    fireEvent.change(input, { target: { value: "Ledger" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(names()).toEqual(["Alpha", "Bravo", "Ledger", "Charlie"]));
+    const made = [...s.pages.values()].map((p) => p.meta).filter((m) => m.parent_id === f.B.id);
+    expect(made).toHaveLength(1);
+    await waitFor(() => expect(made[0].title).toBe("Ledger"));
+    expect(s.calls.filter((c) => c === "POST /pages")).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/Couldn't add|Try again/);
+  });
+
   it("New page in the sidebar header starts a top-level page in the tree", async () => {
     eng();
     const { onOpen } = mount("ENG", { withButton: true });

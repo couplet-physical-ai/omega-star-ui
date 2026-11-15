@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unsavedLine } from "./RoomLine";
 import { refusedWords } from "../../data/liveCodes";
 import * as Y from "yjs";
-import { cache } from "../../data/store";
+import { cache, events } from "../../data/store";
 import { wouldWarn } from "../../data/leave";
 import { otherPopoverOpen } from "../../editor/impl/features/format/bubble/rules";
 import { docsHref, docsRef } from "../../shell/nav";
@@ -56,7 +56,15 @@ import { resetRailState } from "./rail";
 import { installShareRoutes } from "../../shell/share/fakeShare";
 import DocsPage from "./DocsPage";
 import { MoveCopyDialog } from "./actions";
-import { releaseAllLiveDocs } from "../../data/liveDoc";
+import { acquireLiveDoc, releaseAllLiveDocs } from "../../data/liveDoc";
+import { setDocsOwner } from "../../../shell/docsHost";
+import { checkDocsOwner, resetDocsOwner, watchDocsOwner } from "../../data/person";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
+import { LiveProvider } from "../../data/live";
+import { COLORS } from "./presence";
+import { paths } from "../../data/client";
+
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
 let s: FakeDocsServer;
 let pageId: string;
@@ -90,6 +98,8 @@ afterEach(() => {
 const show = (params: Record<string, string>) => render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId, ...params })} />);
 const composers = () => screen.queryAllByRole("textbox", { name: "Comment on the selected text" });
 const commentKey = () => fireEvent.keyDown(window, { key: "µ", code: "KeyM", ctrlKey: true, altKey: true });
+/** A server without GET /events (404: the stream never opens, so it never goes live). */
+const withoutEvents = () => (s.stream = (h) => (queueMicrotask(() => h.closed(1006, "404")), () => {}));
 const atLevel = async (level: Level) => {
   s.pages.get(pageId)!.meta.my_level = level;
   show({});
@@ -301,6 +311,37 @@ describe("docs.page", () => {
     expect(refusedWords("invalid message")).toMatch(/didn't reach the server intact\. Copy them/);
   });
 
+  it("the header of a page last edited by an agent writing for no person (candidate A): 'Updated … by Scribe'", async () => {
+    Object.assign(s.pages.get(pageId)!.meta, { updatedBy: null, updatedByAgent: { id: "0190a000-0000-7000-8000-00000000a9e1", name: "Scribe" } });
+    await atLevel("view");
+    const updated = (await screen.findByText(/^Updated/)).closest(".dx-meta-item")!;
+    expect(updated.textContent).toMatch(/ by Scribe$/);
+    expect(document.querySelector(".dx-meta")!.textContent).not.toMatch(/Someone|undefined/);
+  });
+
+  it("the page body is drawn for the signed-in person (DocStatic `person`), and for the next one after a switch", async () => {
+    const [A, B] = ["0190a000-0000-7000-8000-0000000000e1", "0190a000-0000-7000-8000-0000000000e2"];
+    let who = A;
+    resetDocsOwner();
+    setDocsOwner(() => who);
+    watchDocsOwner();
+    await atLevel("view");
+    await waitFor(() => expect(seen.still?.person).toBe(A));
+    who = B;
+    act(() => checkDocsOwner());
+    await waitFor(() => expect(seen.still?.person).toBe(B));
+    resetDocsOwner();
+    setDocsOwner(() => null);
+  });
+
+  it("a page past 75 % of the limit (type 103): one plain line saying how full, editing stays on", async () => {
+    s.acks = true;
+    s.full.set(pageId, { bytes: 27 * 1_048_576, limit: 32 * 1_048_576 });
+    await atLevel("edit");
+    expect(await screen.findByText("This page is 84% full (27 of 32 MB). Put big tables and images on their own pages to keep it editable.")).toBeTruthy();
+    await waitFor(() => expect(seen.props!.readOnly).toBe(false));
+  });
+
   it("content the editor cannot show: a newer schema asks to reload; otherwise it says so and locks the toolbar's room", async () => {
     await atLevel("edit");
     await waitFor(() => expect(seen.props!.onSchemaMismatch).toBeTruthy());
@@ -369,6 +410,244 @@ describe("docs.page", () => {
     expect(await screen.findByText("You can comment")).toBeTruthy();
     expect(seen.renders.slice(seen.renders.lastIndexOf(false) + 1).every(Boolean)).toBe(true);
     expect(seen.props!.readOnly).toBe(true);
+  });
+
+  describe("others on the page (multiplayer)", () => {
+    const people = (n: number, aw: Awareness) =>
+      Array.from({ length: n }, (_, i) => {
+        const peer = new Awareness(new Y.Doc());
+        const id = `0190a000-0000-7000-8000-0000000001${String(i).padStart(2, "0")}`;
+        peer.setLocalState({ user: { id, name: `Person ${i}`, email: `p${i}@exowatt.com`, color: COLORS[i], colorAt: 1000 + i, mode: i % 2 ? "viewing" : "editing" } });
+        applyAwarenessUpdate(aw, encodeAwarenessUpdate(peer, [peer.clientID]), "test");
+        return peer;
+      });
+    const roomAwareness = () => {
+      const held = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: s.me.id });
+      const aw = held.provider.awareness;
+      held.release();
+      return aw;
+    };
+    const collabApi = () => {
+      const fn = { jumpTo: vi.fn(() => true), follow: vi.fn(), setCommenting: vi.fn() };
+      const api = new Proxy(fn, { get: (t, k) => (k === "then" ? undefined : k in t ? t[k as keyof typeof t] : k === "getOutline" ? () => [] : () => null) });
+      return { fn, api: api as unknown as DocEditorApi };
+    };
+    const header = () => screen.getByRole("group", { name: /^Here now:/ });
+
+    it("ten others: eight faces with their caret colour and editing/viewing, then +2; a click jumps, a double-click follows", async () => {
+      await atLevel("edit");
+      const { fn, api } = collabApi();
+      act(() => seen.props!.onReady!(api));
+      const peers = people(10, roomAwareness());
+      await waitFor(() => expect(within(header()).getAllByRole("button", { name: / · (editing|viewing)$/ })).toHaveLength(8));
+      const faces = within(header()).getAllByRole("button", { name: / · (editing|viewing)$/ });
+      expect(faces.map((f) => f.getAttribute("aria-label"))).toEqual(Array.from({ length: 8 }, (_, i) => `Person ${i} · ${i % 2 ? "viewing" : "editing"}`));
+      expect(faces.map((f) => f.querySelector<HTMLElement>(".dx-here-dot")!.style.background)).toEqual(COLORS.slice(0, 8).map(rgb));
+      expect(within(header()).getByRole("button", { name: "+2" })).toBeTruthy();
+      // The editor draws carets itself: no reader's layer.
+      expect(document.querySelector(".dx-carets")).toBeNull();
+      fireEvent.click(faces[3]);
+      expect(fn.jumpTo).toHaveBeenLastCalledWith(peers[3].clientID);
+      fireEvent.doubleClick(faces[1]);
+      expect(fn.follow).toHaveBeenLastCalledWith(peers[1].clientID);
+      expect(await screen.findByText("Following Person 1 · Esc to stop")).toBeTruthy();
+      // Esc anywhere on the page stops it; the line goes.
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(fn.follow).toHaveBeenLastCalledWith(null);
+      await waitFor(() => expect(screen.queryByText(/^Following /)).toBeNull());
+    });
+
+    it("a mouse double-click on a face follows and never jumps first (that jump scrolled the header from under the second click); a lone click jumps", async () => {
+      await atLevel("edit");
+      const { fn, api } = collabApi();
+      act(() => seen.props!.onReady!(api));
+      const peers = people(2, roomAwareness());
+      await waitFor(() => expect(within(header()).getAllByRole("button", { name: / · (editing|viewing)$/ })).toHaveLength(2));
+      const [a, b] = within(header()).getAllByRole("button", { name: / · (editing|viewing)$/ });
+      fireEvent.click(a, { detail: 1 });
+      fireEvent.click(a, { detail: 2 });
+      fireEvent.doubleClick(a, { detail: 2 });
+      expect(fn.follow).toHaveBeenLastCalledWith(peers[0].clientID);
+      await act(() => new Promise((r) => setTimeout(r, 400)));
+      expect(fn.jumpTo).not.toHaveBeenCalled();
+      fireEvent.click(b, { detail: 1 });
+      expect(fn.jumpTo).not.toHaveBeenCalled();
+      await waitFor(() => expect(fn.jumpTo).toHaveBeenLastCalledWith(peers[1].clientID));
+    });
+
+    it("a peer with no room-colour claim (a raw client, an MCP agent): its dot takes the room rule's colour from this window's view, as its caret does", async () => {
+      await atLevel("edit");
+      const aw = roomAwareness();
+      const claimed = new Awareness(new Y.Doc());
+      claimed.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002c1", name: "Claimed", email: "c@exowatt.com", color: COLORS[0], colorAt: 5, mode: "editing" } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(claimed, [claimed.clientID]), "test");
+      const raw = new Awareness(new Y.Doc());
+      raw.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002c2", name: "Raw client", email: "r@exowatt.com", color: COLORS[0] } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(raw, [raw.clientID]), "test");
+      await waitFor(() => expect(header().querySelectorAll(".dx-here-face")).toHaveLength(2));
+      const dot = (name: string) => header().querySelector<HTMLElement>(`.dx-here-face[title^="${name}"] .dx-here-dot`)!.style.background;
+      // Index 0 is claimed; the unclaimed one takes the lowest free (1), not the colour it published.
+      expect([dot("Claimed"), dot("Raw client")]).toEqual([rgb(COLORS[0]), rgb(COLORS[1])]);
+    });
+
+    it("+N lists everyone; Follow there follows; the editor's own stop (typing, a click, the person leaving) clears the line", async () => {
+      await atLevel("edit");
+      const { fn, api } = collabApi();
+      act(() => seen.props!.onReady!(api));
+      const peers = people(10, roomAwareness());
+      await screen.findByRole("group", { name: /^Here now:/ });
+      fireEvent.click(await within(header()).findByRole("button", { name: "+2" }));
+      const list = screen.getByRole("dialog", { name: "Here now" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+      fireEvent.click(within(list).getByRole("button", { name: "Follow Person 9" }));
+      expect(fn.follow).toHaveBeenLastCalledWith(peers[9].clientID);
+      expect(await screen.findByText("Following Person 9 · Esc to stop")).toBeTruthy();
+      // The list closed itself: no Esc needed to close it (that Esc would stop the follow just started).
+      expect(screen.queryByRole("dialog", { name: "Here now" })).toBeNull();
+      act(() => (seen.props as unknown as { onFollowChange(c: number | null): void }).onFollowChange(null));
+      await waitFor(() => expect(screen.queryByText(/^Following /)).toBeNull());
+      // The editor starting a follow (its own path) shows the line too.
+      act(() => (seen.props as unknown as { onFollowChange(c: number | null): void }).onFollowChange(peers[4].clientID));
+      expect(await screen.findByText("Following Person 4 · Esc to stop")).toBeTruthy();
+    });
+
+    it("a person's two windows are one face (the one heard from last); agents are marked; a reader's faces jump and follow too", async () => {
+      await atLevel("view");
+      const aw = roomAwareness();
+      const a = new Awareness(new Y.Doc());
+      a.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002aa", name: "Grace Hopper", email: "g@exowatt.com", color: COLORS[2], mode: "viewing" } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(a, [a.clientID]), "test");
+      const b = new Awareness(new Y.Doc());
+      b.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002aa", name: "Grace Hopper", email: "g@exowatt.com", color: COLORS[2], mode: "editing" } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(b, [b.clientID]), "test");
+      const bot = new Awareness(new Y.Doc());
+      bot.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002bb", name: "", color: COLORS[5] }, agent: { id: "0190a000-0000-7000-8000-0000000002bb", name: "Scribe" } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(bot, [bot.clientID]), "test");
+      await waitFor(() => expect(header().getAttribute("aria-label")).toBe("Here now: Grace Hopper, Scribe (agent)"));
+      // A reader jumps to and follows the carets it draws (viewerCarets.tsx), as an editor does.
+      expect(within(header()).getAllByRole("button", { name: / · editing$/ })).toHaveLength(2);
+      expect([...header().querySelectorAll(".dx-here-face")].map((f) => f.getAttribute("title"))).toEqual(["Grace Hopper · editing", "Scribe (agent) · editing"]);
+      // Their carets are drawn over the reader's text from the same room (viewerCarets.test.tsx has the drawing).
+      expect(document.querySelector(".dx-carets[aria-hidden='true']")).toBeTruthy();
+    });
+
+    it("others see 'is commenting' while this window has an inline comment open: on when it opens, off when posted or cancelled", async () => {
+      await atLevel("comment");
+      const { fn, api } = collabApi();
+      act(() => seen.props!.onReady!(api));
+      act(() => seen.props!.onCommentSelection!({ anchor: ANCHOR, text: ANCHOR.quote, rect: new DOMRect(), blockIds: [] }));
+      const box = await waitFor(() => composers()[0] as HTMLTextAreaElement);
+      expect(fn.setCommenting.mock.calls).toEqual([[true]]);
+      fireEvent.change(box, { target: { value: "Which valve?", selectionStart: 12, selectionEnd: 12 } });
+      fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+      await waitFor(() => expect(fn.setCommenting.mock.calls).toEqual([[true], [false]]));
+      act(() => seen.props!.onCommentSelection!({ anchor: ANCHOR, text: ANCHOR.quote, rect: new DOMRect(), blockIds: [] }));
+      await waitFor(() => expect(composers()).toHaveLength(1));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(fn.setCommenting.mock.calls).toEqual([[true], [false], [true], [false]]));
+    });
+
+    it("a reader's +N list: everyone, each with Follow, focus inside it, Escape closes it", async () => {
+      await atLevel("view");
+      people(9, roomAwareness());
+      await screen.findByRole("group", { name: /^Here now:/ });
+      fireEvent.click(await within(header()).findByRole("button", { name: "+1" }));
+      const list = screen.getByRole("dialog", { name: "Here now" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(9);
+      expect(within(list).getAllByRole("button", { name: /^Follow Person \d$/ })).toHaveLength(9);
+      expect(list.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Here now" })).toBeNull());
+    });
+
+    it("this window says whether it edits or reads, merged into what the editor claimed (its colour stays)", async () => {
+      await atLevel("edit");
+      const aw = roomAwareness();
+      await waitFor(() => expect(aw.getLocalState()?.user).toMatchObject({ id: s.me.id, mode: "editing" }));
+      act(() => aw.setLocalStateField("user", { ...aw.getLocalState()!.user, color: COLORS[7], colorAt: 42 }));
+      s.me.avatar_url = "/api/v1/blobs/0190a000-0000-7000-8000-0000000003cc";
+      act(() => cache.invalidate(paths.me()));
+      await waitFor(() => expect(aw.getLocalState()?.user).toMatchObject({ avatar: s.me.avatar_url, color: COLORS[7], colorAt: 42, mode: "editing" }));
+    });
+  });
+
+  it("two windows on a page: a comment stored by one reaches the other through the room (no events stream), thread and range", async () => {
+    withoutEvents();
+    await atLevel("edit");
+    // The other window (a second device; the fake room keeps presence under the socket's own person).
+    const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    peer.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada (laptop)", email: s.me.email, color: COLORS[3] });
+    peer.connect();
+    await waitFor(() => expect(peer.current.synced).toBe(true));
+    const theirs = () => (peer.awareness.getStates().get(roomClient()) as { comments?: { n: number } } | undefined)?.comments?.n;
+    const roomClient = () => [...peer.awareness.getStates().keys()].find((c) => c !== peer.awareness.clientID)!;
+    // They post (stored; no events stream here, as on a server without one) and say so in the room.
+    const c = seedComment(s, pageId, { text: "Which valve?", kind: "inline", anchor: { ...ANCHOR, blockId: "b1", offset: 4 } });
+    act(() => peer.awareness.setLocalStateField("comments", { n: 1 }));
+    await waitFor(() => expect(seen.props?.comments?.map((t) => t.id)).toEqual([c.thread_id]));
+    expect(seen.props!.comments![0].anchor).toMatchObject({ quote: "boiler valve", blockId: "b1", offset: 4 });
+    // This window posts: the other hears its counter move.
+    commentKey();
+    const box = await waitFor(() => composers()[0] as HTMLTextAreaElement);
+    fireEvent.change(box, { target: { value: "The 3/4 inch one", selectionStart: 16, selectionEnd: 16 } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(s.comments).toHaveLength(2));
+    await waitFor(() => expect(theirs()).toBe(1));
+    peer.destroy();
+  });
+
+  it("nine comment changes said in the room within a second: at most two reads of the thread list here, and the last one shows", async () => {
+    withoutEvents();
+    await atLevel("edit");
+    const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    peer.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada (laptop)", email: s.me.email, color: COLORS[3] });
+    peer.connect();
+    await waitFor(() => expect(peer.current.synced).toBe(true));
+    const reads = () => s.calls.filter((c) => c.startsWith(`GET /pages/${pageId}/comments`)).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    const threads: string[] = [];
+    for (let n = 1; n <= 9; n++) {
+      threads.push(seedComment(s, pageId, { text: `Change ${n}`, kind: "inline", anchor: { ...ANCHOR, blockId: "b1", offset: 4 } }).thread_id);
+      act(() => peer.awareness.setLocalStateField("comments", { n }));
+      await new Promise((r) => setTimeout(r, 90));
+    }
+    // The ninth change, said ~0.8 s after the first, is on screen once the folded read lands.
+    await waitFor(() => expect(new Set(seen.props?.comments?.map((t) => t.id))).toEqual(new Set(threads)), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(reads() - before).toBeGreaterThanOrEqual(1);
+    expect(reads() - before).toBeLessThanOrEqual(2);
+    peer.destroy();
+  });
+
+  it("with the event stream live, the room's word reads nothing more: the comment's event does the one read", async () => {
+    await atLevel("edit");
+    await waitFor(() => expect(events.status).toBe("live"));
+    const peer = new LiveProvider(pageId, new Y.Doc(), { connect: s.socket });
+    peer.awareness.setLocalStateField("user", { id: s.me.id, name: "Ada (laptop)", email: s.me.email, color: COLORS[3] });
+    peer.connect();
+    await waitFor(() => expect(peer.current.synced).toBe(true));
+    const reads = () => s.calls.filter((c) => c.startsWith(`GET /pages/${pageId}/comments`)).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    const c = seedComment(s, pageId, { text: "Which valve?", kind: "inline", anchor: { ...ANCHOR, blockId: "b1", offset: 4 } });
+    act(() => peer.awareness.setLocalStateField("comments", { n: 1 }));
+    act(() => s.emit("comment", { page_id: pageId, comment_id: c.id, thread_id: c.thread_id, op: "created" }));
+    await waitFor(() => expect(seen.props?.comments?.map((t) => t.id)).toEqual([c.thread_id]));
+    await act(() => new Promise((r) => setTimeout(r, 1200)));
+    expect(reads() - before).toBe(1);
+    peer.destroy();
+  });
+
+  it("an inline comment posted by someone else reaches this open page with its range, no reload (the event, one read)", async () => {
+    await atLevel("edit");
+    const reads = () => s.calls.filter((c) => c.startsWith(`GET /pages/${pageId}/comments`)).length;
+    const before = reads();
+    const c = seedComment(s, pageId, { text: "Which valve?", kind: "inline", anchor: { ...ANCHOR, blockId: "b1", offset: 4 }, author: { id: "0190a000-0000-7000-8000-0000000004dd", email: "g@exowatt.com", name: "Grace Hopper", avatar_url: null } });
+    act(() => s.emit("comment", { page_id: pageId, comment_id: c.id, thread_id: c.thread_id, op: "created" }));
+    await waitFor(() => expect(seen.props?.comments?.map((t) => t.id)).toEqual([c.thread_id]));
+    expect(seen.props!.comments![0].anchor).toMatchObject({ quote: "boiler valve", blockId: "b1", offset: 4 });
+    expect(reads()).toBe(before + 1);
   });
 
   it("Saved shows only once the room confirmed the change", async () => {

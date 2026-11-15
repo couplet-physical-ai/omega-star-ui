@@ -2,7 +2,7 @@
 // the writes that change it name the same key.
 
 import type { DocsTransport } from "./transport";
-import type { Method } from "../../omega/connect";
+import { asConnectError, ConnectError, type Method } from "../../omega/connect";
 import type * as T from "./types";
 
 const enc = encodeURIComponent;
@@ -43,6 +43,8 @@ export const paths = {
   search: (q: T.SearchQuery) => `/search${qs({ ...q })}`,
   quick: (q: string, space?: string, limit?: number) => `/quick${qs({ q, space, limit })}`,
   principals: (q: string, kinds?: string) => `/principals${qs({ q, kinds })}`,
+  /** The platform's identity route (outside /docs): any signed-in caller may read any person, active or not. */
+  personById: (id: string) => `__root__/api/v1/people/${enc(id)}`,
   notifications: (unread?: boolean) => `/notifications${qs({ unread: unread ? "true" : undefined })}`,
   labels: (q?: string, cursor?: string) => `/labels${qs({ q, cursor })}`,
   labelPages: (name: string) => `/labels/${enc(name)}/pages`,
@@ -79,9 +81,14 @@ const isBusy = (e: unknown) => {
 /** How long to wait before the one silent retry (API.md §1 `error.retry_after_s`, 13:07Z; 1 s when an older server
  *  leaves it out): busy 503s (`docs_*_busy`, `docs_import_settling`) and 429 `docs_rate_limited`. Floor 250 ms; a wait
  *  past 30 s isn't waited out silently (the caller shows it); anything else isn't retried (null). */
-function retryIn(e: unknown): number | null {
+function retryIn(e: unknown, read: boolean, content = false): number | null {
   const x = e as { status?: number; code?: string; body?: { retry_after_s?: unknown; error?: { retry_after_s?: unknown } } } | null;
-  const retryable = isBusy(e) || (x?.status === 503 && x.code === "docs_import_settling") || (x?.status === 429 && x.code === "docs_rate_limited");
+  // 503 db_busy may have written part of a write: a read goes again by itself, and a content write, which the server
+  // refuses with nothing applied (API.md §15, 18:3xZ); a read of stored state not yet flushed (room_store_slow) too.
+  const dbBusy = (read || content) && x?.status === 503 && x.code === "db_busy";
+  const unflushed = read && x?.status === 503 && x.code === "room_store_slow";
+  // Any 429 (docs_rate_limited, the platform's keyed-write share, …) was not processed: it goes again, read or write.
+  const retryable = dbBusy || unflushed || isBusy(e) || (x?.status === 503 && x.code === "docs_import_settling") || x?.status === 429;
   if (!retryable) return null;
   const said = x?.body?.error?.retry_after_s ?? x?.body?.retry_after_s;
   if (typeof said !== "number" || !Number.isFinite(said)) return BUSY_RETRY_MS;
@@ -91,16 +98,77 @@ const SILENT_MAX_S = 30;
 const RETRY_FLOOR_MS = 250;
 
 /** One more try after a busy or rate-limited answer (API.md §15), silently; a second refusal is the caller's error. */
-export function retryBusy<R>(f: () => Promise<R>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<R> {
+export function retryBusy<R>(f: () => Promise<R>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), method: Method = "GET", path = ""): Promise<R> {
   return f().catch((e: unknown) => {
-    const ms = retryIn(e);
+    const ms = retryIn(e, method === "GET", isContentWrite(method, path));
     return ms === null ? Promise.reject(e) : wait(ms).then(f);
   });
 }
 export const BUSY_RETRY_MS = 1_000;
 
-export function docsApi(t: DocsTransport) {
-  const ask = <R>(method: Method, path: string, body?: unknown) => retryBusy(() => t.request<R>(method, path, body));
+/** A page's content writes: ops, the whole content, a version restore. Their 503 db_busy means nothing applied. */
+const CONTENT_WRITE = /^\/pages\/[^/?]+\/(ops|content|versions\/\d+\/restore)$/;
+const isContentWrite = (method: Method, path: string) => method !== "GET" && CONTENT_WRITE.test(path);
+
+/** A write that failed this way may still have landed (db_busy, except on a content write; room_store_slow, which a
+ *  Docs write never answers: unknown; any 5xx; a timeout). Busy codes that promise nothing was done are not among them. */
+const mayHaveLanded = (e: unknown, method: Method, path: string) => {
+  const x = asConnectError(e);
+  if (x.code === "db_busy" && isContentWrite(method, path)) return false;
+  return !isBusy(x) && x.code !== "docs_import_settling" && (x.status >= 500 || x.code === "timeout");
+};
+const CHECK_FIRST = "It may have gone through: the page now shows what was saved. Check it before you try again.";
+/** 500 docs_write_unaudited: the write is stored, only its audit row isn't (API.md §15; the error shape alone, with
+ *  no id or revision). Told once to the log: page id and the revision read back match the server's own line. */
+type Back = { id?: string; page_id?: string; content_rev?: number | null; version?: number | null } | null | undefined;
+function noteUnaudited(method: Method, path: string, got: Back, at = new Date()) {
+  const page = got?.page_id ?? path.match(/^\/pages\/([^/?]+)/)?.[1] ?? (path === "/pages" ? got?.id : undefined);
+  const rev = got?.content_rev ?? got?.version;
+  const which = `${page ? `, page ${page}` : ""}${typeof rev === "number" ? `, read back at revision ${rev}` : ""}`;
+  console.warn(`docs: ${method} ${path} was stored without its audit entry (docs_write_unaudited) at ${at.toISOString()}${which}`);
+}
+
+/** omega/connect.ts's hints for an answer without one of its own (not exported there: first-load bytes; data.test
+ *  pins them): a read's, a write's. A Docs write that may have landed says what the re-read shows instead. */
+export const SHARED_HINTS = ["Try again in a moment.", "It may have gone through. Check before you try again."];
+const ownHint = (e: ConnectError) => !!e.hint.trim() && !SHARED_HINTS.includes(e.hint);
+
+/** A content write's second db_busy: nothing was applied either time, so trying again is safe (its own words). */
+function nothingDone(e: unknown, method: Method, path: string): unknown {
+  const x = asConnectError(e);
+  if (x.code !== "db_busy" || !isContentWrite(method, path)) return e;
+  return new ConnectError({ ...x.toJSON(), code: "db_busy_nothing_done", hint: "", body: x.body, ms: x.ms });
+}
+
+/** `unsure(path)`: a write may have landed after all, so the app re-reads what it shows; its hint never says "safe to
+ *  repeat" (the shared transport's default for any 5xx). */
+export function docsApi(t: DocsTransport, o: { unsure?(path: string): void } = {}) {
+  const ask = <R>(method: Method, path: string, body?: unknown) =>
+    retryBusy(() => t.request<R>(method, path, body), undefined, method, path).catch((e: unknown) => {
+      if (method === "GET") throw e;
+      if (!mayHaveLanded(e, method, path)) throw nothingDone(e, method, path);
+      o.unsure?.(path);
+      const x = asConnectError(e);
+      if (x.code === "docs_write_unaudited") return unaudited<R>(x, method, path, body);
+      throw ownHint(x) ? x : new ConnectError({ ...x.toJSON(), hint: CHECK_FIRST, body: x.body, ms: x.ms });
+    });
+  /** Stored all the same: a success. A delete answers nothing anyway; a PATCH or PUT answers with its resource read
+   *  again; a create with this client's id with the created item read back; anything else stays an error whose words
+   *  say it was saved (and nothing is rolled back: cache.ts). */
+  const unaudited = <R>(x: ConnectError, method: Method, path: string, body: unknown): Promise<R> => {
+    const id = (body as { id?: unknown } | null)?.id;
+    const back = method === "DELETE" ? null : method === "PATCH" || method === "PUT" ? get<R>(path) : typeof id === "string" ? readBack<R>(path, id) : null;
+    const told = (got?: R) => (noteUnaudited(method, path, got as Back), got);
+    if (method === "DELETE") return Promise.resolve(told() as R);
+    if (!back) return (told(), Promise.reject(x));
+    return back.then((r) => told(r) ?? Promise.reject(x), () => (told(), Promise.reject(x)));
+  };
+  /** A created item by the id this client gave it: a page, or a comment (thread roots and their replies). */
+  const readBack = <R>(path: string, id: string): Promise<R | undefined> | null => {
+    if (path === "/pages") return get<R>(paths.page(id));
+    if (!/^\/pages\/[^/]+\/comments$/.test(path)) return null;
+    return get<T.ListOut<T.Comment>>(path).then((l) => l.items.flatMap((c) => [c, ...(c.replies ?? [])]).find((c) => c.id === id) as R | undefined);
+  };
   const get = <R>(path: string) => ask<R>("GET", path);
   const post = <R>(path: string, body?: unknown) => ask<R>("POST", path, body ?? {});
   const patch = <R>(path: string, body: unknown) => ask<R>("PATCH", path, body);
@@ -136,7 +204,7 @@ export function docsApi(t: DocsTransport) {
     deleteForever: (id: string) => del<unknown>(`${paths.page(id)}/forever`),
     // A whole-page write names the content_rev it read (409 docs_stale_rev: read again), or says overwrite.
     replaceContent: (id: string, b: { format?: "json" | "markdown" | "html"; content: unknown; version_label?: string } & ({ base_rev: number } | { overwrite: true })) =>
-      put<{ content_rev: number; version: number | null; changed_blocks: number }>(`${paths.page(id)}/content`, b),
+      put<{ content_rev: number | null; version: number | null; changed_blocks: number } & T.WriteStored>(`${paths.page(id)}/content`, b),
     children: (id: string) => get<T.ListOut<T.PageSummary>>(paths.children(id)),
     descendants: (id: string, depth = 1) => get<{ items: T.Descendant[]; truncated: boolean }>(paths.descendants(id, depth)),
     ancestors: (id: string) => get<{ items: T.PageRef[] }>(paths.ancestors(id)),
@@ -159,7 +227,9 @@ export function docsApi(t: DocsTransport) {
     nameVersion: (id: string, label: string) => post<T.Version>(paths.versions(id), { label }),
     version: (id: string, n: number) => get<T.VersionFull>(paths.version(id, n)),
     diff: (id: string, n: number, against: number | "head" = "head") => get<T.VersionDiff>(paths.diff(id, n, against)),
-    restoreVersion: (id: string, n: number) => post<{ content_rev: number; version: number }>(`${paths.version(id, n)}/restore`),
+    /** Stored state (API.md §9): answers once what was applied is stored, 503 room_store_slow when not within 10 s. */
+    pageState: (id: string, sv?: string) => get<{ update: string }>(`${paths.page(id)}/state${qs({ sv })}`),
+    restoreVersion: (id: string, n: number) => post<{ content_rev: number | null; version: number } & T.WriteStored>(`${paths.version(id, n)}/restore`),
     // comments, reactions
     comments: (id: string, o: { kind?: "page" | "inline"; resolved?: "true" | "false" | "all" } = {}) => get<T.ListOut<T.Comment>>(`${paths.comments(id)}${qs(o)}`),
     addComment: (id: string, b: T.NewComment) => post<T.Comment>(paths.comments(id), b),
@@ -198,6 +268,8 @@ export function docsApi(t: DocsTransport) {
     resolve: (url: string) => get<{ page: T.PageRef | null; restricted: boolean }>(paths.resolve(url)),
     // Omega Star records, for entity links (existing routes outside /docs)
     entities: (q: string) => t.request<{ items: { kind: string; id: string; code?: string | null; title: string; score?: number }[] }>("GET", `__root__/api/v1/search${qs({ q, limit: 10 })}`),
+    /** One person by id (the platform's identity route): who a mention names, active or not. */
+    person: (id: string) => t.request<T.PersonById>("GET", paths.personById(id)),
     resolveEntity: (id: string) => t.request<{ outcome: string; entity?: { kind: string; id: string; code?: string | null; title: string } }>("GET", `__root__/api/v1/resolve${qs({ q: id })}`),
     // notifications
     notifications: (unread?: boolean) => get<T.NotificationList>(paths.notifications(unread)),

@@ -4,8 +4,8 @@
 import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { AlertCircle, Check, MoreHorizontal, RotateCcw, SmilePlus } from "lucide-react";
 import { IconButton, MenuButton, when, type MenuItemDef } from "../../../../ui/human";
-import { Ago, Avatar, personLabel } from "../../../shell/ui";
-import { CommentBody } from "./CommentBody";
+import { Ago, personLabel, WriterMark, writerLabel } from "../../../shell/ui";
+import { CommentBody, resolvedName } from "./CommentBody";
 import { bodyToDraft } from "./body";
 import { Composer, type ComposerDraft } from "./Composer";
 import { cx, useCommentsCtx } from "./ctx";
@@ -22,14 +22,16 @@ export const Thread = memo(function Thread({ t, active }: { t: Row; active: bool
   const pick = (e: MouseEvent) => {
     if (!(e.target as HTMLElement).closest(INTERACTIVE)) ctx.activate(t.thread_id);
   };
-  const first = t.deleted ? "a deleted comment" : t.body_text.slice(0, 60);
+  // Described by its first comment as drawn (mention names resolved), never body_text (stored labels can say anyone).
+  const first = t.deleted ? ": a deleted comment" : "";
   return (
     <article
       ref={ref}
       tabIndex={-1}
       className={cx("cm-thread", active && "active", !!t.resolved && "resolved")}
       data-thread={t.thread_id}
-      aria-label={`${t.kind === "inline" ? "Comment on text" : "Comment"} by ${personLabel(t.author)}: ${first}`}
+      aria-label={`${t.kind === "inline" ? "Comment on text" : "Comment"} by ${writerLabel(t.author, t.author ? null : t.agent)}${first}`}
+      aria-describedby={t.deleted ? undefined : `cmb-${t.id}`}
       aria-current={active || undefined}
       onClick={pick}
     >
@@ -41,7 +43,7 @@ export const Thread = memo(function Thread({ t, active }: { t: Row; active: bool
         <Composer
           collapsed
           className="cm-reply"
-          label={`Reply to ${personLabel(t.author)}`}
+          label={`Reply to ${writerLabel(t.author, t.author ? null : t.agent)}`}
           placeholder="Reply…"
           submitLabel="Reply"
           onSubmit={(d) => postComment(ctx.pageId, { kind: t.kind, body: d.body, text: d.text, parent: t }, ctx.me)}
@@ -97,7 +99,7 @@ const Item = memo(function Item({ c, root }: { c: Row; root: Row }) {
   return (
     <div className={cx("cm-item", !isRoot && "reply", c.pending && "pending")} data-comment={c.id}>
       <div className="cm-meta">
-        <Avatar person={c.author} size={isRoot ? 24 : 20} />
+        <WriterMark person={c.author} agent={c.agent} size={isRoot ? 24 : 20} />
         <Who c={c} />
         {settled && ctx.canComment && (
           <span className="cm-acts">
@@ -108,7 +110,7 @@ const Item = memo(function Item({ c, root }: { c: Row; root: Row }) {
         )}
         {picking && <ReactionPicker onPick={(e) => (setPicking(false), react(e))} onClose={() => setPicking(false)} />}
       </div>
-      {editing ? <EditBox c={c} onSave={save} onCancel={() => setEditing(false)} /> : c.deleted ? <p className="cm-deleted">This comment was deleted</p> : <CommentBody body={c.body} text={c.body_text} />}
+      {editing ? <EditBox c={c} onSave={save} onCancel={() => setEditing(false)} /> : c.deleted ? <p className="cm-deleted">This comment was deleted</p> : <CommentBody body={c.body} text={c.body_text} id={`cmb-${c.id}`} />}
       {!c.deleted && c.reactions.length > 0 && <Reactions list={c.reactions} canReact={ctx.canComment && !c.pending} onToggle={react} />}
       {confirming && <ConfirmDelete onYes={() => (setConfirming(false), run(deleteComment(ctx.pageId, c.id)))} onNo={() => setConfirming(false)} />}
       {err && (
@@ -124,10 +126,10 @@ const Item = memo(function Item({ c, root }: { c: Row; root: Row }) {
 function Who({ c }: { c: Row }) {
   return (
     <span className="cm-who">
-      <span className="cm-name" title={personLabel(c.author)}>{personLabel(c.author)}</span>
+      <span className="cm-name" title={writerLabel(c.author, c.author ? null : c.agent)}>{writerLabel(c.author, c.author ? null : c.agent)}</span>
       <span className="cm-when">
         {c.pending ? <span>Sending…</span> : <Ago ts={c.created_at} />}
-        {c.agent && <span className="cm-via">via {c.agent.name}</span>}
+        {c.agent && c.author && <span className="cm-via">via {c.agent.name}</span>}
         {c.edited_at && !c.deleted && <span className="cm-edited" title={`Edited ${when(c.edited_at).abs}`}>edited</span>}
       </span>
     </span>
@@ -141,7 +143,7 @@ function ResolveButton({ t, onRun }: { t: Row; onRun(p: Promise<unknown>): void 
 }
 
 function EditBox({ c, onSave, onCancel }: { c: Row; onSave(d: ComposerDraft): Promise<void>; onCancel(): void }) {
-  const [draft] = useState(() => bodyToDraft(c.body, c.body_text));
+  const [draft] = useState(() => bodyToDraft(c.body, c.body_text, resolvedName));
   return (
     <Composer
       autoFocus

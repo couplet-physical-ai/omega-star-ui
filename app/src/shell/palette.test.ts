@@ -302,6 +302,8 @@ describe("palette Docs group", () => {
 
   it("imports no Docs code up front (the Apps first load stays as it is)", () => {
     expect(paletteSource).not.toMatch(/^import[^;]*from "\.\.\/docs\//m);
-    expect(paletteSource).toMatch(/import\("\.\.\/docs\/data\/store"\)/);
+    // The group itself (its rows, the Docs client) is one chunk, loaded on the first typed search with Docs shown.
+    expect(paletteSource).not.toMatch(/^import[^;]*from "\.\/paletteDocs"/m);
+    expect(paletteSource).toMatch(/import\("\.\/paletteDocs"\)/);
   });
 });

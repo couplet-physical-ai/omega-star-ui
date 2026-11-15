@@ -7,12 +7,15 @@ export const LEVEL_WORDS: Record<Level, string> = { view: "Can view", comment: "
 const LEVEL_SHORT: Record<Level, string> = { view: "view", comment: "comment", edit: "edit", admin: "admin" };
 const VERB: Record<Level, string> = { view: "view", comment: "comment", edit: "edit", admin: "manage" };
 
-export const KIND_WORDS: Record<PrincipalKind, string> = { everyone: "Everyone at Exowatt", department: "Department", team: "Team", role: "Role", person: "Person", agent: "Agent" };
+export const KIND_WORDS: Record<PrincipalKind, string> = { everyone: "Everyone at Exowatt", department: "Department", team: "Team", group: "Group", role: "Role", person: "Person", agent: "Agent" };
 
 export const rank = (l: Level) => LEVELS.indexOf(l);
-export const isGroup = (k: PrincipalKind) => k === "department" || k === "team" || k === "role";
+export const isGroup = (k: PrincipalKind) => k === "department" || k === "team" || k === "group" || k === "role";
 
-const KIND_ORDER: PrincipalKind[] = ["everyone", "department", "team", "role", "person", "agent"];
+const KIND_ORDER: PrincipalKind[] = ["everyone", "department", "team", "group", "role", "person", "agent"];
+
+/** A unit gone from Bingo: its row stays for an admin to remove; it gives nobody access. */
+export const GONE_WORDS = "No longer in Bingo · gives no access";
 
 /** Lists read the same every time: everyone, then groups, then people, by name. A level change never moves a row. */
 export function sortGrants(grants: readonly Grant[]): Grant[] {
@@ -30,8 +33,9 @@ export function principalLabel(g: { kind: PrincipalKind; label: string; agent?: 
 }
 
 /** The quiet line under a name: "Department · 12 people", an email, "Agent". */
-export function principalSub(g: { kind: PrincipalKind; member_count?: number | null; sublabel?: string | null; person?: { email: string } | null; value?: string | null }): string {
+export function principalSub(g: { kind: PrincipalKind; member_count?: number | null; sublabel?: string | null; person?: { email: string } | null; value?: string | null; gone?: boolean | null }): string {
   if (g.kind === "everyone") return "";
+  if (g.gone) return GONE_WORDS;
   if (isGroup(g.kind)) return [KIND_WORDS[g.kind], typeof g.member_count === "number" ? peopleCount(g.member_count) : ""].filter(Boolean).join(" · ");
   if (g.kind === "agent") return g.sublabel || "Agent";
   return g.sublabel || g.person?.email || g.value || "";

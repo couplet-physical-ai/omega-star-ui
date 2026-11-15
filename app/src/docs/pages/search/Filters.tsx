@@ -2,11 +2,13 @@
 // Each one is a tab param, so a search reopens (and links) exactly as it was left.
 
 import { Segmented } from "../../../ui/human";
+import { docs } from "../../data/store";
+import { personId } from "../../data/people";
+import { gatherLabels } from "../../data/labels";
+import { useRef } from "react";
 import { paths } from "../../data/client";
 import { useDocsQuery } from "../../data/hooks";
-import { docs } from "../../data/store";
-import { gatherLabels } from "../../data/labels";
-import { labelCount, type DocSpace, type Label, type Principal } from "../../data/types";
+import { labelCount, type DocSpace, type Label, type Principal, type SearchQuery, type SearchResults } from "../../data/types";
 import { Avatar } from "../../shell/ui";
 import { SpaceSelect, Typeahead, type Choice } from "../home/kit";
 import { hasFilters, type SearchParams, type Updated, type Where } from "./searchModel";
@@ -23,10 +25,11 @@ const WHERE: { value: Where | "all"; label: string }[] = [
   { value: "body", label: "Text" },
 ];
 
-const emailOf = (p: Principal) => p.value ?? p.principal.replace(/^person:/, "");
+/** What the search's `author` takes: the person's id (API.md §12); an older server's rows have only their email. */
+const authorKey = (p: Principal) => personId(p) ?? p.value ?? "";
 
 const personChoice = (p: Principal): Choice => ({
-  id: emailOf(p), label: p.label, sub: p.sublabel, icon: <Avatar person={{ name: p.label, email: emailOf(p), avatar_url: p.avatar_url }} size={18} />,
+  id: authorKey(p), label: p.label, sub: p.sublabel, icon: <Avatar person={{ name: p.label, email: p.value ?? p.sublabel ?? "", avatar_url: p.avatar_url }} size={18} />,
 });
 
 const labelChoice = (l: Label): Choice => ({ id: l.name, label: l.name, sub: `${labelCount(l)} ${l.count === 1 && !l.count_capped ? "page" : "pages"}` });
@@ -41,23 +44,40 @@ async function findLabels(q: string, from: string | null = null): Promise<Choice
 
 async function findPeople(q: string): Promise<Choice[]> {
   const r = await docs().principals(q, "person");
-  return r.items.filter((p) => p.kind === "person").map(personChoice);
+  return r.items.filter((p) => p.kind === "person" && authorKey(p)).map(personChoice);
 }
 
-export function Filters({ p, set, spaces }: { p: SearchParams; set(patch: Partial<Record<keyof SearchParams, string>>): void; spaces: DocSpace[] }) {
-  // The chosen author by name: looked up by email when the tab reopens.
-  const who = useDocsQuery<{ items: Principal[] }>(p.author ? paths.principals(p.author, "person") : null);
-  const author = p.author ? { id: p.author, label: who.data?.items.find((x) => emailOf(x) === p.author)?.label ?? p.author } : null;
+/** Said for an author the server hasn't named (no hits by them, or no search yet): never a name the link carried. */
+export const SOME_AUTHOR = "An author";
+
+/** The author's name: one the server gave (picked from /principals here, or a hit's author); the link's `by` only
+ *  until this search's results are in (a link can pair any name with any id). */
+function authorLabel(p: SearchParams, picked: ReadonlyMap<string, string>, hits: SearchResults | undefined, pending: boolean): string {
+  const said = picked.get(p.author) ?? hits?.items.find((h) => h.author && (h.author.id === p.author || h.author.email === p.author))?.author?.name;
+  if (said) return said;
+  return pending && p.by ? p.by : SOME_AUTHOR;
+}
+
+export function Filters({ p, set, spaces, query }: { p: SearchParams; set(patch: Partial<Record<keyof SearchParams, string>>): void; spaces: DocSpace[]; query: SearchQuery | null }) {
+  const picked = useRef(new Map<string, string>()).current;
+  // The same first page the results show (one cached request): its hits name their authors.
+  const hits = useDocsQuery<SearchResults>(query && p.author ? paths.search(query) : null, undefined, { maxAgeMs: 60_000 });
+  const pending = !!query && !hits.data && !hits.error;
+  const author = p.author ? { id: p.author, label: authorLabel(p, picked, hits.data, pending) } : null;
+  const pickAuthor = (c: Choice | null) => {
+    if (c) picked.set(c.id, c.label);
+    set({ author: c?.id ?? "", by: c?.label ?? "" });
+  };
   return (
     <div className="dv-filters" role="group" aria-label="Filters">
       <SpaceSelect value={p.ds} onChange={(ds) => set({ ds })} spaces={spaces} any="All spaces" label="Space" className="dv-f-space" />
       <Typeahead label="Label" placeholder="Any label" search={findLabels} value={p.label ? { id: p.label, label: p.label } : null} onPick={(c) => set({ label: c?.id ?? "" })} className="dv-f-label" />
-      <Typeahead label="Author" placeholder="Any author" search={findPeople} value={author} onPick={(c) => set({ author: c?.id ?? "" })} className="dv-f-author" />
+      <Typeahead label="Author" placeholder="Any author" search={findPeople} value={author} onPick={pickAuthor} className="dv-f-author" />
       <select className="field" aria-label="Updated" value={p.after} onChange={(e) => set({ after: e.target.value })}>
         {UPDATED_WORDS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
       </select>
       {hasFilters(p) && (
-        <button type="button" className="btn ghost dv-clear" onClick={() => set({ label: "", author: "", after: "", in: "" })}>
+        <button type="button" className="btn ghost dv-clear" onClick={() => set({ label: "", author: "", by: "", after: "", in: "" })}>
           Clear filters
         </button>
       )}

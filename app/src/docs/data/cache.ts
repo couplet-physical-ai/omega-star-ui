@@ -13,6 +13,8 @@ export interface Entry<T = unknown> {
   /** Marked stale by a write or an event: refetch on next use. */
   stale: boolean;
   inflight?: Promise<T>;
+  /** Invalidated while `inflight` ran: its answer may predate the change, so one more load follows it. */
+  again?: boolean;
 }
 
 export type KeyMatch = string | RegExp | ((key: string) => boolean);
@@ -81,13 +83,15 @@ export class DocsCache {
     if (cur?.inflight) return cur.inflight;
     const p = load().then(
       (data) => {
-        this.put(key, { data, at: Date.now(), stale: false });
+        const again = !!this.entries.get(key)?.again;
+        this.put(key, { data, at: Date.now(), stale: again });
         if (this.persisted.has(key)) void kvSet(key, data);
+        if (again && this.subs.get(key)?.size) void this.fetch(key, load).catch(() => {});
         return data;
       },
       (e) => {
         const now = this.entries.get(key);
-        this.put(key, { ...now, at: now?.at ?? 0, stale: now?.stale ?? false, error: asConnectError(e), inflight: undefined });
+        this.put(key, { ...now, at: now?.at ?? 0, stale: now?.stale ?? false, error: asConnectError(e), inflight: undefined, again: undefined });
         throw e;
       },
     );
@@ -117,7 +121,7 @@ export class DocsCache {
     for (const key of [...this.entries.keys()]) {
       if (!ms.some((m) => matches(m, key))) continue;
       const e = this.entries.get(key)!;
-      this.entries.set(key, { ...e, stale: true });
+      this.entries.set(key, { ...e, stale: true, again: !!e.inflight });
       const load = this.loaders.get(key);
       if (load && this.subs.get(key)?.size) void this.fetch(key, load).catch(() => {});
       else this.notify(key);
@@ -168,7 +172,8 @@ export async function mutate<R>(c: DocsCache, o: MutateOptions<R>): Promise<R> {
     if (o.invalidate?.length) c.invalidate(...o.invalidate);
     return r;
   } catch (e) {
-    for (const [k, v] of before) c.set(k, v);
+    // docs_write_unaudited: the write is stored (only its audit row isn't), so what it showed stays.
+    if (asConnectError(e).code !== "docs_write_unaudited") for (const [k, v] of before) c.set(k, v);
     throw asConnectError(e);
   }
 }

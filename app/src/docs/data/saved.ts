@@ -1,15 +1,14 @@
-// What the room is known to hold, learned only from what it sends (its step 1, its updates, replies to our probes):
-// an open socket is never taken as "saved" (a server under load can drop updates without a word).
+// Saved comes only from the server's count of this socket's stored messages (API.md §9 type 102): a deletion moves
+// no state vector, so no vector can say a change is stored. An open socket never means "saved"; nor does an older
+// server that never counts.
 
 import * as Y from "yjs";
 
-/** Where this window's own changes stand: none yet, sent but unconfirmed, confirmed, unconfirmed past the bound
- *  (resyncing once), still unconfirmed after that resync. */
-export type Saving = null | "pending" | "saved" | "behind" | "lost";
-
-/** A probe goes this long after the last local change (typing pauses). */
-export const QUIET_MS = 600;
-/** Not confirmed this long after the last local change while connected: reconnect once with a full resync. */
+/** Where this window's own changes stand: none yet, not confirmed yet, confirmed, no progress for BOUND_MS while
+ *  connected (resyncing once), still no progress after that resync, a server that never confirms what it stores. */
+export type Saving = null | "pending" | "saved" | "behind" | "lost" | "unknown";
+/** No progress this long while connected: reconnect once with a full resync. Also how long a page left with unsaved
+ *  changes keeps its room. */
 export const BOUND_MS = 5_000;
 
 export type Vector = Map<number, number>;

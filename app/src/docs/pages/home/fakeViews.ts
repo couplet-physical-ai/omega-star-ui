@@ -135,7 +135,7 @@ function installSearch(s: FakeDocsServer, st: ViewState, metas: () => FakeMeta[]
     const spaces = q.getAll("space");
     const hits = metas()
       .filter((m) => live(m) && (!spaces.length || spaces.includes(m.space_key)) && inLabel(m, q.get("label")) && after(m, q.get("updated_after")))
-      .filter(() => !q.get("author") || q.get("author") === s.me.email)
+      .filter((m) => !q.get("author") || [(m.author ?? s.me).id, (m.author ?? s.me).email].includes(q.get("author")!))
       .map((m) => hit(s, m, w, where))
       .filter((h): h is T.SearchHit => !!h);
     const from = Number(q.get("cursor") ?? 0);
@@ -155,7 +155,7 @@ function hit(s: FakeDocsServer, m: FakeMeta, w: string, where: string): T.Search
   const summary = s.summary(m);
   return {
     page: { ...summary, space_name: s.space(m.space_key).name }, score: inTitle ? 2 : 1, title_highlights: where === "body" ? [] : ranges(m.title, w),
-    snippet: text ? { text, highlights: ranges(text, w) } : null, matched: inTitle ? "title" : "body",
+    snippet: text ? { text, highlights: ranges(text, w) } : null, matched: inTitle ? "title" : "body", author: m.author ?? s.me,
   };
 }
 

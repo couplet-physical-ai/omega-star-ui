@@ -22,83 +22,31 @@ export function frontTab(session: Session): Tab | null {
 
 export const sidebarMode = (session: Session): SidebarMode => (isDocsKind(frontTab(session)?.page.kind) ? "docs" : "apps");
 
-/** Per person: another person on this computer never learns which page the last one had in front. */
-const LAST_KEY = "omega-star.docs.last.v2.";
-let last: { key: string; view: PageRef | null } | undefined;
-
-function store(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-const strings = (o: unknown): Record<string, string> | undefined => {
-  if (!o || typeof o !== "object") return undefined;
-  const out = Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === "string" && v !== "")) as Record<string, string>;
-  return Object.keys(out).length ? out : undefined;
-};
-
-/** This person's Docs view in front most recently (survives restarts); null before Docs or while nobody is known. */
-export function lastDocsView(): PageRef | null {
-  const key = personKey(LAST_KEY);
-  if (!key) return null;
-  if (last?.key === key) return last.view;
-  let view: PageRef | null = null;
-  try {
-    const raw = JSON.parse(store()?.getItem(key) ?? "null") as { kind?: unknown; params?: unknown } | null;
-    view = raw && typeof raw.kind === "string" && isDocsKind(raw.kind) ? { kind: raw.kind, ...(strings(raw.params) ? { params: strings(raw.params) } : {}) } : null;
-  } catch {
-    view = null;
-  }
-  last = { key, view };
-  return view;
-}
-
-/** Remember the Docs view in front (called whenever one is); nothing while nobody is known. */
-export function rememberDocsView(page: PageRef) {
-  const key = personKey(LAST_KEY);
-  if (!isDocsKind(page.kind) || !key) return;
-  const params = strings(page.params);
-  const next: PageRef = params ? { kind: page.kind, params } : { kind: page.kind };
-  const prev = lastDocsView();
-  if (prev && JSON.stringify(prev) === JSON.stringify(next)) return;
-  last = { key, view: next };
-  try {
-    store()?.setItem(key, JSON.stringify(next));
-  } catch {
-    /* storage off: memory only */
-  }
-}
-
-/** Tests: forget the remembered view. */
-export function resetDocsMode() {
-  const key = last?.key ?? personKey(LAST_KEY);
-  last = undefined;
-  try {
-    if (key) store()?.removeItem(key);
-  } catch {
-    /* nothing to forget */
-  }
-}
-
 type Call = <O extends Op>(op: O, args: OpArgs[O]) => Promise<unknown>;
 
-const sameParams = (a: Record<string, string> | undefined, b: Record<string, string> | undefined) =>
-  JSON.stringify(strings(a) ?? {}) === JSON.stringify(strings(b) ?? {});
+// The remembered view (./docsLast.ts) loads when Docs is picked or in front, never on the first load.
+const last = () => import("./docsLast");
+/** Per person: another person on this computer never learns which page the last one had in front. */
+export const lastKey = () => personKey("omega-star.docs.last.v2.");
 
 /** Docs: the view you left (that exact tab when this space has it), else Docs home. */
-export function openDocs(session: Session, call: Call): Promise<unknown> {
+export async function openDocs(session: Session, call: Call): Promise<unknown> {
+  const m = await last();
   const sp = activeSpace(session);
-  const view = lastDocsView() ?? { kind: DOCS_ROW };
+  const view = m.lastDocsView(lastKey()) ?? { kind: DOCS_ROW };
   const exact = sp.tabs.find((id) => {
     const p = session.tabsById[id]?.page;
-    return !!p && p.kind === view.kind && sameParams(p.params, view.params);
+    return !!p && p.kind === view.kind && m.sameParams(p.params, view.params);
   });
   if (exact) return call("tab_select", { id: exact });
   return call("tab_open", { page: view, space: sp.id });
 }
+
+/** Remember the Docs view in front (called whenever one is); nothing while nobody is known. */
+export const rememberDocsView = (page: PageRef): void => void last().then((m) => m.rememberDocsView(lastKey(), page));
+
+/** The kind of the Docs view a pick of Docs opens (to warm its code). */
+export const lastDocsKind = (): Promise<string> => last().then((m) => m.lastDocsView(lastKey())?.kind ?? DOCS_ROW);
 
 const seen = (t: Tab | undefined) => (t ? Date.parse(t.lastSeen) || 0 : 0);
 

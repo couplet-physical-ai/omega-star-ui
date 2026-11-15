@@ -5,9 +5,10 @@ import { attachmentUrl, pageFileUrl } from "../../data/client";
 import { docs, events } from "../../data/store";
 import { asConnectError } from "../../../omega/connect";
 import type { DocsEvent } from "../../data/types";
+import { askedById, personId } from "../../data/people";
 import { imageSrc, seedSigned, subscribeSigned } from "../../data/images";
 import { docsWebLink } from "../../shell/links";
-import type { DocServices, FileRef } from "../../shell/editorApi";
+import type { DocServices, FileRef, PersonHit } from "../../shell/editorApi";
 import type { PageRef } from "../../../omega";
 import { shareServer } from "../../../shell/share/copy";
 import { webLink } from "../../../shell/deepLink";
@@ -21,6 +22,15 @@ export interface PageOpeners {
 }
 
 const MAX_UPLOAD = 64 << 20;
+
+/** The editor's person card asks by id: that one person (name, email; the photo from /principals when it has one),
+ *  never a stored address; [] when no one has that id. */
+async function personById(id: string): Promise<PersonHit[]> {
+  const p = await docs().person(id).catch(() => null);
+  if (!p || p.id.toLowerCase() !== id) return [];
+  const row = await docs().principals(p.email, "person").then((r) => r.items.find((x) => personId(x) === id), () => undefined);
+  return [{ id, email: p.email, name: p.name || p.email, avatar: row?.avatar_url ?? undefined, ...(p.active ? {} : { active: false }) }];
+}
 
 /** A link in a page: app routes open in Omega Star, fragments scroll this page, the rest open outside it. */
 export function linkOpener(open: (page: PageRef) => void, here?: Here): (url: string) => void {
@@ -121,8 +131,11 @@ export function makeServices(pageId: string, spaceKey: string, o: PageOpeners, i
       return r.items.map((h) => ({ id: h.id, title: h.title || "Untitled", space: h.space_name || h.space_key, icon: h.icon }));
     },
     async searchPeople(q) {
+      const byId = askedById(q);
+      if (byId) return personById(byId);
       const r = await api().principals(q, "person");
-      return r.items.filter((p) => p.kind === "person" && p.value).map((p) => ({ id: p.principal, email: p.value!, name: p.label, avatar: p.avatar_url ?? undefined }));
+      // The editor writes `id` into the mention: the bare person id the server resolves (never `person:<uuid>`).
+      return r.items.filter((p) => p.kind === "person" && personId(p)).map((p) => ({ id: personId(p)!, email: p.value ?? p.sublabel ?? "", name: p.label, avatar: p.avatar_url ?? undefined }));
     },
     async resolvePage(id) {
       watchGone();

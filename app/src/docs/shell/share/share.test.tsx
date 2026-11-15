@@ -239,6 +239,82 @@ describe("ShareDialog: a page", () => {
   });
 });
 
+describe("people and units by id (API.md §1, 2026-11-14)", () => {
+  const MY_ID = "0190a000-0000-7000-8000-0000000000a1";
+  const ME_KEY = `person:${MY_ID}`;
+  const MARY = "person:0190a000-0000-7000-8000-0000000000b2";
+  const OKTA = "group:0190a000-0000-7000-8000-0000000000c3";
+  const OLD = "team:0190a000-0000-7000-8000-0000000000d4";
+  beforeEach(() => {
+    share.mine.push(ME_KEY);
+    share.directory.push(
+      { principal: ME_KEY, kind: "person", id: MY_ID, label: "Ada Lovelace", sublabel: "ada@exowatt.com · Software Engineer" },
+      { principal: MARY, kind: "person", id: MARY.slice(7), label: "Mary Jackson", sublabel: "mary@exowatt.com · Engineer" },
+      { principal: OKTA, kind: "group", id: OKTA.slice(6), label: "Okta: Test Stand", member_count: 6 },
+      { principal: OLD, kind: "team", id: OLD.slice(5), label: "Kiln", member_count: 0, gone: true },
+    );
+  });
+
+  it("a row is you by your person id; a unit gone from Bingo says it gives no access; groups have their own heading", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Rig plan");
+    share.restrict(p.id, [{ principal: ME_KEY, level: "admin" }, { principal: OLD, level: "edit" }]);
+    openPage(p.id);
+    const mine = await findSelect("Access for Ada Lovelace");
+    expect(mine.closest("li")!.textContent).toContain("(you)");
+    expect(select("Access for Kiln").closest("li")!.textContent).toContain("No longer in Bingo · gives no access");
+    const box = screen.getByRole("combobox", { name: /^Add people/ });
+    fireEvent.change(box, { target: { value: "okta" } });
+    const opt = await screen.findByRole("option", { name: /Okta: Test Stand/ });
+    expect(within(opt).getByText("6 people")).toBeTruthy();
+    expect(screen.getByText("Groups")).toBeTruthy();
+  });
+
+  it("a unit's member count always shows, 0 too (a department share reaches only who carries that department): picker and rows", async () => {
+    const EMPTY = "department:0190a000-0000-7000-8000-0000000000e5";
+    const ONE = "team:0190a000-0000-7000-8000-0000000000f6";
+    share.directory.push(
+      { principal: EMPTY, kind: "department", id: EMPTY.slice(11), label: "Finance", member_count: 0 },
+      { principal: ONE, kind: "team", id: ONE.slice(5), label: "Kiln Ops", member_count: 1 },
+    );
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Budget");
+    share.restrict(p.id, [{ principal: ME_KEY, level: "admin" }, { principal: EMPTY, level: "view" }, { principal: ONE, level: "view" }]);
+    openPage(p.id);
+    expect((await findSelect("Access for Finance")).closest("li")!.textContent).toContain("Department · 0 people");
+    expect(select("Access for Kiln Ops").closest("li")!.textContent).toContain("Team · 1 person");
+    const box = screen.getByRole("combobox", { name: /^Add people/ });
+    fireEvent.change(box, { target: { value: "fin" } });
+    expect(within(await screen.findByRole("option", { name: /Finance/ })).getByText("0 people")).toBeTruthy();
+  });
+
+  it("someone who can no longer be added (422 docs_unknown_principals): said by name, their row goes, the rest of the change is made", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Rig plan");
+    share.restrict(p.id, [{ principal: ME_KEY, level: "admin" }, { principal: MARY, level: "edit" }, { principal: "department:software", level: "view" }]);
+    openPage(p.id);
+    await findSelect("Access for Mary Jackson");
+    // Mary was set aside after the list was written: any write naming her is refused.
+    share.refuses.add(MARY);
+    fireEvent.change(select("Access for Software"), { target: { value: "comment" } });
+    expect((await screen.findByRole("alert")).textContent).toContain("Mary Jackson can no longer be added.");
+    await waitFor(() => expect(share.pageAcl.get(p.id)).toEqual([{ principal: ME_KEY, level: "admin" }, { principal: "department:software", level: "comment" }]));
+    await waitFor(() => expect(screen.queryByLabelText("Access for Mary Jackson")).toBeNull());
+    expect(select("Access for Software").value).toBe("comment");
+    // Picked from a stale list: nothing else changes, nothing is written.
+    const writes = share.writes.length;
+    share.directory.push({ principal: "person:0190a000-0000-7000-8000-0000000000e5", kind: "person", id: "x", label: "Dorothy Vaughan", sublabel: "dorothy@exowatt.com" });
+    share.refuses.add("person:0190a000-0000-7000-8000-0000000000e5");
+    const box = screen.getByRole("combobox", { name: /^Add people/ });
+    fireEvent.change(box, { target: { value: "dorothy" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Dorothy Vaughan/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Dorothy Vaughan can no longer be added."));
+    await waitFor(() => expect(screen.queryByLabelText("Access for Dorothy Vaughan")).toBeNull());
+    expect(share.writes.length).toBe(writes);
+  });
+});
+
 describe("RequestAccess", () => {
   it("posts the level and the note, then says who will see it", async () => {
     s.addSpace("ENG", "Engineering", null);

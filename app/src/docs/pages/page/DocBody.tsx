@@ -12,6 +12,8 @@ import { liveLayer, loadLiveLayer, type LiveLayer } from "./liveLayer";
 import { onDocLinkClick } from "./linkRoute";
 import { shareServer } from "../../../shell/share/copy";
 import { loadEditor, loadStatic, preloadEditor, saveData, type AnchorsResolved, type DocEditorApi, type DocServices, type DocUser, type EditorModule, type InlineThread, type OutlineItem, type SchemaMismatchInfo, type SelectionInfo, type StaticModule, type CommentSelection } from "../../shell/editorApi";
+import { REPLACED } from "../../data/liveCodes";
+import { useDocsPerson } from "../../data/person";
 
 export interface BodyProps {
   page: Page;
@@ -39,6 +41,8 @@ export interface BodyProps {
   readOnlyNotice?: string | null;
   /** Where the editor's fixed toolbar renders (the page header's slot). */
   toolbarSlot?: HTMLElement | null;
+  /** The editor started or stopped following someone's caret (an awareness client; null: stopped). */
+  onFollowChange?(client: number | null): void;
 }
 
 let editorMod: EditorModule | null = null;
@@ -101,9 +105,11 @@ function useLiveLayer(): LiveLayer | null {
 }
 
 /** Holds the page's live doc while mounted; `synced` turns true when the doc holds the page. */
-function useLiveDoc(layer: LiveLayer | null, page: Page, user: DocUser, visible: boolean) {
+function useLiveDoc(layer: LiveLayer | null, page: Page, user: DocUser, visible: boolean, editing: boolean) {
   const [live, setLive] = useState<LiveDoc | null>(null);
   const [state, setState] = useState<LiveState | null>(null);
+  // The room serves another document than this doc came from: open the page's live doc again (the old one closed).
+  const [generation, setGeneration] = useState(0);
   const readOnly = !atLeast(page.my_level, "edit");
   useEffect(() => {
     if (!layer) return;
@@ -115,38 +121,48 @@ function useLiveDoc(layer: LiveLayer | null, page: Page, user: DocUser, visible:
       onLevelChanged: () => rereadLevel(page.id),
       probe: () => refusalOf(page.id),
       noLocal: user.id === ANONYMOUS,
+      epoch: page.doc_epoch ?? null,
     });
     setLive(l);
     setState(l.provider.current);
-    const off = l.onChange((s) => setState({ ...s }));
+    const off = l.onChange((s) => (s.gone === REPLACED ? setGeneration((g) => g + 1) : setState({ ...s })));
     return () => {
       off();
       l.release();
       setLive(null);
     };
-  }, [layer, page.id, user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layer, page.id, user.id, generation]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => live?.provider.setReadOnly(readOnly), [live, readOnly]);
   useEffect(() => live?.provider.setVisible(visible), [live, visible]);
-  // The room keeps only presence whose id is the socket's own person (GET /docs/me): none until it is known.
+  const mode = editing && !readOnly && !state?.readOnly && !state?.resyncing ? "editing" : "viewing";
+  // The room keeps only presence whose id is the socket's own person (GET /docs/me): none until it is known. Merged
+  // into what is there: the editor owns `color`/`colorAt` (its per-room claim) and keeps fields it doesn't own.
   useEffect(() => {
     if (!live || !user.id || user.id === ANONYMOUS) return;
-    live.provider.awareness.setLocalStateField("user", { id: user.id, name: user.name, email: user.email, color: user.color, ...(user.avatar ? { avatar: user.avatar } : {}) });
-  }, [live, user]);
+    const aw = live.provider.awareness;
+    const now = (aw.getLocalState()?.user ?? {}) as Record<string, unknown>;
+    const mine = now.id === user.id ? now : {};
+    aw.setLocalStateField("user", { ...mine, id: user.id, name: user.name, email: user.email, color: mine.color ?? user.color, mode, ...(user.avatar ? { avatar: user.avatar } : {}) });
+  }, [live, user, mode]);
   return { live, state, synced: !!live && (state?.synced || live.synced()), readOnly: readOnly || !!state?.readOnly || !!state?.resyncing };
 }
 
 export function DocBody(props: BodyProps) {
   const { page, user, services, visible, comments, activeThread, readOnlyNotice, toolbarSlot, onReady, onOutline, onSelection, onCommentClick, onCommentSelection } = props;
   const { onSchemaMismatch, onSchemaRecovered, onLive, onEditorFailed, onAnchorsResolved, onUploadsPending } = props;
+  // The editor's multiplayer props (its collab series): a spread, so an editor without them ignores them.
+  const collab = { onFollowChange: props.onFollowChange };
   // View-level readers never load the editor: the static renderer follows the live doc instead.
   const viewer = !atLeast(page.my_level, "comment");
   const { editor, still } = useEditorModules(!viewer, onEditorFailed);
   const layer = useLiveLayer();
-  const { live, state, synced, readOnly } = useLiveDoc(layer, page, user, visible);
+  const known = user.id !== ANONYMOUS;
+  const { live, state, synced, readOnly } = useLiveDoc(layer, page, user, visible, !!editor && !viewer && known && !readOnlyNotice);
   const report = useRef(onLive);
   report.current = onLive;
   useEffect(() => report.current?.(live, state), [live, state]);
   const initial = useMemo(() => page.content, [page.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const person = useDocsPerson();
   useOpenTimings(page.id, readOnly);
   useDocLinkClicks(visible, services.openLink);
   const ready = useRef<BodyProps["onReady"]>(undefined);
@@ -156,7 +172,6 @@ export function DocBody(props: BodyProps) {
     onReady?.(api);
   };
   // The editor's own per-person state (its recover notices, keyed by user.id) waits for the person (GET /docs/me).
-  const known = user.id !== ANONYMOUS;
   if ((viewer || !known) && still && live && layer) {
     const LiveStatic = layer.LiveStatic;
     return (
@@ -166,13 +181,15 @@ export function DocBody(props: BodyProps) {
         synced={synced}
         visible={visible}
         initial={initial}
-        base={{ width: page.width, services, pageId: page.id }}
+        base={{ width: page.width, services, pageId: page.id, person }}
         comments={comments}
         activeThread={activeThread}
         onReady={(api) => ready.current?.(api)}
         onOutline={onOutline}
         onHighlightClick={onCommentClick}
         onAnchorsResolved={onAnchorsResolved}
+        awareness={live.provider.awareness}
+        onFollowChange={props.onFollowChange}
       />
     );
   }
@@ -180,7 +197,7 @@ export function DocBody(props: BodyProps) {
     const Editor = editor.DocEditor;
     return (
       <Editor
-        key={`${page.id}:${user.id}`}
+        key={`${page.id}:${user.id}:${live.doc.guid}`}
         ydoc={live.doc}
         awareness={live.provider.awareness}
         readOnly={readOnly || !!readOnlyNotice}
@@ -203,12 +220,13 @@ export function DocBody(props: BodyProps) {
         onSchemaRecovered={onSchemaRecovered}
         onAnchorsResolved={onAnchorsResolved}
         onUploadsPending={onUploadsPending}
+        {...collab}
       />
     );
   }
   if (still) {
     const Static = still.DocStatic;
-    return <Static doc={initial} width={page.width} services={services} pageId={page.id} />;
+    return <Static doc={initial} width={page.width} services={services} pageId={page.id} person={person} />;
   }
   return <StaticFirstPaint doc={initial} width={page.width} />;
 }

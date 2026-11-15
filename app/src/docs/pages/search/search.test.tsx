@@ -4,13 +4,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageProps } from "../../../pages/types";
-import { FakeDocsServer } from "../../data/fake";
+import { FakeDocsServer, GRACE_ID } from "../../data/fake";
 import { setDocsTransport } from "../../data/store";
 import { installViewRoutes, type ViewState } from "../home/fakeViews";
 import { viewProps } from "../home/viewTesting";
 import DocsSearchPage from "./DocsSearchPage";
 import { readParams, recentSearches, runs, since, toQuery } from "./searchModel";
 import { PARTIAL } from "./DocsSearchPage";
+import { SOME_AUTHOR } from "./Filters";
 import { ConnectError } from "../../../omega/connect";
 import { cache } from "../../data/store";
 import { setDocsOwner } from "../../../shell/docsHost";
@@ -141,6 +142,39 @@ describe("Docs search", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(m.params()).toEqual({ q: "receiver", ds: "ENG" });
+  });
+
+  it("the author filter sends the person's id (API.md §12), never their email; their name rides in the tab for a reopen", async () => {
+    const m = mount({ q: "receiver" });
+    await waitFor(() => expect(within(results()).getAllByRole("link")).toHaveLength(2));
+    fireEvent.change(screen.getByRole("combobox", { name: "Author" }), { target: { value: "grace" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Grace Hopper/ }));
+    expect(m.params()).toMatchObject({ author: GRACE_ID, by: "Grace Hopper" });
+    await waitFor(() => expect(s.calls).toContain(`GET /search?author=${GRACE_ID}&q=receiver`));
+    expect(s.calls.some((c) => c.includes("author=grace"))).toBe(false);
+    fireEvent.click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
+    expect(m.params()).toEqual({ q: "receiver" });
+    cleanup();
+    expect(toQuery(readParams({ q: "x", author: "grace@exowatt.com" }))).toMatchObject({ author: "grace@exowatt.com" });
+  });
+
+  it("a link's `by` is a hint for the first paint only: author=<Bob's id>&by=Alice shows Bob once hits name him, no name without hits", async () => {
+    const BOB = { id: "0190a000-0000-7000-8000-0000000000b0", email: "bob@exowatt.com", name: "Bob Ross", avatar_url: null };
+    const receiver = [...s.pages.values()].find((x) => x.meta.title === "Receiver design")!;
+    receiver.meta.author = BOB;
+    s.latency = 30;
+    mount({ q: "receiver", author: BOB.id, by: "Alice <img src=x onerror=alert(1)>" });
+    const field = () => (screen.getByRole("combobox", { name: "Author" }) as HTMLInputElement).value;
+    // Before the results: the link's words, as text (never markup).
+    expect(field()).toBe("Alice <img src=x onerror=alert(1)>");
+    expect(document.querySelector("img")).toBeNull();
+    await waitFor(() => expect(within(results()).getAllByRole("link")).toHaveLength(1));
+    expect(field()).toBe("Bob Ross");
+    cleanup();
+    // An id with no hits: the server named nobody, so no name at all (never the link's).
+    mount({ q: "receiver", author: "0190a000-0000-7000-8000-0000000000ff", by: "Alice" });
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Clear filters" }).length).toBeGreaterThan(0));
+    await waitFor(() => expect(field()).toBe(SOME_AUTHOR));
   });
 
   it("Load more asks for the next page with the cursor and appends", async () => {

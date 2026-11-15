@@ -34,6 +34,12 @@ export function notify(s: FakeDocsServer, n: NewNotification): T.DocNotification
   return full;
 }
 
+/** A mention in a page's text from a burst of several (or unknown) authors, as candidate A sends it: no actor or
+ *  agent, no comment, `data.block_id` = the first block naming the person (ruled Nov 14). */
+export function bodyMentionBurst(s: FakeDocsServer, pageId: string, blockId: string): T.DocNotification {
+  return notify(s, { kind: "mention", page: pageRefOf(s, pageId), actor: null, agent: null, comment_id: null, thread_id: null, data: { block_id: blockId } });
+}
+
 /** A page as notifications name it. */
 export const pageRefOf = (s: FakeDocsServer, id: string): T.PageRef => {
   const m = s.stored(id).meta;

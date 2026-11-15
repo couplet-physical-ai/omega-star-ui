@@ -12,13 +12,14 @@ import { LEVEL_WORDS, isGroup, peopleCount, principalLabel } from "./summary";
 import { refusal } from "./access";
 import { LevelSelect, Mark, RefusalLine } from "./parts";
 
-export const PICK_KINDS = "person,department,team,role";
+export const PICK_KINDS = "person,department,team,group,role";
 const DEBOUNCE_MS = 150;
 const GROUPS: { kind: PrincipalKind; title: string }[] = [
   { kind: "everyone", title: "Everyone" },
   { kind: "person", title: "People" },
   { kind: "department", title: "Departments" },
   { kind: "team", title: "Teams" },
+  { kind: "group", title: "Groups" },
   { kind: "role", title: "Roles" },
   { kind: "agent", title: "Agents" },
 ];

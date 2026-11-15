@@ -10,7 +10,6 @@ import * as Y from "yjs";
 import { LiveProvider, type LiveState } from "./live";
 import type { RoomSocket, SocketFactory } from "./transport";
 import { unsentChanges } from "../editor/unsent";
-import { QUIET_MS } from "./saved";
 
 const STACK = process.env.DOCS_STACK_DIR ?? "/home/farce/exowatt/reports/2026-11-13-omegastar-docs/stack";
 const BASE = process.env.DOCS_STACK_URL ?? "http://127.0.0.1:5360";
@@ -202,14 +201,22 @@ describe.skipIf(!process.env.DOCS_STACK)("the room provider on the real server",
     expect((await grant("edit")).status).toBe(200);
   }, 60_000);
 
-  it("Saved on the real room: confirmed by its reply to our probe, not by the open socket", async () => {
+  it("Saved on the real room only from its count of stored messages (102), deletions too; without counts: Not confirmed", async () => {
     const a = provider(ALICE, pageId, false);
     a.p.connect();
     await until(a.p, (s) => s.status === "live" && !s.readOnly);
     write(a.p.doc, "confirmed by the room");
-    expect(a.p.current.saving).toBe("pending");
-    const took = await until(a.p, (s) => s.saving === "saved", 6000);
-    note(`saved: confirmed ${Math.round(took)} ms after the change (probe after ${QUIET_MS} ms quiet)`);
+    expect(["pending", "unknown"]).toContain(a.p.current.saving);
+    const took = await until(a.p, (s) => s.saving === "saved" || s.saving === "unknown", 6000);
+    const counts = a.p.current.saving === "saved";
+    note(`saved: ${a.p.current.saving} ${Math.round(took)} ms after the change (${counts ? "the server's count of stored messages" : "this server sends no count (API.md §9 type 102): never Saved"})`);
+    if (counts) {
+      const frag = a.p.doc.getXmlFragment("default");
+      a.p.doc.transact(() => frag.delete(frag.length - 1, 1));
+      expect(a.p.current.saving).toBe("pending");
+      const del = await until(a.p, (s) => s.saving === "saved", 6000);
+      note(`a deletion: Saved ${Math.round(del)} ms later, from the count`);
+    }
     a.p.destroy();
   }, 30_000);
 

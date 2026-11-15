@@ -4,7 +4,7 @@
 import { mutate } from "../../../data/cache";
 import { paths } from "../../../data/client";
 import { cache, docs } from "../../../data/store";
-import type { Attachment, ListOut, Page, Version } from "../../../data/types";
+import type { Attachment, ListOut, Page, Version, WriteStored } from "../../../data/types";
 
 /** Labels are one word, lower case, up to 64 characters (API.md §10). */
 export const LABEL_RE = /^[^\s,]{1,64}$/;
@@ -49,6 +49,6 @@ export function nameVersion(pageId: string, label: string): Promise<Version> {
 }
 
 /** The page goes back to version `n` (the server snapshots the head first); open editors get it through the room. */
-export function restoreVersion(pageId: string, n: number): Promise<{ content_rev: number; version: number }> {
+export function restoreVersion(pageId: string, n: number): Promise<{ content_rev: number | null; version: number } & WriteStored> {
   return mutate(cache, { run: () => docs().restoreVersion(pageId, n), invalidate: [paths.versions(pageId), paths.page(pageId)] });
 }

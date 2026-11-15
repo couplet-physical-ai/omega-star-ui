@@ -2,6 +2,7 @@
 // the first load carries none of it. A person becoming known keeps what Docs holds; another person signing in, or a
 // sign-out, makes Docs let go of what it holds for the last one (memory only: their disk copies stay theirs).
 
+import { useSyncExternalStore } from "react";
 import { docsWho } from "../../shell/docsHost";
 
 let last: string | null = null;
@@ -55,12 +56,18 @@ export function onDocsPersonReplaced(fn: () => void): () => void {
   return () => void replaced.delete(fn);
 }
 
+/** Let go now of everything held for the person in memory (before a sign-out removes their copies). */
+export const letGoOfPerson = () => replaced.forEach((f) => f());
+
 /** The person Docs knows of (for re-reading per-person caches once known), and a subscription to it. */
 export const docsOwnerSeen = (): string | null => last;
 export function onDocsOwnerSeen(fn: () => void): () => void {
   seen.add(fn);
   return () => void seen.delete(fn);
 }
+
+/** The person Docs works for, as React reads it (the editor keeps what it paints per person: DocStatic `person`). */
+export const useDocsPerson = (): string | undefined => useSyncExternalStore(onDocsOwnerSeen, docsOwnerSeen) ?? undefined;
 
 /** Tests: nobody known, not watching. */
 export function resetDocsOwner() {

@@ -113,8 +113,21 @@ function edit(pageId: string, fn: (items: Row[]) => Row[]) {
   cache.set<List>(commentsKey(pageId), (l) => (l ? { ...l, items: fn(l.items) } : l));
 }
 
-/** One optimistic write on the page's list: rolled back, then refetched, if the server says no. */
+/** This window changed a page's comments (stored): the page tells the others in its room (signal.ts). */
+const written = new Set<(pageId: string) => void>();
+export function onCommentsWritten(fn: (pageId: string) => void): () => void {
+  written.add(fn);
+  return () => void written.delete(fn);
+}
+
 async function write<R>(pageId: string, apply: (items: Row[]) => Row[], run: () => Promise<R>, settle?: (items: Row[], r: R) => Row[]): Promise<R> {
+  const out = await stored(pageId, apply, run, settle);
+  written.forEach((f) => f(pageId));
+  return out;
+}
+
+/** One optimistic write on the page's list: rolled back, then refetched, if the server says no. */
+async function stored<R>(pageId: string, apply: (items: Row[]) => Row[], run: () => Promise<R>, settle?: (items: Row[], r: R) => Row[]): Promise<R> {
   const key = commentsKey(pageId);
   const loaded = !!cache.peek(key);
   try {

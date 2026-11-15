@@ -2,7 +2,7 @@
 // empty, error and no-access states in people's words. Neutral only: state is a glyph plus the word's colour.
 
 import type { ReactNode } from "react";
-import { FileText, Lock } from "lucide-react";
+import { Bot, FileText, Lock } from "lucide-react";
 import { asConnectError } from "../../omega/connect";
 import { initialsOf, when } from "../../ui/human";
 import type { PersonRef } from "../data/types";
@@ -39,6 +39,24 @@ export function Avatar({ person, size = 20, className }: { person: Pick<PersonRe
 
 /** A person's name as people say it (else their email). */
 export const personLabel = (p: Pick<PersonRef, "name" | "email"> | null | undefined) => (p?.name || p?.email || "Someone").trim();
+
+/** Who wrote something: "Ada", "Scribe for Ada", or the agent alone when it writes for no person (candidate A:
+ *  a service key bound to an agent); never empty or "undefined". */
+export function writerLabel(person: Pick<PersonRef, "name" | "email"> | null | undefined, agent: { name?: string | null } | null | undefined): string {
+  const a = agent?.name?.trim() || (agent ? "An agent" : "");
+  if (!person && a) return a;
+  return a ? `${a} for ${personLabel(person)}` : personLabel(person);
+}
+
+/** A writer's mark: their photo or initials; an agent writing for no person gets the agent glyph. */
+export function WriterMark({ person, agent, size = 20, className }: { person: Pick<PersonRef, "name" | "email" | "avatar_url"> | null | undefined; agent?: { name?: string | null } | null; size?: number; className?: string }) {
+  if (person || !agent) return <Avatar person={person} size={size} className={className} />;
+  return (
+    <span className={cx("dx-avatar dx-avatar-agent", className)} style={{ width: size, height: size }} title={writerLabel(null, agent)} aria-hidden>
+      <Bot size={Math.round(size * 0.6)} />
+    </span>
+  );
+}
 
 /** "3 min ago" with the exact time on hover. */
 export function Ago({ ts, className }: { ts: string | null | undefined; className?: string }) {

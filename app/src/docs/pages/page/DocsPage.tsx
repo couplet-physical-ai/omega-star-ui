@@ -7,7 +7,8 @@ import { useTabApi } from "../../../omega/bridge";
 import { useDocsQuery, useMe, usePage, useTree } from "../../data/hooks";
 import { cache, docs } from "../../data/store";
 import { GONE_ASKED_404, TERMINAL } from "../../data/liveCodes";
-import { liveLayer } from "./liveLayer";
+import { liveLayer, withLiveLayer } from "./liveLayer";
+import { showLinkToast } from "../../../shell/share/toast";
 import { Lock } from "lucide-react";
 import { paths } from "../../data/client";
 import type { LiveDoc } from "../../data/liveDoc";
@@ -21,6 +22,8 @@ import { DocsProblem, Skeleton, problemKind } from "../../shell/ui";
 import type { AnchorsResolved, CommentSelection, DocEditorApi, DocUser, OutlineItem, SelectionInfo } from "../../shell/editorApi";
 import { DocBody } from "./DocBody";
 import { PageHeader } from "./PageHeader";
+import type { CollabApi } from "./PresenceRow";
+import { useCommentSignals } from "./comments/signal";
 import { CopyUnsaved, RoomLine, unsavedLine, unsentOf, type Unsent } from "./RoomLine";
 import { ContentLine, mismatchOf, type Mismatch } from "./ContentLine";
 import { linkOpener, makeServices } from "./services";
@@ -30,11 +33,20 @@ import { RequestAccess } from "../../shell/share/RequestAccess";
 import { ShareDialog } from "../../shell/share/ShareDialog";
 import { MoveCopyDialog, PageActions, type MoveCopyMode } from "./actions";
 import { PageRail, useRailState } from "./rail";
-import { CommentsPanel, setOrphans, startInlineDraft, useCommentCount, useInlineThreads } from "./comments";
+import { CommentsPanel, setOrphans, startInlineDraft, useCommentCount, useInlineThreads, usePageUi } from "./comments";
 import { atLeast } from "../../data/types";
 
 export const UPDATING = "Docs is updating. Reload Omega Star to keep editing; this page is read-only until then.";
+
 import "./page.css";
+
+// A page left with changes the server never confirmed: its room closed after 5 s; this computer keeps them.
+withLiveLayer((m) =>
+  m.onGaveUp((id) => {
+    const title = cache.peek<Page>(paths.page(id))?.title || "Untitled";
+    showLinkToast("Changes not saved yet", `${title}: kept on this computer, and sent when you open the page again.`);
+  }),
+);
 
 export default function DocsPage(props: PageProps) {
   const pg = props.tab.page.params?.pg ?? "";
@@ -207,6 +219,9 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
   const anchor = tab.page.params?.a;
   const scrolled = useRef<string | null>(null);
   const [ready, setReady] = useState<DocEditorApi | null>(null);
+  const [following, setFollowing] = useFollowing(page.id, ready);
+  useCommenting(page.id, ready);
+  useCommentSignals(page.id, live.doc?.provider.awareness ?? null);
   // "The text this was about was removed" comes only from this open's live body (its first report follows the clear).
   useEffect(() => setOrphans(page.id, []), [page.id]);
   const onAnchorsResolved = useCallback((r: AnchorsResolved) => setOrphans(page.id, r.orphaned), [page.id]);
@@ -231,10 +246,11 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
 
   // 4403/4404: the page leaves the screen; only the person's unsaved text is kept (taken before the doc goes).
   const goneCode = live.state?.gone;
+  const kept = live.doc?.kept() ?? null;
   useEffect(() => {
     if ((goneCode !== 4403 && goneCode !== 4404) || !live.doc) return;
-    onGone({ pageId: page.id, code: goneCode, asked: !!live.state?.goneAsked, unsent: unsentOf(live.doc), space: page.space_key, spaceName: page.space.name });
-  }, [goneCode]); // eslint-disable-line react-hooks/exhaustive-deps
+    onGone({ pageId: page.id, code: goneCode, asked: !!live.state?.goneAsked, unsent: unsentOf(live.doc) ?? kept, space: page.space_key, spaceName: page.space.name });
+  }, [goneCode, kept]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useTabApi(tab.id, "docs.read", () => ({
     page_id: page.id, space_key: page.space_key, title: page.title, link: docsWebLink(page.space_key, page.id), level: page.my_level,
@@ -254,7 +270,8 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
     <div className={`page dx-view dx-page w-${page.width}`}>
       <div className="dx-page-main">
         <PageActions page={page} me={me} rail={chrome.rail} setRail={chrome.setRail} onShare={chrome.share} open={open} commentCount={chrome.count} onMoveCopy={chrome.setMoveCopy} />
-        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorFailed={editorFailed} locked={!!mismatch} roomLine={
+        <PageHeader page={page} live={live.doc} state={live.state} me={user} notice={notice ?? undefined} toolbarSlotRef={chrome.setToolbarSlot} editorFailed={editorFailed} locked={!!mismatch}
+          collab={ready as CollabApi | null} following={following} onFollow={setFollowing} roomLine={
             <>
               {mismatch && <ContentLine mismatch={mismatch} page={page} />}
               <RoomLine live={live.doc} state={live.state} level={page.my_level} />
@@ -281,6 +298,7 @@ function LoadedPage(props: PageProps & { page: Page; me: { id: string; name: str
           onEditorFailed={() => setEditorFailed(true)}
           onAnchorsResolved={onAnchorsResolved}
           onUploadsPending={setUploading}
+          onFollowChange={setFollowing}
         />
       </div>
       <PageRail
@@ -332,3 +350,33 @@ export { useDocsQuery };
 
 const sameOutline = (a: OutlineItem[], b: OutlineItem[]) =>
   a.length === b.length && a.every((x, i) => x.id === b[i].id && x.level === b[i].level && x.text === b[i].text);
+
+/** Which awareness client this window follows: the editor says when it starts and stops (typing, a click, Esc in the
+ *  text, the person leaving); Esc anywhere else on the page stops it too. A new page starts unfollowed. */
+function useFollowing(pageId: string, api: DocEditorApi | null): [number | null, (c: number | null) => void] {
+  const [following, setFollowing] = useState<number | null>(null);
+  useEffect(() => setFollowing(null), [pageId]);
+  useEffect(() => {
+    if (following === null) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      (api as CollabApi | null)?.follow?.(null);
+      setFollowing(null);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [following, api]);
+  return [following, setFollowing];
+}
+
+/** Others see "<name> is commenting" on the range while this window has an inline comment open (the editor draws it;
+ *  posted, cancelled or the page left: it goes). */
+function useCommenting(pageId: string, api: DocEditorApi | null) {
+  const drafting = !!usePageUi(pageId).draft;
+  useEffect(() => {
+    const c = api as CollabApi | null;
+    if (!drafting || !c?.setCommenting) return;
+    c.setCommenting(true);
+    return () => c.setCommenting!(false);
+  }, [drafting, api]);
+}

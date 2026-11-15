@@ -19,7 +19,7 @@ export function plainText(n: unknown): string {
   const x = n as Node | null;
   if (!x || typeof x !== "object") return "";
   if (x.type === "text") return x.text ?? "";
-  if (x.type === "mention") return `@${String(x.attrs?.label ?? x.attrs?.email ?? "")}`;
+  if (x.type === "mention") return `@${String(x.attrs?.label ?? "")}`;
   if (x.type === "hardBreak") return "\n";
   const kids = (x.content ?? []).map(plainText);
   return x.type === "doc" || x.type === "bulletList" || x.type === "orderedList" ? kids.join("\n") : kids.join("");

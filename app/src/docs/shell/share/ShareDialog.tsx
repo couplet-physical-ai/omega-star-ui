@@ -9,12 +9,12 @@ import { atLeast, type DocSpace, type Grant, type Level, type Page, type PageAcc
 import { docsRef } from "../nav";
 import { docsShortLink, docsWebLink, docsWebLinkFor } from "../links";
 import { DocsProblem, PopoverMark, Restricted, Skeleton } from "../ui";
-import { grantOf, refusal, setPageAccess, setSpaceAccess, usePageAccess, useSpaceAccess, withGrant, withLevel, without, type Refusal } from "./access";
+import { cantAdd, grantOf, refusal, refusedPrincipals, setPageAccess, setSpaceAccess, usePageAccess, useSpaceAccess, withGrant, withLevel, without, type Refusal } from "./access";
 import { AskFirst, CopyLink, GrantRow, RefusalLine } from "./parts";
 import { Picker } from "./Picker";
 import { PageRequests } from "./Requests";
 import { RequestAccess } from "./RequestAccess";
-import { everyoneIn, restrictedButEveryone, sortGrants } from "./summary";
+import { andList, everyoneIn, principalLabel, restrictedButEveryone, sortGrants } from "./summary";
 import "./share.css";
 
 export type ShareTarget = { kind: "page"; page: Page } | { kind: "space"; space: DocSpace };
@@ -42,14 +42,30 @@ export function PageShareDialog({ pageId, onClose }: { pageId: string; onClose()
 
 // ---------- shared wiring ----------
 
-/** Whether a row is the person looking (by their principal keys, else their email). */
+/** Whether a row is the person looking: their principal keys or person id (an older server's rows: their email). */
 function useIsYou() {
   const me = useMe().data;
   return useMemo(() => {
     const keys = new Set(me?.principals ?? []);
+    const id = me?.person?.id;
     const email = me?.person?.email?.toLowerCase();
-    return (g: Grant) => g.kind === "person" && (keys.has(g.principal) || (!!email && g.person?.email?.toLowerCase() === email));
+    const sameEmail = (g: Grant) => !!email && !g.person?.id && g.person?.email?.toLowerCase() === email;
+    return (g: Grant) => g.kind === "person" && (keys.has(g.principal) || (!!id && g.person?.id === id) || sameEmail(g));
   }, [me]);
+}
+
+const sameList = (a: Grant[], b: Grant[]) => a.length === b.length && a.every((g, i) => g.principal === b[i].principal && g.level === b[i].level);
+
+/** A write refused for keys the server can't take: those rows go and the rest goes again once (unless that is
+ *  the list as it was: an add from a stale list changes nothing); else the refusal. */
+function writeLeavingOut(was: Grant[], next: Grant[], write: (g: Grant[]) => Promise<unknown>, said: (r: Refusal) => void): Promise<unknown> {
+  return write(next).catch((e) => {
+    const bad = new Set(refusedPrincipals(e));
+    if (!bad.size) return said(refusal(e));
+    said(cantAdd(andList(next.filter((g) => bad.has(g.principal)).map(principalLabel)) || "Someone"));
+    const kept = next.filter((g) => !bad.has(g.principal));
+    return sameList(kept, was) ? undefined : write(kept).catch((e2) => said(refusal(e2)));
+  });
 }
 
 /** One list editor: every change is computed from the newest list, written at once, and explained if refused. */
@@ -63,8 +79,10 @@ function useListEditor(grants: Grant[] | undefined, write: (next: Grant[]) => Pr
   }, []);
   const edit = useCallback((fn: (g: Grant[]) => Grant[]) => {
     const cur = live.current;
-    if (cur.grants) run(cur.write(fn(cur.grants)));
-  }, [run]);
+    if (!cur.grants) return;
+    setProblem(null);
+    void writeLeavingOut(cur.grants, fn(cur.grants), cur.write, setProblem);
+  }, []);
   const onLevel = useCallback((principal: string, level: Level) => edit((gs) => withLevel(gs, principal, level)), [edit]);
   const onRemove = useCallback((principal: string) => edit((gs) => without(gs, principal)), [edit]);
   const onAdd = useCallback((p: Principal, level: Level) => edit((gs) => withGrant(gs, grantOf(p, level))), [edit]);

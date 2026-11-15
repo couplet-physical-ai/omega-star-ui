@@ -1,10 +1,11 @@
 // Comment bodies as the API wants them (API.md §8: ProseMirror JSON, the docmodel's inline subset): plain text
 // with @mentions and bare links in, one paragraph per line; and back to text when a comment is edited.
 
+import { mentionIdOf } from "../../../data/people";
+
 export interface MentionPick {
-  /** The principal key ("person:<email>"), as the editor's mention picker stores it. */
+  /** The bare person id (API.md §8: a mention names a person by this alone; it never stores an address). */
   id: string;
-  email: string;
   label: string;
 }
 
@@ -50,7 +51,7 @@ function nextMention(line: string, from: number, picks: MentionPick[]): { at: nu
 }
 
 export function mentionNode(m: MentionPick): PMNode {
-  return { type: "mention", attrs: { id: m.id.length <= 128 ? m.id : null, email: m.email, label: m.label.slice(0, 200) } };
+  return { type: "mention", attrs: { id: mentionIdOf(m.id) || null, label: m.label.slice(0, 200) } };
 }
 
 function lineNodes(line: string, picks: MentionPick[]): PMNode[] {
@@ -67,7 +68,7 @@ function lineNodes(line: string, picks: MentionPick[]): PMNode[] {
 /** The API body for what was typed: `{type:"doc", content:[paragraph…]}`, mentions as mention nodes. */
 export function textToBody(text: string, picks: MentionPick[] = []): PMNode {
   const lines = text.replace(/\r\n?/g, "\n").replace(/^\s*\n|\s+$/g, "").split("\n");
-  const usable = picks.filter((m) => m.label && m.email);
+  const usable = picks.filter((m) => m.label && mentionIdOf(m.id));
   const content = lines.map((l): PMNode => {
     const inline = lineNodes(l, usable);
     return inline.length ? { type: "paragraph", content: inline } : { type: "paragraph" };
@@ -77,28 +78,32 @@ export function textToBody(text: string, picks: MentionPick[] = []): PMNode {
 
 const BLOCKS = new Set(["paragraph", "heading", "blockquote", "codeBlock", "listItem", "bulletList", "orderedList"]);
 
-function walkText(n: PMNode, picks: MentionPick[]): string {
+type NameOf = (id: string) => string | undefined;
+
+function walkText(n: PMNode, picks: MentionPick[], nameOf: NameOf): string {
   if (n.type === "text") return n.text ?? "";
   if (n.type === "hardBreak") return "\n";
   if (n.type === "emoji") return String(n.attrs?.char ?? "");
-  if (n.type === "mention") return mentionText(n, picks);
-  const kids = (n.content ?? []).map((c) => walkText(c, picks));
+  if (n.type === "mention") return mentionText(n, picks, nameOf);
+  const kids = (n.content ?? []).map((c) => walkText(c, picks, nameOf));
   return kids.join(BLOCKS.has(n.content?.[0]?.type ?? "") ? "\n" : "");
 }
 
-function mentionText(n: PMNode, picks: MentionPick[]): string {
+function mentionText(n: PMNode, picks: MentionPick[], nameOf: NameOf): string {
   const a = n.attrs ?? {};
-  const label = String(a.label || a.email || "someone");
-  if (a.email) picks.push({ id: String(a.id ?? `person:${a.email}`), email: String(a.email), label });
+  const id = mentionIdOf(a.id);
+  // The resolved person's name when known (a stored label can say anyone); an id-less node is just its text.
+  const label = (id && nameOf(id)) || String(a.label || "someone");
+  if (id) picks.push({ id, label });
   return `@${label}`;
 }
 
 /** A stored body back to editable text plus the mentions in it (editing a comment). */
-export function bodyToDraft(body: unknown, fallback = ""): { text: string; mentions: MentionPick[] } {
+export function bodyToDraft(body: unknown, fallback = "", nameOf: NameOf = () => undefined): { text: string; mentions: MentionPick[] } {
   const doc = body as PMNode | null;
   if (!doc || typeof doc !== "object" || !Array.isArray(doc.content)) return { text: fallback, mentions: [] };
   const mentions: MentionPick[] = [];
-  return { text: walkText(doc, mentions), mentions };
+  return { text: walkText(doc, mentions, nameOf), mentions };
 }
 
 /** The "@query" being typed just before the caret, if any. */

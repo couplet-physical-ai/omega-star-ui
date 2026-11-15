@@ -63,6 +63,7 @@ button.cm-quote:hover { color: var(--ink); }
 .cm-pagelink { display: inline-flex; align-items: baseline; gap: 3px; }
 .cm-pagelink > :first-child { align-self: center; }
 .cm-mention { color: var(--ink); font-weight: 600; }
+.cm-mention-none { color: var(--ink-3); }
 .cm-deleted { margin: 0; font-size: var(--fs); font-style: italic; color: var(--ink-3); }
 
 .cm-reactions { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -114,3 +115,4 @@ button.cm-react:hover { background: var(--hover); border-color: var(--line-2); }
 .cm-problem { margin: var(--s-4) 0; }
 .cm-loading { padding: var(--s-2) 0; }
 @media (prefers-reduced-motion: reduce) { .cm-thread { transition: none; } }
+.cm-saved { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }

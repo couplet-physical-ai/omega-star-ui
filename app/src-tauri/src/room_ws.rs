@@ -267,7 +267,8 @@ pub mod testing {
         let sink = seen.clone();
         let cb = move |req: &Request, res: Response| {
             let auth = req.headers().get("authorization").and_then(|v| v.to_str().ok()).map(String::from);
-            *sink.lock().unwrap() = (req.uri().path().to_string(), auth);
+            let path = req.uri().path_and_query().map_or_else(|| req.uri().path().to_string(), |p| p.to_string());
+            *sink.lock().unwrap() = (path, auth);
             Ok(res)
         };
         let mut ws = tokio_tungstenite::accept_hdr_async(tcp, cb).await.unwrap();

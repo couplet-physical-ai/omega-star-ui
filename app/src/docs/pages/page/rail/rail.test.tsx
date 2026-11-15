@@ -1,7 +1,7 @@
 // The page's side panel against the fake server: the outline scrolls the editor, history shows and restores a
 // version, labels change at once and come back on failure, files upload, backlinks open, and access reads right.
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../../omega/connect";
@@ -9,20 +9,23 @@ import { FakeDocsServer } from "../../../data/fake";
 import { usePage } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { cache, setDocsTransport } from "../../../data/store";
-import type { Page, PageAccess } from "../../../data/types";
+import { writeStored, type OpsAnswer, type Page, type PageAccess } from "../../../data/types";
+import { storing } from "./storing";
 import type { DocEditorApi, OutlineItem } from "../../../shell/editorApi";
 import { docsRef } from "../../../shell/nav";
 import { accessSentence } from "./access";
 import { installPageRoutes, type PageFixtures } from "./fakePage";
 import { PageRail } from "./PageRail";
 import { railId, rememberedRail, resetRailState, useRailState, type RailTab } from "./railState";
+import { setDocsOwner } from "../../../../shell/docsHost";
+import { resetDocsOwner, watchDocsOwner } from "../../../data/person";
 
 // The editor's light entry: DocStatic always, DocDiff only when a test turns it on (else History falls back).
-const editor = vi.hoisted(() => ({ diff: false }));
+const editor = vi.hoisted(() => ({ diff: false, persons: [] as (string | undefined)[] }));
 vi.mock("../../../shell/editorApi", () => {
   type Doc = { content?: { content?: { text?: string }[] }[] };
   const words = (doc: Doc) => (doc?.content ?? []).map((b) => (b.content ?? []).map((t) => t.text ?? "").join("")).join(" | ");
-  const DocStatic = ({ doc }: { doc: Doc }) => <div data-testid="static">{words(doc)}</div>;
+  const DocStatic = ({ doc, person }: { doc: Doc; person?: string }) => (editor.persons.push(person), <div data-testid="static">{words(doc)}</div>);
   const DocDiff = ({ before, after }: { before: Doc; after: Doc }) => <div data-testid="docdiff">{`${words(before)} → ${words(after)}`}</div>;
   return { loadStatic: async () => ({ DocStatic }), loadEditor: async () => ({ DocStatic, DocEditor: () => null, ...(editor.diff ? { DocDiff } : {}) }) };
 });
@@ -134,6 +137,23 @@ describe("Outline", () => {
 });
 
 describe("History", () => {
+  it("a version is drawn for the signed-in person (DocStatic `person`: what it keeps for painting is theirs alone)", async () => {
+    const PERSON = "0190a000-0000-7000-8000-0000000000e1";
+    resetDocsOwner();
+    setDocsOwner(() => PERSON);
+    watchDocsOwner();
+    const p = s.addPage("ENG", "Runbook");
+    s.stored(p.id).content = { type: "doc", content: [para("b1", "First draft")] };
+    fx.addVersion(p.id);
+    editor.persons.length = 0;
+    render(<Rail id={p.id} tab="history" />);
+    fireEvent.click(within(await screen.findByRole("list", { name: "Versions, newest first" })).getAllByRole("button")[0]);
+    await screen.findByTestId("static");
+    expect(new Set(editor.persons)).toEqual(new Set([PERSON]));
+    resetDocsOwner();
+    setDocsOwner(() => null);
+  });
+
   it("lists versions newest first, shows one over the body, and restores it", async () => {
     const p = s.addPage("ENG", "Runbook");
     s.stored(p.id).content = { type: "doc", content: [para("b1", "First draft")] };
@@ -164,6 +184,73 @@ describe("History", () => {
     await waitFor(() => expect(s.calls).toContain(`POST /pages/${p.id}/versions/1/restore`));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Version 1" })).toBeNull());
     await within(list).findByText("Saved before restoring version 1 · Ada Lovelace ·", { exact: false });
+  });
+
+  it("a restore the server holds live but hasn't stored (202 stored:false) says so until the page's content_rev moves", async () => {
+    const p = s.addPage("ENG", "Runbook");
+    s.stored(p.id).content = { type: "doc", content: [para("b1", "First draft")] };
+    fx.addVersion(p.id);
+    fx.storeLater = true;
+    render(<Rail id={p.id} tab="history" />);
+    fireEvent.click(within(await screen.findByRole("list", { name: "Versions, newest first" })).getAllByRole("button")[0]);
+    const view = await screen.findByRole("region", { name: "Version 1" });
+    fireEvent.click(within(view).getByRole("button", { name: "Restore this version" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Restored. Omega Star is still saving it.")).toBeTruthy();
+    // Stored: the page event moves content_rev, the page is read again, the line goes.
+    // A content event without a stored rev changes nothing; one with a rev says it's stored.
+    act(() => s.emit("page", { page_id: p.id, op: "content", content_rev: null }));
+    expect(screen.getByText("Restored. Omega Star is still saving it.")).toBeTruthy();
+    act(() => s.emit("page", { page_id: p.id, op: "content", content_rev: 7 }));
+    await waitFor(() => expect(screen.queryByText("Restored. Omega Star is still saving it.")).toBeNull());
+  });
+
+  it("a 202 restore whose stored event never comes: past the bound the stored state is asked for once (never content_rev)", async () => {
+    const was = storing.boundMs;
+    storing.boundMs = 60;
+    const restore = async (title: string) => {
+      const p = s.addPage("ENG", title);
+      s.stored(p.id).content = { type: "doc", content: [para("b1", "First draft")] };
+      fx.addVersion(p.id);
+      fx.storeLater = true;
+      const view = render(<Rail id={p.id} tab="history" />);
+      fireEvent.click(within(await screen.findByRole("list", { name: "Versions, newest first" })).getAllByRole("button")[0]);
+      const v = await screen.findByRole("region", { name: "Version 1" });
+      fireEvent.click(within(v).getByRole("button", { name: "Restore this version" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restore" }));
+      await screen.findByText("Restored. Omega Star is still saving it.");
+      return { p, view };
+    };
+    // Stored meanwhile with no event in this tab, and content_rev unchanged (a derive that changed nothing keeps it):
+    // the stored-state read says stored, and the line goes.
+    const a = await restore("Quiet store");
+    const rev = s.stored(a.p.id).rev;
+    fx.storeLater = false;
+    await waitFor(() => expect(screen.queryByText(/Omega Star is still saving it|hasn't saved it yet/)).toBeNull());
+    expect(s.stored(a.p.id).rev).toBe(rev);
+    expect(s.calls.some((c) => c.startsWith(`GET /pages/${a.p.id}/state`))).toBe(true);
+    a.view.unmount();
+    // Still not stored: what to do instead of "saving" forever; Check again settles once it is.
+    const b = await restore("Stuck store");
+    const stuck = await screen.findByText(/^Restored, but Omega Star hasn't saved it yet\. Check the page\. If it doesn't show the version you restored, restore it again\./);
+    expect(screen.queryByText("Restored. Omega Star is still saving it.")).toBeNull();
+    const asks = () => s.calls.filter((c) => c.startsWith(`GET /pages/${b.p.id}/state`)).length;
+    const reads = asks();
+    expect(reads).toBe(2); // the stored-state read, and its one silent repeat after Retry-After
+    await new Promise((r) => setTimeout(r, 150));
+    expect(asks()).toBe(reads); // no polling: the person checks
+    expect(s.calls.filter((c) => c.endsWith("/restore"))).toHaveLength(2); // never restored again by itself
+    fx.storeLater = false;
+    fireEvent.click(within(stuck).getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.queryByText(/hasn't saved it yet/)).toBeNull());
+    storing.boundMs = was;
+  });
+
+  it("stored vs applied (§6, §15): an ops answer that applied nothing but is stored is stored; applied ops not stored yet are not", () => {
+    const ops = (a: OpsAnswer) => writeStored(a);
+    expect(ops({ applied: 0, stored: true, content_rev: 4 })).toBe(true);
+    expect(ops({ applied: 3, stored: false, content_rev: null })).toBe(false);
+    expect(writeStored({})).toBe(true);
   });
 
   it("a restore the server refuses says why and changes nothing: the page moved on meanwhile, or it's too large", async () => {
@@ -247,6 +334,15 @@ describe("History", () => {
 describe("Info", () => {
   const boom = () => new ConnectError({ status: 500, code: "server_error", message: "boom", hint: "Try again in a minute." });
   const chips = () => within(screen.getByRole("list", { name: "Labels" })).queryAllByRole("listitem").map((li) => li.textContent);
+
+  it("a page last edited by an agent writing for no person (candidate A): 'by Scribe', never 'Someone'", async () => {
+    const p = s.addPage("ENG", "Runbook");
+    Object.assign(s.stored(p.id).meta, { updatedBy: null, updatedByAgent: { id: "0190a000-0000-7000-8000-00000000a9e1", name: "Scribe" } });
+    render(<Rail id={p.id} tab="info" />);
+    const row = (await screen.findByText("Last edited")).parentElement!;
+    expect(row.textContent).toMatch(/ by Scribe$/);
+    expect(row.textContent).not.toMatch(/Someone|undefined/);
+  });
 
   it("adds and removes labels at once, and puts them back when the server refuses", async () => {
     const p = s.addPage("ENG", "Runbook", null, { labels: ["ops"] });

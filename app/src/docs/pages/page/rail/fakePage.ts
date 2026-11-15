@@ -66,6 +66,8 @@ export interface PageFixtures {
   access: Map<string, Pick<T.PageAccess, "restricted" | "grants"> & { inherits?: string | null }>;
   /** A version of the page as it is now (kind auto unless given). */
   addVersion(pageId: string, extra?: Partial<T.Version>): T.VersionFull;
+  /** Restores answer 202 `stored: false` (live, not stored yet). */
+  storeLater?: boolean;
 }
 
 /** Adds the routes; returns the fixtures the tests fill. */
@@ -129,13 +131,21 @@ function versionRoutes(s: FakeDocsServer, fx: PageFixtures, editable: Editable) 
     const p = s.stored(m[1]);
     return { from: v.number, to: "head", changes: fakeDiff(v.content, p.content), title_changed: v.title !== p.meta.title };
   });
+  // Stored state: answers once everything applied is stored; a restore held by `fx.storeLater` isn't yet.
+  s.on("GET", re(`/pages/${ID}/state`), () => {
+    // Retry-After 5 s in the API; a quarter second here, so the one silent repeat stays quick.
+    if (fx.storeLater) throw new ConnectError({ status: 503, code: "room_store_slow", message: "Not stored within 10 s", hint: "", body: { error: { code: "room_store_slow", retry_after_s: 0.25 } } });
+    return { update: "" };
+  });
   s.on("POST", re(`/pages/${ID}/versions/(\\d+)/restore`), (m) => {
     const p = notCut(editable(m[1]));
     const v = find(m[1], m[2]);
     const snap = fx.addVersion(m[1], { kind: "restore", restored_from: v.number });
     p.content = structuredClone(v.content);
+    // Candidate A (§15): a 200 says stored; with `fx.storeLater` it is a 202: live, stored later, content_rev null.
+    if (fx.storeLater) return { content_rev: null, version: snap.number, stored: false };
     s.emit("page", { page_id: m[1], op: "content", content_rev: 2 });
-    return { content_rev: 2, version: snap.number };
+    return { content_rev: 2, version: snap.number, stored: true };
   });
 }
 

@@ -26,12 +26,12 @@ fn bad(what: &str) -> ConnectError {
     ConnectError::new(0, "bad_request", what.to_string(), "Open the page from Docs.")
 }
 
-/// `wss://…/api/v1/docs/pages/{page}/live` for the server in use; `page` is a UUID, nothing else.
+/// `wss://…/api/v1/docs/pages/{page}/live?ack=1` (stored-message counts, API.md §9); `page` is a UUID only.
 pub fn ws_url(base: &str, page: &str) -> Result<String, ConnectError> {
     if !room_ws::is_uuid(page) {
         return Err(bad("that isn't a docs page id"));
     }
-    room_ws::ws_url(base, &format!("/api/v1/docs/pages/{page}/live"))
+    room_ws::ws_url(base, &format!("/api/v1/docs/pages/{page}/live?ack=1"))
 }
 
 /// Connects; the window picked `socket` and already hears its `docs_ws` events (open, message, closed).
@@ -78,12 +78,12 @@ mod tests {
     fn urls_only_for_page_ids() {
         assert_eq!(
             ws_url("https://omegastar.exowatt.com/", ID).unwrap(),
-            format!("wss://omegastar.exowatt.com/api/v1/docs/pages/{ID}/live")
+            format!("wss://omegastar.exowatt.com/api/v1/docs/pages/{ID}/live?ack=1")
         );
         let upper = ID.to_uppercase();
         assert_eq!(
             ws_url("http://127.0.0.1:8080", &upper).unwrap(),
-            format!("ws://127.0.0.1:8080/api/v1/docs/pages/{upper}/live")
+            format!("ws://127.0.0.1:8080/api/v1/docs/pages/{upper}/live?ack=1")
         );
         for bad in ["", "personal", "../x", &format!("{ID}/x"), &ID.replace('-', "x"), &ID[1..]] {
             assert!(ws_url("https://omegastar.exowatt.com", bad).is_err(), "{bad}");
@@ -105,7 +105,7 @@ mod tests {
         assert_eq!(end, (4403, "revoked".to_string()));
         assert_eq!(*got.lock().unwrap(), vec![("message", Some("AAEC".to_string()))]);
         let (path, auth) = server.await.unwrap();
-        assert_eq!(path, format!("/api/v1/docs/pages/{ID}/live"));
+        assert_eq!(path, format!("/api/v1/docs/pages/{ID}/live?ack=1"));
         assert_eq!(auth.as_deref(), Some("Bearer os_secret"));
     }
 }

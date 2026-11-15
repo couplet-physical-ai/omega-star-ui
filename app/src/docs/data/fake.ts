@@ -18,10 +18,16 @@ let n = 0;
 /** Test ids: valid UUIDv7-shaped, increasing. */
 export const fakeId = () => `0190a000-0000-7000-8000-${(++n).toString(16).padStart(12, "0")}`;
 
+export const GRACE_ID = "0190a000-0000-7000-8000-0000000000a2";
 const ME: T.PersonRef = { id: "0190a000-0000-7000-8000-0000000000a1", email: "ada@exowatt.com", name: "Ada Lovelace", avatar_url: null };
 
 /** What the fake keeps per page (the API's Page is built from it on each read). */
 export interface FakeMeta {
+  /** Who wrote it (search hits' author); the signed-in person when unset. */
+  author?: T.PersonRef;
+  /** The last writer: null with `updatedByAgent` for an agent writing for no person (candidate A). */
+  updatedBy?: T.PersonRef | null;
+  updatedByAgent?: T.AgentRef | null;
   id: string;
   space_key: string;
   parent_id: string | null;
@@ -51,6 +57,8 @@ export interface FakePage {
   doc: Y.Doc;
   /** content_rev: bumped by whole-page writes (PUT …/content). */
   rev?: number;
+  /** The document's epoch (CONTRACT §6): new for a new document under the same id (replaceDocument). */
+  epoch?: string;
 }
 
 /** The fake's URL policy: http(s) on a public-looking host (no IP literals, localhost or *.invalid). */
@@ -117,6 +125,35 @@ const denied = () => new ConnectError({ status: 403, code: "docs_level_required"
 
 export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, q: URLSearchParams) => unknown;
 
+interface FakeRoom {
+  awareness: Awareness;
+  sockets: Set<SocketHandlers>;
+  /** What the store holds (fixtures count as stored) and what was applied but not stored yet, with its sender. */
+  stored: Y.Doc;
+  /** Applied writes waiting for the store, each with its sender and that socket's message number. */
+  queue: { update: Uint8Array; from: SocketHandlers; msg: number }[];
+}
+
+/** One socket's update messages (step 2s and updates) as the server numbers them (API.md §9 type 102). */
+interface Counted {
+  sent: number;
+  /** The first `stored` are stored (what type 102 says). */
+  stored: number;
+  done: Set<number>;
+}
+
+const frame = (build: (e: encoding.Encoder) => void) => {
+  const e = encoding.createEncoder();
+  build(e);
+  return encoding.toUint8Array(e);
+};
+const equalBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+const uuidBytes = (u: string) => Uint8Array.from(u.replace(/-/g, "").match(/../g)!.map((h) => parseInt(h, 16)));
+const ackFrame = (stored: Y.Doc) => frame((e) => (encoding.writeVarUint(e, 100), encoding.writeVarUint8Array(e, Y.encodeStateVector(stored))));
+const fullFrame = (f: { bytes: number; limit: number }) =>
+  frame((e) => (encoding.writeVarUint(e, 103), encoding.writeVarUint8Array(e, frame((b) => (encoding.writeVarUint(b, f.bytes), encoding.writeVarUint(b, f.limit))))));
+const countFrame = (n: number) => frame((e) => (encoding.writeVarUint(e, 102), encoding.writeVarUint8Array(e, frame((b) => encoding.writeVarUint(b, n)))));
+
 export class FakeDocsServer implements DocsTransport {
   kind = "fake" as const;
   me = ME;
@@ -130,6 +167,16 @@ export class FakeDocsServer implements DocsTransport {
   moreReaders = 12;
   /** /me says the limit (false: the server checks it but the client isn't told, so only the 422 answers). */
   reportLimits = true;
+  /** Acknowledgements (API.md §9 `?ack=1`): the count greeting (102, N = 0) before the room's step 1, then a count
+   *  of this socket's stored messages after each store that covers more; the stored vector (100) after the step 1
+   *  and after each store that advanced it. False: an older server that sends none. */
+  acks = true;
+  /** Each socket's numbered update messages. */
+  private counted = new Map<SocketHandlers, Counted>();
+  /** A stored vector's ack (100) goes to every socket of the room; false: only to its senders still connected. */
+  roomWideAcks = true;
+  /** Stores wait for flushStores() (a slow store); otherwise each write is stored at once (a microtask later). */
+  holdStores = false;
   spaces = new Map<string, T.DocSpace>();
   pages = new Map<string, FakePage>();
   comments: T.Comment[] = [];
@@ -141,10 +188,14 @@ export class FakeDocsServer implements DocsTransport {
   calls: string[] = [];
   /** Requests whose path matches fail with this (then the rule is removed). */
   failNext: { match: RegExp; error: ConnectError } | null = null;
+  /** GET /api/v1/people/{id} (besides `me`): who a mention's id names. */
+  people = new Map<string, T.PersonById>([[GRACE_ID, { id: GRACE_ID, email: "grace@exowatt.com", name: "Grace Hopper", active: true }]]);
+  /** The next matching write is stored, then answered 500 docs_write_unaudited (its audit row failed: API.md §15). */
+  unauditedNext: RegExp | null = null;
   /** Slow every answer down (ms). */
   latency = 0;
   private streams = new Set<StreamHandlers>();
-  private rooms = new Map<string, { awareness: Awareness; sockets: Set<SocketHandlers> }>();
+  private rooms = new Map<string, FakeRoom>();
   private routes: [Method, RegExp, Handler][] = [];
 
   constructor() {
@@ -204,7 +255,11 @@ export class FakeDocsServer implements DocsTransport {
     const [p, query] = path.split("?");
     for (const [m, re, h] of this.routes) {
       const hit = m === method ? p.match(re) : null;
-      if (hit) return structuredClone(h(hit, (body ?? {}) as Record<string, unknown>, new URLSearchParams(query ?? ""))) as R;
+      if (!hit) continue;
+      const out = structuredClone(h(hit, (body ?? {}) as Record<string, unknown>, new URLSearchParams(query ?? ""))) as R;
+      if (!this.unauditedNext?.test(`${method} ${path}`)) return out;
+      this.unauditedNext = null;
+      throw new ConnectError({ status: 500, code: "docs_write_unaudited", message: "Saved, but its audit entry wasn't", hint: "", body: { error: { code: "docs_write_unaudited", stored: true } } });
     }
     throw notFound();
   }
@@ -254,7 +309,13 @@ export class FakeDocsServer implements DocsTransport {
     queueMicrotask(() => {
       if (!open) return;
       h.open();
+      // ?ack=1 sockets: the document's epoch first (type 101, 16 raw bytes), before anything else.
+      if (this.acks && page.epoch) h.message(out((e) => (encoding.writeVarUint(e, 101), encoding.writeUint8Array(e, uuidBytes(page.epoch!)))));
+      if (this.acks) h.message(countFrame(0));
+      const full = this.full.get(pageId);
+      if (this.acks && full) h.message(fullFrame(full));
       h.message(out((e) => (encoding.writeVarUint(e, 0), sync.writeSyncStep1(e, page.doc))));
+      if (this.acks) h.message(ackFrame(room.stored));
       const states = [...room.awareness.getStates().keys()];
       if (states.length) h.message(out((e) => (encoding.writeVarUint(e, 1), encoding.writeVarUint8Array(e, encodeAwarenessUpdate(room.awareness, states)))));
     });
@@ -267,11 +328,17 @@ export class FakeDocsServer implements DocsTransport {
           const reply = encoding.createEncoder();
           encoding.writeVarUint(reply, 0);
           const before = Y.encodeStateVector(page.doc);
-          const dropped = !readOnly && this.dropWrites > 0 && isWrite(d);
+          const write = isWrite(d);
+          // Every update message is numbered, a dropped one too: it is never stored, so the count never passes it.
+          const msg = write ? this.countOf(h).sent + 1 : 0;
+          if (write) this.countOf(h).sent = msg;
+          const dropped = !readOnly && this.dropWrites > 0 && write;
           if (dropped) this.dropWrites--;
-          const kind = readOnly || dropped ? readOnlySync(d, reply, page.doc) : sync.readSyncMessage(d, reply, page.doc, h);
+          if (readOnly || dropped) readOnlySync(d, reply, page.doc);
+          else sync.readSyncMessage(d, reply, page.doc, h);
           if (encoding.length(reply) > 1) queueMicrotask(() => open && h.message(encoding.toUint8Array(reply)));
-          if (kind !== sync.messageYjsSyncStep1 && !readOnly) this.broadcast(room, h, page.doc, before);
+          // A read-only socket's update is refused (the server closes such a socket with 4409): never stored or acked.
+          if (write && !dropped && !readOnly) this.broadcast(room, h, page.doc, before, msg);
         } else if (type === 1) {
           const u = decoding.readVarUint8Array(d);
           const ids = awarenessOwners(u, this.me.id);
@@ -286,28 +353,97 @@ export class FakeDocsServer implements DocsTransport {
       close: () => {
         open = false;
         room.sockets.delete(h);
+        this.counted.delete(h);
         dropPresence(room.awareness, [...announced], h);
       },
     };
   };
 
+  /** A new document under the same page id (what an epoch guards against): new Y.Doc, new epoch, open rooms shut. */
+  replaceDocument(pageId: string, text: string, epoch: string) {
+    const p = this.pages.get(pageId)!;
+    for (const h of [...(this.rooms.get(pageId)?.sockets ?? [])]) h.closed(1012, "restart");
+    this.rooms.delete(pageId);
+    p.doc = new Y.Doc();
+    const para = new Y.XmlElement("paragraph");
+    para.insert(0, [new Y.XmlText(text)]);
+    p.doc.getXmlFragment("default").push([para]);
+    p.epoch = epoch;
+  }
+
   private room(pageId: string, doc: Y.Doc) {
     let r = this.rooms.get(pageId);
-    if (!r) this.rooms.set(pageId, (r = { awareness: new Awareness(doc), sockets: new Set() }));
+    if (!r) {
+      const stored = new Y.Doc();
+      Y.applyUpdate(stored, Y.encodeStateAsUpdate(doc));
+      this.rooms.set(pageId, (r = { awareness: new Awareness(doc), sockets: new Set(), stored, queue: [] }));
+    }
     return r;
   }
 
-  private broadcast(room: { sockets: Set<SocketHandlers> }, from: SocketHandlers, doc: Y.Doc, before: Uint8Array) {
+  private countOf(h: SocketHandlers): Counted {
+    let c = this.counted.get(h);
+    if (!c) this.counted.set(h, (c = { sent: 0, stored: 0, done: new Set() }));
+    return c;
+  }
+
+  /** Applied, broadcast at once (when it changed something), then queued for the store in order: a write that
+   *  changed nothing is stored once everything before it is. */
+  private broadcast(room: FakeRoom, from: SocketHandlers, doc: Y.Doc, before: Uint8Array, n: number) {
     const update = Y.encodeStateAsUpdate(doc, before);
-    if (update.length <= 2) return;
-    const e = encoding.createEncoder();
-    encoding.writeVarUint(e, 0);
-    sync.writeUpdate(e, update);
-    const frame = encoding.toUint8Array(e);
-    for (const o of room.sockets) if (o !== from) o.message(frame);
+    if (update.length > 2) {
+      const msg = frame((e) => (encoding.writeVarUint(e, 0), sync.writeUpdate(e, update)));
+      for (const o of room.sockets) if (o !== from) o.message(msg);
+    }
+    room.queue.push({ update, from, msg: n });
+    if (!this.holdStores) queueMicrotask(() => this.store(room));
+  }
+
+  /** Store the queued writes of `pageId` (every page without one; the first `n` only with one); the room hears
+   *  the ack when the stored vector advanced. */
+  flushStores(pageId?: string, n?: number) {
+    for (const [id, room] of this.rooms) if (!pageId || id === pageId) this.store(room, n);
+  }
+
+  private store(room: FakeRoom, n = room.queue.length) {
+    const batch = room.queue.splice(0, n);
+    if (!batch.length) return;
+    const before = Y.encodeStateVector(room.stored);
+    for (const q of batch) Y.applyUpdate(room.stored, q.update);
+    for (const q of batch) this.countOf(q.from).done.add(q.msg);
+    if (!this.acks) return;
+    // Each sender hears how many of its messages are stored, in order: a dropped one holds the count below it.
+    for (const h of new Set(batch.map((q) => q.from))) {
+      const c = this.countOf(h);
+      const was = c.stored;
+      while (c.done.has(c.stored + 1)) c.stored++;
+      if (c.stored > was && room.sockets.has(h)) h.message(countFrame(c.stored));
+    }
+    if (equalBytes(before, Y.encodeStateVector(room.stored))) return;
+    const ack = ackFrame(room.stored);
+    const to = this.roomWideAcks ? [...room.sockets] : [...new Set(batch.map((q) => q.from))].filter((h) => room.sockets.has(h));
+    for (const h of to) h.message(ack);
+  }
+
+  /** Writes applied in the page's room and not stored yet. */
+  queued(pageId: string): number {
+    return this.rooms.get(pageId)?.queue.length ?? 0;
+  }
+
+  /** The room's stored state vector (what an ack would carry). */
+  storedVector(pageId: string): Uint8Array | null {
+    const room = this.rooms.get(pageId);
+    return room ? Y.encodeStateVector(room.stored) : null;
   }
 
   /** Close a page's sockets with `code` (4403: access removed, 1006: a drop); their presence goes with them. */
+  /** Pages past 75 % of the page limit (type 103 in the greeting); sayFull also tells the open sockets now. */
+  full = new Map<string, { bytes: number; limit: number }>();
+  sayFull(pageId: string, bytes: number, limit: number) {
+    this.full.set(pageId, { bytes, limit });
+    for (const h of this.rooms.get(pageId)?.sockets ?? []) h.message(fullFrame({ bytes, limit }));
+  }
+
   kick(pageId: string, code: number, reason = "kicked") {
     const room = this.rooms.get(pageId);
     for (const h of [...(room?.sockets ?? [])]) {
@@ -316,6 +452,18 @@ export class FakeDocsServer implements DocsTransport {
     }
     const others = [...(room?.awareness.getStates().keys() ?? [])].filter((c) => c !== room!.awareness.clientID);
     if (room && others.length) dropPresence(room.awareness, others, "kick");
+  }
+
+  /** The server restarts the page's room from its store: writes applied but not stored yet are gone. */
+  restartRoom(pageId: string) {
+    const room = this.rooms.get(pageId);
+    const page = this.pages.get(pageId);
+    if (!room || !page) return;
+    for (const h of [...room.sockets]) (room.sockets.delete(h), h.closed(1012, "restart"));
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(room.stored));
+    page.doc = doc;
+    this.rooms.delete(pageId);
   }
 
   docOf(pageId: string): Y.Doc | undefined {
@@ -348,7 +496,7 @@ export class FakeDocsServer implements DocsTransport {
   summary(m: FakeMeta): T.PageSummary {
     return {
       id: m.id, space_id: this.space(m.space_key).id, space_key: m.space_key, parent_id: m.parent_id, position: m.position,
-      title: m.title, icon: m.icon, status: "current", restricted: m.restricted, child_count: this.kids(m.id), edited_at: m.edited_at, updated_by: this.me, updated_by_agent: null,
+      title: m.title, icon: m.icon, status: "current", restricted: m.restricted, child_count: this.kids(m.id), edited_at: m.edited_at, updated_by: m.updatedBy === undefined ? this.me : m.updatedBy, updated_by_agent: m.updatedByAgent ?? null,
     };
   }
 
@@ -364,7 +512,7 @@ export class FakeDocsServer implements DocsTransport {
       ...this.summary(m), space: this.spaceRef(m.space_key), ancestors, cover: null, width: m.width, verified: m.verified, owner: this.me, created_by: this.me,
       created_at: m.created_at, updated_at: m.edited_at, content_rev: p.rev ?? 1, version: 0, labels: m.labels, reactions: [], outline: [], inherited_restriction: null,
       deleted_at: m.deleted_at, imported_from: null, my_level: m.my_level, starred: this.stars.has(id), watching: m.watching, view_count: 0, viewer_count: 0,
-      ...(m.cut ? { cut: true } : {}), format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1, created_by_agent: null, images: {}, damaged_elements: 0,
+      ...(m.cut ? { cut: true } : {}), ...(p.epoch ? { doc_epoch: p.epoch } : {}), format: "json", content: p.content, schema_version: p.meta.schema_version ?? 1, created_by_agent: null, images: {}, damaged_elements: 0,
     };
   }
 
@@ -631,16 +779,25 @@ export class FakeDocsServer implements DocsTransport {
     });
     r("GET", /^\/search$/, (_m, _b, q) => {
       const w = (q.get("q") ?? "").toLowerCase();
-      const hits = [...this.pages.values()].map((p) => p.meta).filter((x) => !x.deleted_at && x.title.toLowerCase().includes(w) && (!q.get("space") || x.space_key === q.get("space")));
-      return this.list(hits.map((x) => ({ page: { ...this.summary(x), space_name: this.space(x.space_key).name }, score: 1, title_highlights: [], snippet: { text: x.title, highlights: [] }, matched: "title" })));
+      const by = q.get("author");
+      const authorOf = (x: FakeMeta) => x.author ?? this.me;
+      const hits = [...this.pages.values()].map((p) => p.meta).filter((x) => !x.deleted_at && x.title.toLowerCase().includes(w) && (!q.get("space") || x.space_key === q.get("space")) && (!by || authorOf(x).id === by || authorOf(x).email === by));
+      return this.list(hits.map((x) => ({ page: { ...this.summary(x), space_name: this.space(x.space_key).name }, score: 1, title_highlights: [], snippet: { text: x.title, highlights: [] }, matched: "title", author: authorOf(x) })));
+    });
+    r("GET", /^__root__\/api\/v1\/people\/([^/]+)$/, (m) => {
+      const id = decodeURIComponent(m[1]);
+      const p = id === this.me.id ? { id, email: this.me.email, name: this.me.name, active: true } : this.people.get(id);
+      if (!p) throw notFound();
+      return p;
     });
     r("GET", /^\/principals$/, (_m, _b, q) => {
       const w = (q.get("q") ?? "").toLowerCase();
       const all: T.Principal[] = [
         { principal: "everyone", kind: "everyone", label: "Everyone at Exowatt" },
         { principal: "department:software", kind: "department", value: "Software", label: "Software", member_count: 12 },
-        { principal: `person:${this.me.email}`, kind: "person", value: this.me.email, label: this.me.name, sublabel: this.me.email },
-        { principal: "person:grace@exowatt.com", kind: "person", value: "grace@exowatt.com", label: "Grace Hopper", sublabel: "grace@exowatt.com" },
+        // People by id, as candidate A answers (API.md §1): the email is the sublabel, a display line only.
+        { principal: `person:${this.me.id}`, kind: "person", id: this.me.id, label: this.me.name, sublabel: this.me.email },
+        { principal: `person:${GRACE_ID}`, kind: "person", id: GRACE_ID, label: "Grace Hopper", sublabel: "grace@exowatt.com" },
       ];
       return { items: all.filter((p) => !w || p.label.toLowerCase().includes(w) || (p.sublabel ?? "").includes(w)) };
     });

@@ -4,7 +4,7 @@
 // Omega Star (↗). Everything reads in words: pages by their nav name and catalog `blurb`, records by
 // name with the code small and last. No addresses, no web search: this is an app, not a browser.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, CornerDownLeft, FileText, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, CornerDownLeft, Search } from "lucide-react";
 import { currentCatalog, omega, type ClosedTab, type Session, type Tab } from "../omega";
 import { prefetchPage } from "../pages/registry";
 import { ENTITIES } from "../pages/entity/kinds";
@@ -290,7 +290,7 @@ export function Palette({
 
   const split = mode === "split";
   const records = useRecordSearch(split ? "" : query, 10);
-  const docsHits = useDocsHits(split ? "" : query);
+  const docsHits = useDocsHits(split ? "" : query, session);
   const sp = activeSpace(session);
   const typed = !!query.trim();
 
@@ -366,7 +366,7 @@ export function Palette({
         { label: "Exact match", rows: exact },
         { label: LABEL.Pages, rows: take("Pages") },
         { label: LABEL.Recent, rows: take("Recent") },
-        { label: LABEL.Docs, rows: docsHits ? docsCommands(docsHits, query.trim(), session) : [] },
+        { label: LABEL.Docs, rows: docsHits ?? [] },
         { label: LABEL.Records, rows: recordRows.rows.slice(exact.length) },
         { label: LABEL.Commands, rows: take("Commands") },
         { label: LABEL.Apps, rows: take("Apps") },
@@ -474,29 +474,21 @@ export function Palette({
   );
 }
 
-/** A Docs page from GET /docs/quick (the shape of docs/data QuickHit, kept here so the palette imports no Docs code). */
-export interface DocsHit {
-  id: string;
-  title: string;
-  icon: string | null;
-  space_key: string;
-  space_name: string;
-  parent_title: string | null;
-}
-
 const DOCS_PAUSE_MS = 120;
 
-/** Docs pages whose titles match, once typing pauses, if the layout shows you Docs. Null: no Docs group (failures too). */
-export function useDocsHits(query: string): DocsHit[] | null {
-  const [found, setFound] = useState<DocsHit[] | null>(null);
+/** The Docs group, once typing pauses, if the layout shows you Docs (./paletteDocs.tsx, loaded then). Null: none. */
+export function useDocsHits(query: string, session: Session): Command[] | null {
+  const [found, setFound] = useState<Command[] | null>(null);
   const q = query.trim();
+  const at = useRef(session);
+  at.current = session;
   useEffect(() => {
     if (!q || !docsShown()) return void setFound(null);
     let live = true;
     const t = setTimeout(() => {
-      import("../docs/data/store")
-        .then((m) => m.docs().quick(q, undefined, LIMIT.Docs))
-        .then((r) => live && setFound(r.items.slice(0, LIMIT.Docs)), () => live && setFound(null));
+      import("./paletteDocs")
+        .then(async (m) => m.docsCommands(await m.docsHits(q, LIMIT.Docs), q, at.current))
+        .then((rows) => live && setFound(rows), () => live && setFound(null));
     }, DOCS_PAUSE_MS);
     return () => {
       live = false;
@@ -504,19 +496,6 @@ export function useDocsHits(query: string): DocsHit[] | null {
     };
   }, [q]);
   return q ? found : null;
-}
-
-/** The Docs group: each page ("Space · Parent"), then "Search docs for “q”" (the full search view). */
-export function docsCommands(hits: DocsHit[], q: string, session: Session): Command[] {
-  const go = (kind: string, params: Record<string, string>) => void openNav(session, omega.call, kind, session.activeSpace, params);
-  const pages = hits.map(
-    (h): Command => ({
-      id: `docs:page:${h.id}`, title: h.title.trim() || "Untitled", hint: [h.space_name || h.space_key, h.parent_title].filter(Boolean).join(" · "), icon: "book-open",
-      iconNode: h.icon ? <span aria-hidden>{h.icon}</span> : <FileText size={15} strokeWidth={1.75} aria-hidden />, group: "Docs",
-      run: () => go("docs.page", { ds: h.space_key, pg: h.id }),
-    }),
-  );
-  return [...pages, { id: "docs:search", title: `Search docs for “${q}”`, icon: "search", group: "Docs", run: () => go("docs.search", { q }) }];
 }
 
 /** What a record shows, in a word or two, for its hint ("Lot", "Unit", "P3 journey"). */

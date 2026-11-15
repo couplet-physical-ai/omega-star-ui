@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { routeMissing, useDocsQuery, useRecent, type QueryState } from "../../data/hooks";
 import { paths } from "../../data/client";
 import { createPage } from "../../data/actions";
+import { savedAnyway } from "../../data/codeWords";
 import { atLeast, type Level, type ListOut, type PageSummary, type StarredItem } from "../../data/types";
 import { docsRef } from "../nav";
 import { problemKind, Skeleton } from "../ui";
@@ -94,7 +95,7 @@ function NewPageButton({ space, spaceName, onOpen, onFail }: { space: string; sp
     onFail(null);
     createPage({ space, parent: null })
       .then((p) => onOpen(docsRef.page(space, p.id)))
-      .catch((e: Error) => onFail(`Couldn't make a page: ${e.message.replace(/\.$/, "")}.`))
+      .catch((e: Error) => onFail(savedAnyway(e) ? null : `Couldn't make a page: ${e.message.replace(/\.$/, "")}.`))
       .finally(() => setBusy(false));
   };
   return (

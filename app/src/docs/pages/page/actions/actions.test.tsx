@@ -13,7 +13,9 @@ import { docsRef } from "../../../shell/nav";
 import { installPageRoutes } from "../rail/fakePage";
 import { installViewRoutes } from "../../home/fakeViews";
 import type { RailTab } from "../rail/railState";
-import { PageHeader } from "../PageHeader";
+import { PageHeader, roomWord, type RoomWord } from "../PageHeader";
+import type { LiveState } from "../../../data/live";
+import type { Level } from "../../../data/types";
 import { consequence, MoveCopyDialog } from "./MoveCopyDialog";
 import { exportFileName, isCutExport } from "./exportPage";
 import { PageActions } from "./PageActions";
@@ -277,6 +279,52 @@ describe("the editor's toolbar slot", () => {
 });
 
 describe("the meta row's room word", () => {
+  it("precedence: level and read-only, a shut room (4401/4403/4404), too many tabs, then Not saved, then the save word, then offline", () => {
+    const base = { status: "live", synced: true, readOnly: false, unsent: true, gone: null, attempt: 0, resyncing: false } as const;
+    const lost = { ...base, saving: "lost" } as const;
+    const cases: [Partial<LiveState>, Level, RoomWord][] = [
+      [lost, "view", "level"],
+      [{ ...lost, readOnly: true }, "edit", "level"],
+      [{ ...lost, status: "gone", gone: 4401 }, "edit", "gone"],
+      [{ ...lost, status: "gone", gone: 4403 }, "edit", "gone"],
+      [{ ...lost, status: "gone", gone: 4404 }, "edit", "gone"],
+      [{ ...lost, status: "offline", busy: true }, "edit", "busy"],
+      [{ ...lost, status: "offline", readOnly: true, refused: "room_too_deep" }, "edit", "notSaved"],
+      [{ ...lost, status: "offline" }, "edit", "notSaved"],
+      [{ ...base, saving: "behind", status: "connecting" }, "edit", "notSaved"],
+      [{ ...base, saving: "pending" }, "edit", "saving"],
+      [{ ...base, saving: "pending", status: "offline" }, "edit", "offline"],
+    ];
+    for (const [state, level, word] of cases) expect([state, roomWord({ ...base, ...state } as LiveState, level)]).toEqual([state, word]);
+  });
+
+  it("Not saved with no network says so on hover; the word stays", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const page = await docs().page(p.id);
+    const lost = { status: "offline", synced: true, readOnly: false, unsent: true, gone: null, attempt: 2, resyncing: false, saving: "lost" } as const;
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(<PageHeader page={page} live={null} state={lost} me={me} />);
+    const word = screen.getByRole("status");
+    expect(word.textContent!.trim()).toBe("Not saved");
+    expect(word.getAttribute("title")).toMatch(/^No connection; kept on this computer\./);
+    online.mockRestore();
+  });
+
+  it("Not saved holds while a retry is between sockets: no Offline flash; the hover says it keeps sending", async () => {
+    s.addSpace("ENG", "Engineering", "edit");
+    const p = s.addPage("ENG", "Runbook");
+    const me = { id: s.me.id, name: s.me.name, email: s.me.email, color: "#000" };
+    const page = await docs().page(p.id);
+    const lost = { status: "offline", synced: true, readOnly: false, unsent: true, gone: null, attempt: 1, resyncing: false, saving: "lost" } as const;
+    render(<PageHeader page={page} live={null} state={lost} me={me} />);
+    const word = screen.getByRole("status");
+    expect(word.textContent!.trim()).toBe("Not saved");
+    expect(word.getAttribute("title")).toMatch(/keeps sending them/);
+    expect(screen.queryByText(/^Offline/)).toBeNull();
+  });
+
   it("a 17th tab says the page is open in too many tabs, that it comes back by itself, and keeps edits", async () => {
     s.addSpace("ENG", "Engineering", "edit");
     const p = s.addPage("ENG", "Runbook");

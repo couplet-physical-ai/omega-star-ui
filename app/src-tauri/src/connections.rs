@@ -108,6 +108,20 @@ fn transport(service: Service, e: &reqwest::Error, started: Instant) -> ConnectE
     err
 }
 
+/// Omegastar answers with no hint of their own: a read may simply go again; a write may have landed, so the
+/// person looks first (never "safe to repeat"). Site-EMS keeps its own words (Commission's steps are idempotent).
+const READ_AGAIN: &str = "Try again in a moment.";
+const LOOK_FIRST: &str = "It may have gone through. Check before you try again.";
+fn omegastar_hint(t: &Target<'_>, mut e: ConnectError, said_by_server: bool) -> ConnectError {
+    let unsure = e.status >= 500 || e.code == "network" || e.code == "timeout";
+    if t.service != Service::Omegastar || said_by_server || !unsure {
+        return e;
+    }
+    let read = t.method.eq_ignore_ascii_case("GET") || t.method.eq_ignore_ascii_case("HEAD");
+    e.hint = (if read { READ_AGAIN } else { LOOK_FIRST }).to_string();
+    e
+}
+
 struct Target<'a> {
     service: Service,
     client: &'a reqwest::Client,
@@ -163,6 +177,7 @@ async fn exchange(t: &Target<'_>, payload: Payload<'_>, (timeout, cap): Limits) 
         Payload::Raw(b) => req.body(b),
     };
     let failed = |e: ConnectError| {
+        let e = omegastar_hint(t, e, false);
         log_failure(t, &e);
         e
     };
@@ -180,6 +195,12 @@ async fn exchange(t: &Target<'_>, payload: Payload<'_>, (timeout, cap): Limits) 
     Ok(Answer { status, content_type, bytes: bytes.to_vec(), ms })
 }
 
+/// The body names a hint itself (`{"error": {"hint"}}` or a bare `{"hint"}`).
+fn server_hint(b: &Value) -> bool {
+    let obj = b.get("error").filter(|e| e.is_object()).unwrap_or(b);
+    obj.get("hint").and_then(Value::as_str).is_some_and(|h| !h.trim().is_empty())
+}
+
 /// JSON when it parses, else the text; nothing → null.
 fn parsed(bytes: &[u8]) -> Value {
     if bytes.is_empty() {
@@ -193,9 +214,11 @@ fn ok(t: &Target<'_>, a: Answer) -> Result<Answer, ConnectError> {
     if (200..300).contains(&a.status) {
         return Ok(a);
     }
-    let mut e = connect::error_from_response(t.service, a.status, Some(parsed(&a.bytes)).filter(|v| !v.is_null()));
+    let body = Some(parsed(&a.bytes)).filter(|v| !v.is_null());
+    let said = body.as_ref().is_some_and(server_hint);
+    let mut e = connect::error_from_response(t.service, a.status, body);
     e.ms = a.ms;
-    Err(e)
+    Err(omegastar_hint(t, e, said))
 }
 
 fn reply(t: &Target<'_>, a: Answer) -> Result<Reply, ConnectError> {
@@ -476,5 +499,21 @@ mod tests {
             attachment_headers(&h),
             vec![("Content-Type", "image/png".to_string()), ("X-Filename", "plate%20%C3%A9.png".to_string())]
         );
+    }
+    #[test]
+    fn an_omegastar_answer_without_a_hint_never_says_safe_to_repeat_a_write() {
+        let client = reqwest::Client::new();
+        let target = |service, method: &str| Target { service, client: &client, url: String::new(), method: method.into(), path: "/x".into(), headers: vec![] };
+        let answer = |status, body: &str| Answer { status, content_type: "application/json".into(), bytes: body.as_bytes().to_vec(), ms: 1 };
+        let hint = |t: &Target<'_>, status, body: &str| ok(t, answer(status, body)).unwrap_err().hint;
+        let (get, post) = (target(Service::Omegastar, "GET"), target(Service::Omegastar, "POST"));
+        assert_eq!(hint(&get, 502, ""), "Try again in a moment.");
+        assert_eq!(hint(&post, 500, r#"{"error":{"code":"x"}}"#), "It may have gone through. Check before you try again.");
+        assert_eq!(hint(&target(Service::Omegastar, "patch"), 503, ""), "It may have gone through. Check before you try again.");
+        assert_eq!(hint(&post, 500, r#"{"error":{"code":"x","hint":"Wait for the import."}}"#), "Wait for the import.");
+        assert_eq!(hint(&post, 409, ""), connect::default_hint(Service::Omegastar, 409));
+        assert!(hint(&target(Service::SiteEms, "POST"), 500, "").contains("idempotent"), "Commission's words stay");
+        let net = omegastar_hint(&post, ConnectError::new(0, "network", "x", "Retry; it is safe, every step is idempotent."), false);
+        assert_eq!(net.hint, "It may have gone through. Check before you try again.");
     }
 }

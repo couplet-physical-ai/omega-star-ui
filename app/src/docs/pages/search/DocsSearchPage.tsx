@@ -34,7 +34,7 @@ export default function DocsSearchPage(props: PageProps) {
       <div className="dv-wrap narrow">
         <h1 className="sr-only">Search docs</h1>
         <QueryField q={p.q} set={set} field={field} onDown={toResults} />
-        <Filters p={p} set={set} spaces={spaces.list} />
+        <Filters p={p} set={set} spaces={spaces.list} query={query} />
         {query ? (
           <Results query={query} p={p} set={set} open={open} list={list} field={field} byKey={spaces.byKey} />
         ) : (
@@ -193,7 +193,7 @@ function NoResults({ p, set }: { p: SearchParams; set(patch: Partial<Record<keyo
   const action = p.ds ? (
     <button type="button" className="btn" onClick={() => set({ ds: "" })}>Search all spaces</button>
   ) : hasFilters(p) ? (
-    <button type="button" className="btn" onClick={() => set({ label: "", author: "", after: "", in: "" })}>Clear filters</button>
+    <button type="button" className="btn" onClick={() => set({ label: "", author: "", by: "", after: "", in: "" })}>Clear filters</button>
   ) : undefined;
   return (
     <DocsEmpty title={`No pages match “${p.q.trim()}”`} action={action}>

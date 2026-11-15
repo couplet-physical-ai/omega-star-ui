@@ -26,14 +26,37 @@ const levelOf = (n: DocNotification) => {
   return typeof l === "string" && LEVEL[l] ? `${LEVEL[l]} ` : "";
 };
 
-function granted(n: DocNotification, who: Part, what: Part): Part[] {
-  if (n.actor || n.agent) return [who, ` gave you ${levelOf(n)}access to `, what];
+function granted(n: DocNotification, who: Part | "", what: Part): Part[] {
+  if (who && (n.actor || n.agent)) return [who, ` gave you ${levelOf(n)}access to `, what];
   return [`You now have ${levelOf(n)}access to `, what];
 }
 
+/** No actor and no agent: a burst with several authors, or unknown ones (ruled Nov 14). Said without a name. */
+function unnamed(n: DocNotification, what: Part): Part[] {
+  switch (n.kind) {
+    case "mention":
+      return ["You were mentioned on ", what];
+    case "comment":
+      return ["New comments on ", what];
+    case "reply":
+      return ["New replies to your comment on ", what];
+    case "share":
+      return [what, " was shared with you"];
+    case "access_request":
+      return [`New requests for ${levelOf(n)}access to `, what];
+    case "access_granted":
+      return granted(n, "", what);
+    case "watch_update":
+      return [what, " changed"];
+    default:
+      return [what, " was updated"];
+  }
+}
+
 export function sentence(n: DocNotification): Part[] {
-  const who = { name: actorName(n) };
   const what = { name: subjectName(n) };
+  if (!n.actor && !n.agent?.name?.trim()) return unnamed(n, what);
+  const who = { name: actorName(n) };
   switch (n.kind) {
     case "mention":
       return [who, " mentioned you in ", what];
@@ -56,10 +79,12 @@ export function sentence(n: DocNotification): Part[] {
 
 export const sentenceText = (n: DocNotification) => sentence(n).map((p) => (typeof p === "string" ? p : p.name)).join("");
 
-/** The page it's about (with `t` = the thread, so the comments panel opens on it), else its space. */
+/** The page it's about (with `t` = the thread, so the comments panel opens on it; a mention in the page's text at
+ *  its block when `data.block_id` names one), else its space. */
 export function notificationRef(n: DocNotification): PageRef | null {
   if (n.page) {
-    const ref = docsRef.page(n.page.space_key, n.page.id);
+    const block = !n.thread_id && typeof n.data?.block_id === "string" ? `b-${n.data.block_id}` : null;
+    const ref = docsRef.page(n.page.space_key, n.page.id, block);
     return n.thread_id ? { ...ref, params: { ...ref.params, t: n.thread_id } } : ref;
   }
   return n.space ? docsRef.space(n.space.key) : null;

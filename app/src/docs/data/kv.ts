@@ -106,3 +106,18 @@ export async function kvClear(): Promise<void> {
     /* nothing to clear */
   }
 }
+
+/** Forget one person's cached answers (a web sign-out); resolves once the delete is done or failed. */
+export async function kvDropPerson(id: string): Promise<void> {
+  const d = await db();
+  if (!d || !id) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = d.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).delete(IDBKeyRange.bound(`${id}|`, `${id}|\uffff`));
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}

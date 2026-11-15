@@ -3,24 +3,28 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { ConnectError } from "../../omega/connect";
+import { asConnectError, ConnectError, failure } from "../../omega/connect";
 import { DocsCache, mutate } from "./cache";
-import { paths } from "./client";
+import { paths, SHARED_HINTS } from "./client";
 import { DocsEvents, parseEvent, staleKeys } from "./events";
 import { FakeDocsServer } from "./fake";
 import { unsentChanges } from "../editor/unsent";
 import { acquireLiveDoc, releaseAllLiveDocs } from "./liveDoc";
 import { wouldWarn } from "./leave";
 import { LiveProvider, RETRY_MS } from "./live";
-import { BUSY_RETRY_MS, REFUSED_RETRY_MS, TOO_MANY } from "./liveCodes";
-import * as decoding from "lib0/decoding";
-import { BOUND_MS, QUIET_MS } from "./saved";
+import { BUSY_RETRY_MS, fullWords, REFUSED_RETRY_MS, refusedWords, TOO_MANY } from "./liveCodes";
+import { codeWords } from "./codeWords";
+import { BOUND_MS, covers, vectorOf } from "./saved";
 import { cache, docs, setDocsTransport } from "./store";
 import { createPage, movePage, renamePage, setStar, trashPage } from "./actions";
+import { installCommentRoutes } from "../pages/page/comments/fakeComments";
+import { postComment } from "../pages/page/comments/model";
 import { ancestorsOf, indexTree, isWithin, positionBetween, visibleRows } from "./tree";
 import type { SpaceTree } from "./types";
 import { timed, WALL_SLACK } from "./cpuClock";
-import type { SocketFactory } from "./transport";
+import type { SocketFactory, SocketHandlers } from "./transport";
+import * as encoding from "lib0/encoding";
+import * as decoding from "lib0/decoding";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -95,6 +99,28 @@ describe("cache", () => {
     expect(c.peek("/x")).toBe(2);
   });
 
+  it("a key invalidated while its load runs loads once more after it (that answer may predate the change)", async () => {
+    const c = new DocsCache();
+    const answers: ((v: number) => void)[] = [];
+    const load = () => new Promise<number>((r) => answers.push(r));
+    c.subscribe("/x", () => {});
+    void c.fetch("/x", load);
+    // Three changes said while the first load runs: one more load, not three, and its answer stays.
+    c.invalidate("/x");
+    c.invalidate("/x");
+    c.invalidate("/x");
+    expect(answers).toHaveLength(1);
+    answers[0](1);
+    await flush();
+    expect(answers).toHaveLength(2);
+    expect(c.entry("/x")).toMatchObject({ data: 1, stale: true });
+    answers[1](2);
+    await flush();
+    expect(answers).toHaveLength(2);
+    expect(c.entry("/x")).toMatchObject({ data: 2, stale: false });
+    expect(c.entry("/x")?.again).toBeFalsy();
+  });
+
   it("rolls back exactly the touched keys when a write fails", async () => {
     const c = new DocsCache();
     c.set("/a", { v: 1 });
@@ -131,6 +157,131 @@ describe("optimistic writes against the server", () => {
     const page = await p;
     expect(s.pages.has(page.id)).toBe(true);
     expect(tree().nodes[0].id).toBe(page.id);
+  });
+
+  it("a write answered 503 db_busy that landed anyway: not repeated, rolled back at once, then the page read again shows it", async () => {
+    const a = await createPage({ space: "ENG", parent: null, title: "A" });
+    await cache.fetch(paths.page(a.id), () => docs().page(a.id));
+    const off = cache.subscribe(paths.page(a.id), () => {});
+    const send = s.request.bind(s);
+    let patches = 0;
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+      if (m !== "PATCH") return send(m, path, body);
+      patches++;
+      await send(m, path, body);
+      throw new ConnectError({ status: 503, code: "db_busy", message: "busy", hint: "", body: { error: { code: "db_busy", retry_after_s: 2 } } });
+    }) as typeof s.request;
+    const gets = () => s.calls.filter((c) => c.startsWith(`GET /pages/${a.id}`)).length;
+    const before = gets();
+    await expect(renamePage("ENG", a.id, "Alpha")).rejects.toMatchObject({ code: "db_busy" });
+    expect(patches).toBe(1);
+    expect(cache.peek<{ title: string }>(paths.page(a.id))!.title).toBe("A");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(gets()).toBe(before + 1);
+    expect(cache.peek<{ title: string }>(paths.page(a.id))!.title).toBe("Alpha");
+    // The sidebar tree is due again too (it refetches where it is on screen).
+    expect(cache.due(paths.tree("ENG"))).toBe(true);
+    off();
+  });
+
+  it("any 429 on a write was not processed: sent again once after its wait, silently; a second is the error, never 'may have landed'", async () => {
+    const a = await createPage({ space: "ENG", parent: null, title: "A" });
+    await cache.fetch(paths.page(a.id), () => docs().page(a.id));
+    const off = cache.subscribe(paths.page(a.id), () => {});
+    const gets = () => s.calls.filter((c) => c.startsWith(`GET /pages/${a.id}`)).length;
+    const patches = () => s.calls.filter((c) => c.startsWith(`PATCH /pages/${a.id}`)).length;
+    const refusals = (n: number) => {
+      const send = s.request.bind(s);
+      s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+        if (m !== "PATCH" || n-- <= 0) return send(m, path, body);
+        s.calls.push(`PATCH ${path}`);
+        throw new ConnectError({ status: 429, code: "rate_limited", message: "Too many writes", hint: "Wait a moment.", body: { error: { code: "rate_limited", retry_after_s: 0.25 } } });
+      }) as typeof s.request;
+      return () => (s.request = send);
+    };
+    let restore = refusals(1);
+    let [p0, g0] = [patches(), gets()];
+    await expect(renamePage("ENG", a.id, "Once")).resolves.toMatchObject({ title: "Once" });
+    expect(patches() - p0).toBe(2);
+    restore();
+    restore = refusals(2);
+    [p0, g0] = [patches(), gets()];
+    const e = await renamePage("ENG", a.id, "Twice").catch((x: ConnectError) => x);
+    expect(e).toMatchObject({ status: 429, hint: "Wait a moment." });
+    await new Promise((r) => setTimeout(r, 20));
+    expect([patches() - p0, gets() - g0]).toEqual([2, 0]); // rolled back, nothing to check: no re-read
+    expect(cache.peek<{ title: string }>(paths.page(a.id))!.title).toBe("Once");
+    restore();
+    off();
+  });
+
+  it("writes that may have landed (room_store_slow, any 5xx): never resent, the page read again, and never 'safe to repeat'", async () => {
+    const a = await createPage({ space: "ENG", parent: null, title: "A" });
+    await cache.fetch(paths.page(a.id), () => docs().page(a.id));
+    const off = cache.subscribe(paths.page(a.id), () => {});
+    const gets = () => s.calls.filter((c) => c.startsWith(`GET /pages/${a.id}`)).length;
+    for (const [status, code] of [[503, "room_store_slow"], [500, "server_error"]] as const) {
+      const before = gets();
+      s.failNext = { match: /PATCH/, error: new ConnectError({ status, code, message: "x", hint: SHARED_HINTS[1], body: { error: { code } } }) };
+      const e = await renamePage("ENG", a.id, `T ${code}`).catch((x: ConnectError) => x);
+      expect(e).toMatchObject({ code, hint: "It may have gone through: the page now shows what was saved. Check it before you try again." });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(gets(), code).toBe(before + 1);
+    }
+    // A server's own hint stays; the shared transport's default is the one replaced (pinned to its wording).
+    s.failNext = { match: /PATCH/, error: new ConnectError({ status: 500, code: "server_error", message: "x", hint: "Try again in a minute." }) };
+    expect(await renamePage("ENG", a.id, "Own hint").catch((x: ConnectError) => x.hint)).toBe("Try again in a minute.");
+    expect(asConnectError(new Error("x")).hint).toBe(SHARED_HINTS[0]);
+    expect([failure(502, null, 1).hint, failure(500, { error: { code: "x" } }, 1, "POST").hint, failure(500, {}, 1, "DELETE").hint]).toEqual([SHARED_HINTS[0], SHARED_HINTS[1], SHARED_HINTS[1]]);
+    expect(failure(500, { error: { code: "x", hint: "Wait for the import." } }, 1, "POST").hint).toBe("Wait for the import.");
+    await new Promise((r) => setTimeout(r, 20));
+    // 500 docs_write_unaudited (stored, its audit row not; the error shape alone): a success, logged once with its id.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unaudited = (applied: () => void) => {
+      s.failNext = null;
+      const send = s.request.bind(s);
+      s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+        if (m === "GET") return send(m, path, body);
+        s.request = send;
+        await send(m, path, body);
+        applied();
+        throw new ConnectError({ status: 500, code: "docs_write_unaudited", message: "x", hint: "", body: { error: { code: "docs_write_unaudited", stored: true } } });
+      }) as typeof s.request;
+    };
+    let stored = 0;
+    unaudited(() => stored++);
+    await expect(renamePage("ENG", a.id, "Unaudited")).resolves.toMatchObject({ id: a.id, title: "Unaudited" });
+    expect(stored).toBe(1);
+    expect(cache.peek<{ title: string }>(paths.page(a.id))!.title).toBe("Unaudited");
+    // A create names its own id: read back by it, a success; it shows once (never sent again).
+    unaudited(() => stored++);
+    const mark = s.calls.length;
+    await expect(createPage({ space: "ENG", parent: null, title: "Made" })).resolves.toMatchObject({ title: "Made" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tree().nodes.filter((n) => n.title === "Made")).toHaveLength(1);
+    expect(s.calls.slice(mark).filter((c) => c === "POST /pages")).toHaveLength(1);
+    expect(codeWords(new ConnectError({ status: 500, code: "docs_write_unaudited" }))).toBe("Your change was saved.");
+    const made = tree().nodes.find((n) => n.title === "Made")!;
+    const at = / at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z,/;
+    expect(warn.mock.calls.map((c) => String(c[0]).replace(at, " at <time>,"))).toEqual([
+      `docs: PATCH /pages/${a.id} was stored without its audit entry (docs_write_unaudited) at <time>, page ${a.id}, read back at revision ${cache.peek<{ content_rev: number }>(paths.page(a.id))!.content_rev}`,
+      `docs: POST /pages was stored without its audit entry (docs_write_unaudited) at <time>, page ${made.id}, read back at revision 1`,
+    ]);
+    // A comment by its id too (the page's thread list read back); a template's page has no id of ours: "saved".
+    installCommentRoutes(s);
+    unaudited(() => stored++);
+    const c = await postComment(a.id, { kind: "page", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Noted" }] }] }, text: "Noted" }, null);
+    expect(c).toMatchObject({ body_text: "Noted" });
+    expect(s.calls.filter((x) => x === `POST /pages/${a.id}/comments`)).toHaveLength(1);
+    warn.mockRestore();
+    await new Promise((r) => setTimeout(r, 20));
+    // A busy answer that promises nothing was done keeps its silent retry and isn't reread.
+    const before = gets();
+    s.failNext = { match: /PATCH/, error: new ConnectError({ status: 503, code: "docs_tree_busy", message: "x", hint: "", body: { error: { code: "docs_tree_busy", retry_after_s: 0 } } }) };
+    await renamePage("ENG", a.id, "Busy then fine");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(gets()).toBe(before);
+    off();
   });
 
   it("rename, move and trash show at once; a refused move rolls back", async () => {
@@ -553,22 +704,26 @@ describe("live provider", () => {
     for (let i = 0; i < 4; i++) await flush();
   };
 
-  it("Saved only when the room confirms it; idle sends nothing; a server dropping writes: behind, one resync, lost", async () => {
+  it("Saved only when the server's count says the message is stored; idle sends nothing; a server dropping writes: behind, one resync, lost", async () => {
     const t = manual();
     const doc = new Y.Doc();
     const p = new LiveProvider(pageId, doc, t.opts);
     p.connect();
     await settle();
+    s.holdStores = true;
     write(doc, "kept");
+    await settle();
+    expect(text(s.docOf(pageId)!)).toContain("kept");
     expect(p.current.saving).toBe("pending");
-    await t.advance(QUIET_MS);
+    s.flushStores(pageId);
+    s.holdStores = false;
     expect(p.current.saving).toBe("saved");
     const quiet = t.frames.n;
     await t.advance(120_000);
     expect(t.frames.n).toBe(quiet);
     s.dropWrites = Infinity;
     write(doc, "dropped");
-    await t.advance(QUIET_MS);
+    await settle();
     expect(p.current.saving).toBe("pending");
     await t.advance(BOUND_MS);
     expect(p.current.saving).toBe("behind");
@@ -592,9 +747,10 @@ describe("live provider", () => {
     p.onState((x) => states.push(x.saving));
     s.dropWrites = 1;
     write(doc, "second try");
-    await t.advance(QUIET_MS);
+    await settle();
     expect(p.current.saving).toBe("pending");
-    await t.advance(BOUND_MS + QUIET_MS);
+    await t.advance(BOUND_MS);
+    await settle();
     expect(states).toContain("behind");
     expect(p.current.saving).toBe("saved");
     expect(t.frames.opens).toBe(2);
@@ -609,7 +765,7 @@ describe("live provider", () => {
     p.connect();
     await settle();
     write(doc, "confirmed");
-    await t.advance(QUIET_MS);
+    await settle();
     expect(p.current.saving).toBe("saved");
     s.dropWrites = 1;
     write(doc, "just now");
@@ -628,7 +784,6 @@ describe("live provider", () => {
     await settle();
     write(doc, "mine to remove");
     write(doc, "theirs to remove");
-    await t.advance(QUIET_MS);
     await settle();
     expect(p.current.saving).toBe("saved");
     const frag = peer.doc.getXmlFragment("default");
@@ -664,7 +819,6 @@ describe("live provider", () => {
     expect(wouldWarn()).toBe(false);
     write(held.doc, "not yet confirmed");
     expect(wouldWarn()).toBe(true);
-    await new Promise((r) => setTimeout(r, QUIET_MS + 50));
     await settle();
     expect(p.current.saving).toBe("saved");
     expect(wouldWarn()).toBe(false);
@@ -712,7 +866,6 @@ describe("live provider", () => {
     const hide = () => document.dispatchEvent(new Event("visibilitychange"));
     try {
       write(held.doc, "confirmed");
-      await new Promise((r) => setTimeout(r, QUIET_MS + 50));
       await settle();
       expect(held.provider.current.saving).toBe("saved");
       let before = sent;
@@ -752,6 +905,430 @@ describe("live provider", () => {
     await flush();
     expect(text(s.docOf(pageId)!)).toContain("offline edit");
     expect(p.current.unsent).toBe(false);
+    p.destroy();
+  });
+
+  // Stored-message counts (API.md §9 ?ack=1, type 102): the count greeting comes before the server's step 1; Saved is
+  // every owed change carried by a message the count covers, nothing else. A server that never counts: below.
+  const acking = () => {
+    s.acks = true;
+    s.holdStores = true;
+    const t = manual();
+    const p = new LiveProvider(pageId, new Y.Doc(), t.opts);
+    const states: unknown[] = [];
+    p.onState((x) => states.push(x.saving));
+    return { t, p, states };
+  };
+
+  it("acks: applied and broadcast is not Saved; the store's count is; no probes, no timers once saved", async () => {
+    const { t, p } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "held by a slow store");
+    await settle();
+    const after = t.frames.n;
+    await t.advance(BOUND_MS - 1);
+    expect(text(s.docOf(pageId)!)).toContain("held by a slow store");
+    expect(p.current.saving).toBe("pending");
+    expect(t.frames.n).toBe(after);
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    await t.advance(120_000);
+    expect(t.frames.n).toBe(after);
+    p.destroy();
+  });
+
+  it("acks: a store that keeps making progress stays Saving past 5 s and never reconnects", async () => {
+    const { t, p, states } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "first");
+    await settle();
+    write(p.doc, "second");
+    await settle();
+    await t.advance(BOUND_MS - 1_000);
+    // The join's step 2 (message 1) and "first" (message 2): the store moved, so the 5 s start over.
+    s.flushStores(pageId, 2);
+    await settle();
+    await t.advance(BOUND_MS - 1_000);
+    expect(p.current.saving).toBe("pending");
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    expect(states).not.toContain("behind");
+    expect(t.frames.opens).toBe(1);
+    p.destroy();
+  });
+
+  it("acks: no progress for 5 s while connected: Not saved, reconnecting, one resync, then not saved; a later flush's room-wide ack makes it Saved", async () => {
+    const { t, p, states } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "stuck in the queue");
+    await settle();
+    await t.advance(BOUND_MS);
+    expect(states).toContain("behind");
+    expect(t.frames.opens).toBe(2);
+    await settle();
+    await t.advance(BOUND_MS);
+    expect(p.current.saving).toBe("lost");
+    expect(t.frames.opens).toBe(2);
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    p.destroy();
+  });
+
+  it("acks, a store failing across drops (the n=5 run): once Not saved it stays Not saved through drops, resends and new edits; only an ack moves it", async () => {
+    const { t, p, states } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "the store keeps failing");
+    await settle();
+    await t.advance(BOUND_MS);
+    await settle();
+    await t.advance(BOUND_MS);
+    expect(p.current.saving).toBe("lost");
+    expect(states.filter((x, i) => x && x !== states[i - 1])).toEqual(["pending", "behind", "lost"]);
+    const mark = states.length;
+    for (let i = 0; i < 4; i++) {
+      s.kick(pageId, 1006);
+      await t.advance(RETRY_MS.at(-1)! * 2);
+      await settle();
+      await t.advance(BOUND_MS);
+      await settle();
+    }
+    expect(t.frames.opens).toBeGreaterThanOrEqual(6);
+    write(p.doc, "more while not saved");
+    await settle();
+    expect(new Set(states.slice(mark))).toEqual(new Set(["lost"]));
+    // A count that covers part of it: Saving (the store moves); one that covers it all: Saved.
+    s.flushStores(pageId, s.queued(pageId) - 1);
+    await settle();
+    expect(p.current.saving).toBe("pending");
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    p.destroy();
+  });
+
+  it("acks, 1008 (a refused update): read-only and Not saved with its text; the refused part is never sent again; the ladder keeps climbing across joins", async () => {
+    s.acks = true;
+    s.holdStores = true;
+    const t = manual();
+    let content = 0;
+    const connect: SocketFactory = (id, h) => {
+      const sock = s.socket(id, h);
+      return {
+        send: (f) => {
+          const d = decoding.createDecoder(f);
+          if (decoding.readVarUint(d) === 0 && decoding.readVarUint(d) !== 0 && decoding.readVarUint8Array(d).length > 2) content++;
+          t.frames.n++;
+          sock.send(f);
+        },
+        close: () => sock.close(),
+      };
+    };
+    const waits: number[] = [];
+    const wait = (ms: number, fn: () => void) => (waits.push(ms), t.opts.wait(ms, fn));
+    const p = new LiveProvider(pageId, new Y.Doc(), { ...t.opts, connect, wait });
+    p.connect();
+    await settle();
+    s.dropWrites = 1;
+    write(p.doc, "nested too deep");
+    await settle();
+    s.kick(pageId, 1008, "room_too_deep");
+    expect(p.current).toMatchObject({ readOnly: true, refused: "room_too_deep", saving: "lost", status: "offline" });
+    expect(waits.at(-1)).toBe(RETRY_MS[1]);
+    content = 0;
+    await t.advance(RETRY_MS[1]);
+    await settle();
+    expect(p.current.status).toBe("live");
+    expect(content).toBe(0);
+    expect(text(s.docOf(pageId)!)).not.toContain("nested too deep");
+    expect(unsentChanges(p.doc, p.serverState()!).text).toContain("nested too deep");
+    expect(p.current.saving).toBe("lost");
+    // A plain drop after the refusal: the next wait starts above the first rung.
+    s.kick(pageId, 1006);
+    expect(waits.at(-1)).toBe(RETRY_MS[1]);
+    await t.advance(RETRY_MS.at(-1)! * 2);
+    await settle();
+    // Upgrades refused after repeated refusals (429 room_update_refused, as the relay passes it): the server's ladder.
+    s.kick(pageId, 4429, "room_update_refused");
+    expect(p.current.busy).toBeFalsy();
+    expect(waits.at(-1)).toBe(REFUSED_RETRY_MS[1]);
+    expect(content).toBe(0);
+    p.destroy();
+  });
+
+  it("4413 page full: read-only and Not saved with words to make room; the refused part is never sent again; not a strike", async () => {
+    s.acks = true;
+    s.holdStores = true;
+    const t = manual();
+    let content = 0;
+    const connect: SocketFactory = (id, h) => {
+      const sock = s.socket(id, h);
+      return {
+        send: (f) => {
+          const d = decoding.createDecoder(f);
+          if (decoding.readVarUint(d) === 0 && decoding.readVarUint(d) !== 0 && decoding.readVarUint8Array(d).length > 2) content++;
+          sock.send(f);
+        },
+        close: () => sock.close(),
+      };
+    };
+    const waits: number[] = [];
+    const wait = (ms: number, fn: () => void) => (waits.push(ms), t.opts.wait(ms, fn));
+    const p = new LiveProvider(pageId, new Y.Doc(), { ...t.opts, connect, wait });
+    p.connect();
+    await settle();
+    s.dropWrites = 1;
+    write(p.doc, "one image too many");
+    await settle();
+    s.kick(pageId, 4413, "docs_page_full");
+    expect(p.current).toMatchObject({ readOnly: true, refused: "docs_page_full", saving: "lost", status: "offline" });
+    expect(refusedWords("docs_page_full")).toBe("Omega Star couldn't store them because the page is full. Copy them, reload the page, then remove something to make room or put them on another page.");
+    // Not a strike: the first rung, where a 1008 starts one higher.
+    expect(waits.at(-1)).toBe(RETRY_MS[0]);
+    content = 0;
+    await t.advance(RETRY_MS[0]);
+    await settle();
+    expect(p.current.status).toBe("live");
+    expect(content).toBe(0);
+    expect(unsentChanges(p.doc, p.serverState()!).text).toContain("one image too many");
+    p.destroy();
+  });
+
+  it("type 103: how full the page is, from the greeting and later; a socket whose greeting doesn't say it clears it", async () => {
+    s.acks = true;
+    s.full.set(pageId, { bytes: 25 * 1_048_576, limit: 32 * 1_048_576 });
+    const { p } = acking();
+    p.connect();
+    await settle();
+    expect(p.current.full).toEqual({ bytes: 25 * 1_048_576, limit: 32 * 1_048_576 });
+    expect(fullWords(25 * 1_048_576, 32 * 1_048_576)).toBe("This page is 78% full (25 of 32 MB). Put big tables and images on their own pages to keep it editable.");
+    s.sayFull(pageId, 30 * 1_048_576, 32 * 1_048_576);
+    expect(p.current.full?.bytes).toBe(30 * 1_048_576);
+    expect(p.current.readOnly).toBe(false);
+    s.full.delete(pageId);
+    s.kick(pageId, 1006);
+    p.connect();
+    await settle();
+    expect(p.current.full).toBeUndefined();
+    p.destroy();
+  });
+
+  it("type 103 bytes exactly as docs-server sends them (24 of 32 MiB, length-prefixed like 102)", async () => {
+    const t = manual();
+    let h: SocketHandlers | null = null;
+    const p = new LiveProvider(pageId, new Y.Doc(), { ...t.opts, connect: (_id, hh) => ((h = hh), { send() {}, close() {} }) });
+    p.connect();
+    await settle();
+    h!.open();
+    h!.message(Uint8Array.from([0x67, 0x08, 0x80, 0x80, 0x80, 0x0c, 0x80, 0x80, 0x80, 0x10]));
+    expect(p.current.full).toEqual({ bytes: 25_165_824, limit: 33_554_432 });
+    p.destroy();
+  });
+
+  it("1008 docs_table_too_large: the same as room_too_deep, in its own words; REST's 422 too", () => {
+    expect(refusedWords("docs_table_too_large")).toBe("Omega Star couldn't store them because they hold a table larger than a page allows. Copy them, then reload the page.");
+    expect(codeWords(new ConnectError({ status: 422, code: "docs_table_too_large" }))).toBe("That table is larger than a page allows, so nothing was changed.");
+    expect(codeWords(new ConnectError({ status: 413, code: "docs_page_full" }))).toMatch(/^This page is full, so nothing was changed\./);
+  });
+
+  it("acks, edits made offline: the greeting doesn't cover them, they go again, Saving until the store's ack", async () => {
+    const { p, states } = acking();
+    p.connect();
+    await settle();
+    s.kick(pageId, 1006);
+    write(p.doc, "typed offline");
+    p.connect();
+    await settle();
+    expect(text(s.docOf(pageId)!)).toContain("typed offline");
+    expect(p.current.saving).toBe("pending");
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    expect(states.filter((x) => x === "saved")).toHaveLength(1);
+    p.destroy();
+  });
+
+  it("acks, a drop between the store and its count: the next socket sends it again, a no-op its count confirms", async () => {
+    const { p, states } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "stored, count lost");
+    await settle();
+    s.kick(pageId, 1006);
+    s.flushStores(pageId);
+    p.connect();
+    await settle();
+    // A count is per socket: the new one's greeting says 0, so the change is still owed until its resend is stored.
+    expect(p.current.saving).toBe("pending");
+    s.flushStores(pageId);
+    expect(p.current.saving).toBe("saved");
+    expect(states).not.toContain("behind");
+    expect(states).not.toContain("lost");
+    p.destroy();
+  });
+
+  it("acks, a drop between apply and store: the room-wide ack of the next flush settles it on the new socket", async () => {
+    const { t, p, states } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "applied, not stored");
+    await settle();
+    s.kick(pageId, 1006);
+    p.connect();
+    await settle();
+    expect(p.current.saving).toBe("pending");
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    expect(t.frames.opens).toBe(2);
+    expect(states).not.toContain("behind");
+    expect(states).not.toContain("lost");
+    p.destroy();
+  });
+
+  it("acks: a lower count than one heard moves nothing, and the stored vector (100) never says Saved", async () => {
+    s.acks = true;
+    s.holdStores = true;
+    let room: SocketHandlers | null = null;
+    const p = new LiveProvider(pageId, new Y.Doc(), { ...manual().opts, connect: (id, h) => ((room = h), s.socket(id, h)) });
+    p.connect();
+    await settle();
+    const early = s.storedVector(pageId)!;
+    write(p.doc, "stored and acked");
+    await settle();
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    const stale = encoding.createEncoder();
+    encoding.writeVarUint(stale, 100);
+    encoding.writeVarUint8Array(stale, early);
+    room!.message(encoding.toUint8Array(stale));
+    expect(p.current.saving).toBe("saved");
+    write(p.doc, "then more");
+    await settle();
+    room!.message(encoding.toUint8Array(stale));
+    const vector = encoding.createEncoder();
+    encoding.writeVarUint(vector, 100);
+    encoding.writeVarUint8Array(vector, Y.encodeStateVector(p.doc));
+    room!.message(encoding.toUint8Array(vector));
+    const low = encoding.createEncoder();
+    encoding.writeVarUint(low, 102);
+    encoding.writeVarUint8Array(low, new Uint8Array([2]));
+    room!.message(encoding.toUint8Array(low));
+    expect(p.current.saving).toBe("pending");
+    s.flushStores(pageId);
+    await settle();
+    expect(p.current.saving).toBe("saved");
+    p.destroy();
+  });
+
+  it("acks, two tabs of one person on a page: A's edits acked room-wide never make B read Saved for B's own unsent edits", async () => {
+    s.acks = true;
+    s.holdStores = true;
+    const ta = manual();
+    const tb = manual();
+    const a = new LiveProvider(pageId, new Y.Doc(), ta.opts);
+    const b = new LiveProvider(pageId, new Y.Doc(), tb.opts);
+    const bStates: unknown[] = [];
+    b.onState((x) => bStates.push(x.saving));
+    a.connect();
+    b.connect();
+    await settle();
+    s.dropWrites = 1;
+    write(b.doc, "B's words, dropped by the room");
+    await settle();
+    write(a.doc, "A's words");
+    await settle();
+    expect(text(b.doc)).toContain("A's words");
+    s.flushStores(pageId);
+    await settle();
+    expect(a.current.saving).toBe("saved");
+    expect(b.current.saving).toBe("pending");
+    expect(bStates).not.toContain("saved");
+    // B's own words only count once the store has them: its bound's resync sends them again, the next flush acks.
+    await tb.advance(BOUND_MS);
+    await settle();
+    s.flushStores(pageId);
+    await settle();
+    expect(b.current.saving).toBe("saved");
+    expect(text(s.docOf(pageId)!)).toContain("B's words, dropped by the room");
+    a.destroy();
+    b.destroy();
+  });
+
+  it("a delete-only last change dropped in flight: Saving with the socket open and across a 1001, though every vector covers it; its resend's count says Saved", async () => {
+    const { t, p, states } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "to keep");
+    write(p.doc, "to remove");
+    await settle();
+    s.flushStores(pageId);
+    expect(p.current.saving).toBe("saved");
+    const mark = states.length;
+    s.dropWrites = 1;
+    const frag = p.doc.getXmlFragment("default");
+    p.doc.transact(() => frag.delete(1, 1));
+    await settle();
+    s.flushStores(pageId);
+    // What a vector-only rule reads as Saved: a deletion moves no vector, and the store's covers the doc's.
+    expect(covers(Y.decodeStateVector(s.storedVector(pageId)!), vectorOf(p.doc))).toBe(true);
+    expect(p.current).toMatchObject({ status: "live", saving: "pending" });
+    expect(p.unconfirmed).toBe(true);
+    expect(text(s.docOf(pageId)!)).toContain("to remove");
+    await t.advance(BOUND_MS - 1);
+    expect(p.current.saving).toBe("pending");
+    // The server goes away (1001): the next socket sends the deletion again; applied isn't stored, so still Saving.
+    s.kick(pageId, 1001, "going away");
+    expect(p.current.saving).toBe("pending");
+    await t.advance(RETRY_MS[0]);
+    await settle();
+    expect(p.current).toMatchObject({ status: "live", saving: "pending" });
+    expect(text(s.docOf(pageId)!)).not.toContain("to remove");
+    expect(states.slice(mark)).not.toContain("saved");
+    s.flushStores(pageId);
+    expect(p.current.saving).toBe("saved");
+    expect(p.unconfirmed).toBe(false);
+    p.destroy();
+  });
+
+  it("a server that never counts (no 102 greeting): never Saved, deletions or not; the word says it can't be confirmed", async () => {
+    s.acks = false;
+    const t = manual();
+    const p = new LiveProvider(pageId, new Y.Doc(), t.opts);
+    const states: unknown[] = [];
+    p.onState((x) => states.push(x.saving));
+    p.connect();
+    await settle();
+    write(p.doc, "on an older server");
+    await settle();
+    await t.advance(BOUND_MS * 3);
+    expect(text(s.docOf(pageId)!)).toContain("on an older server");
+    expect(p.current.saving).toBe("unknown");
+    expect(p.unconfirmed).toBe(true);
+    expect(states).not.toContain("saved");
+    expect(t.frames.opens).toBe(1);
+    p.destroy();
+  });
+
+  it("acks: never Saved for an edit the stored vector doesn't cover, even when the room's step 1 holds it", async () => {
+    const { t, p } = acking();
+    p.connect();
+    await settle();
+    write(p.doc, "only in memory");
+    await settle();
+    s.kick(pageId, 1006);
+    p.connect();
+    await settle();
+    await t.advance(BOUND_MS - 1);
+    expect(covers(Y.decodeStateVector(Y.encodeStateVector(s.docOf(pageId)!)), vectorOf(p.doc))).toBe(true);
+    expect(p.current.saving).not.toBe("saved");
     p.destroy();
   });
 });

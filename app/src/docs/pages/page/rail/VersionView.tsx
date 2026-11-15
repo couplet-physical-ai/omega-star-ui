@@ -10,11 +10,12 @@ import { Button, ConfirmDialog } from "@exowatt/omegastar-ui";
 import { useDocsQuery } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { docs } from "../../../data/store";
-import { atLeast, type BlockChange, type Page, type Version, type VersionDiff, type VersionFull } from "../../../data/types";
+import { atLeast, writeStored, type BlockChange, type Page, type Version, type VersionDiff, type VersionFull } from "../../../data/types";
 import { loadEditor, type DocServices, type DocStaticProps } from "../../../shell/editorApi";
 import { Ago, Skeleton } from "../../../shell/ui";
 import { kindWord, RailError, versionAuthor, versionTitle } from "./words";
 import { restoreVersion } from "./writes";
+import { useDocsPerson } from "../../../data/person";
 
 const IMMUTABLE = { maxAgeMs: 86_400_000 };
 
@@ -36,7 +37,8 @@ export interface VersionViewProps {
   /** The page's services (file and image addresses) for rendering the old content. */
   services?: Partial<DocServices>;
   onClose(): void;
-  onRestored(n: number): void;
+  /** `saving`: the server holds it live but hasn't stored it yet (202, `stored: false`). */
+  onRestored(n: number, saving: boolean): void;
 }
 
 export function VersionView({ page, version, services, onClose, onRestored }: VersionViewProps) {
@@ -58,14 +60,15 @@ export function VersionView({ page, version, services, onClose, onRestored }: Ve
   };
   const restore = async () => {
     setProblem(null);
+    let saving = false;
     try {
-      await restoreVersion(page.id, version.number);
+      saving = !writeStored(await restoreVersion(page.id, version.number));
     } catch (e) {
       setAsking(false);
       return setProblem(restoreWords(e));
     }
     setAsking(false);
-    onRestored(version.number);
+    onRestored(version.number, saving);
   };
   const title = versionTitle(version);
   const view = (
@@ -144,10 +147,11 @@ function useStaticModule(): { mod: StaticWithDiff | null; failed: boolean } {
 
 function AsItWas({ page, doc, services }: { page: Page; doc: unknown; services?: Partial<DocServices> }) {
   const { mod, failed } = useStaticModule();
+  const person = useDocsPerson();
   if (failed) return <p className="dx-rail-empty">This version can't be shown right now. Reload the page and try again.</p>;
   if (!mod) return <Skeleton rows={8} />;
   const Static = mod.DocStatic;
-  return <Static doc={doc} width={page.width} pageId={page.id} services={services} className="dx-version-doc" />;
+  return <Static doc={doc} width={page.width} pageId={page.id} services={services} person={person} className="dx-version-doc" />;
 }
 
 function Compare({ page, version, services }: { page: Page; version: VersionFull; services?: Partial<DocServices> }) {

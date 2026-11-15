@@ -2,7 +2,7 @@
 // host remounts the editor on the same live doc and awareness (leave the page and come back within the grace), and
 // with two views of one page when one closes.
 import "../../editor/testing/setup";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
@@ -18,6 +18,11 @@ import { installPageRoutes } from "./rail/fakePage";
 import { resetRailState } from "./rail";
 import { installShareRoutes } from "../../shell/share/fakeShare";
 import DocsPage from "./DocsPage";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
+import { TextSelection } from "@tiptap/pm/state";
+import type { Editor } from "@tiptap/core";
+import { DocStatic } from "../../editor/static";
+import { LiveStatic } from "./LiveStatic";
 
 const CONTENT = { type: "doc", content: [{ type: "paragraph", attrs: { blockId: "p1aaaaaaaa" }, content: [{ type: "text", text: "pump curve notes" }] }] };
 const settle = async (n = 8) => {
@@ -110,5 +115,55 @@ describe("docs.page: others' carets and name labels across a host remount", () =
     await waitFor(() => expect(two.container.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(true));
     expect(two.container.querySelector(".os-caret-label")?.textContent).toContain("Ada (laptop)");
     peer.destroy();
+  }, 20_000);
+});
+
+describe("docs.page: a person whose editor lost focus is still seen", () => {
+  // jsdom has no layout: a caret's box is 7 px per offset into its text node, so "the same place" is checkable.
+  const real = Range.prototype.getClientRects;
+  beforeEach(() => {
+    Range.prototype.getClientRects = function (this: Range) {
+      const left = 7 * this.startOffset;
+      return [{ left, top: 0, width: 0, height: 18, right: left, bottom: 18, x: left, y: 0 }] as unknown as DOMRectList;
+    };
+  });
+  afterEach(() => void (Range.prototype.getClientRects = real));
+  it("focus moves to the +N list: the other window still shows this window's caret, dimmed, at the same place", async () => {
+    render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId })} />);
+    await waitFor(() => expect(editable()).toBeTruthy(), { timeout: 10_000 });
+    const held = acquireLiveDoc(pageId, { connect: s.socket, readOnly: false, owner: s.me.id });
+    const mine = held.provider.awareness;
+    held.release();
+    // Nine others, so the header has "+1" (states straight into this window's awareness, as DocsPage.test does).
+    for (let i = 0; i < 9; i++) {
+      const p = new Awareness(new Y.Doc());
+      p.setLocalState({ user: { id: `0190a000-0000-7000-8000-0000000001${String(i).padStart(2, "0")}`, name: `Person ${i}`, email: `p${i}@exowatt.com`, color: "#2b8a3e", mode: "viewing" } });
+      applyAwarenessUpdate(mine, encodeAwarenessUpdate(p, [p.clientID]), "test");
+    }
+    // The other window (the same person's laptop: the fake room takes presence under the socket's own person).
+    const { peer } = await peerAt();
+    const other = document.createElement("div");
+    document.body.append(other);
+    render(<LiveStatic Static={DocStatic} ydoc={peer.doc} synced visible initial={null} base={{ width: "narrow" }} awareness={peer.awareness} />, { container: other });
+    // This window's caret: the editor focused, after "pump " (offset 5).
+    const ed = (document.querySelector(".os-doc-host .ProseMirror") as HTMLElement & { editor: Editor }).editor;
+    act(() => ed.view.focus());
+    act(() => void ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1 + 5))));
+    await settle();
+    const theirs = () => other.querySelector<HTMLElement>(`.dx-vcaret[data-client="${mine.clientID}"]`);
+    await waitFor(() => expect(theirs()).toBeTruthy());
+    expect(theirs()!.hasAttribute("data-dim")).toBe(false);
+    const placed = () => `${theirs()!.style.left} ${theirs()!.style.top}`;
+    const where = placed();
+    expect(where).toBe(`${7 * 5}px 0px`);
+    // Focus goes into the "+1" list: the editor blurs, its caret stays for the other window, dimmed and unlabelled.
+    fireEvent.click(await within(screen.getByRole("group", { name: /^Here now:/ })).findByRole("button", { name: "+1" }));
+    expect(screen.getByRole("dialog", { name: "Here now" }).contains(document.activeElement)).toBe(true);
+    await settle();
+    await waitFor(() => expect(theirs()?.hasAttribute("data-dim")).toBe(true));
+    expect(theirs()!.hasAttribute("data-active")).toBe(false);
+    expect(placed()).toBe(where);
+    peer.destroy();
+    other.remove();
   }, 20_000);
 });

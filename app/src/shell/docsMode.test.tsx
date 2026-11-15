@@ -9,7 +9,12 @@ import type { Actions } from "./actions";
 import { Sidebar } from "./Sidebar";
 import { mirror, setDataBackend } from "../omega/data";
 import { fakeData } from "../omega/data/fake";
-import { lastDocsView, openApps, openDocs, rememberDocsView, resetDocsMode, sidebarMode } from "./docsMode";
+import { lastKey, openApps, openDocs, sidebarMode } from "./docsMode";
+import * as stored from "./docsLast";
+
+const lastDocsView = () => stored.lastDocsView(lastKey());
+const rememberDocsView = (page: Parameters<typeof stored.rememberDocsView>[1]) => stored.rememberDocsView(lastKey(), page);
+const resetDocsMode = () => stored.resetDocsMode(lastKey());
 import { appLink, parseDeepLink, parseWebPath, webLink } from "./deepLink";
 import { addressFor } from "./share/linkFor";
 import { docsStep, noteDocsView, resetDocsHistory, takeDocsStep } from "./docsTrail";

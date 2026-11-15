@@ -2,7 +2,7 @@
 // refusal line, and a confirm-in-place whose Escape cancels the question instead of closing the dialog.
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { BadgeCheck, Bot, Building2, Check, CircleAlert, Link2, Network, Users, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bot, Building2, Check, CircleAlert, Link2, Network, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import { IconButton } from "../../../ui/human";
 import { writeClipboard } from "../../../shell/share/copy";
 import { LEVELS, type Grant, type Level, type PrincipalKind } from "../../data/types";
@@ -11,7 +11,7 @@ import { LEVEL_WORDS, principalLabel, principalSub } from "./summary";
 import type { Refusal } from "./access";
 import "./share.css";
 
-const GLYPHS: Record<Exclude<PrincipalKind, "person">, LucideIcon> = { everyone: Building2, department: Network, team: Users, role: BadgeCheck, agent: Bot };
+const GLYPHS: Record<Exclude<PrincipalKind, "person">, LucideIcon> = { everyone: Building2, department: Network, team: Users, group: UsersRound, role: BadgeCheck, agent: Bot };
 
 /** A person's photo or initials; a group's glyph in a rounded square, so groups never pass for people. */
 export function Mark({ kind, label, email, avatar, size = 28 }: { kind: PrincipalKind; label: string; email?: string | null; avatar?: string | null; size?: number }) {

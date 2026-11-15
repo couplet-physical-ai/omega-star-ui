@@ -2,12 +2,12 @@
 // status line with a glyph (no tinted box). Unsaved edits live for this tab only; Copy keeps their text.
 
 import { useEffect, useMemo, useState } from "react";
-import { CloudOff, Lock } from "lucide-react";
+import { CloudOff, Gauge, Lock } from "lucide-react";
 import { isDesktop } from "../../../omega";
 import { writeClipboard } from "../../../shell/share/copy";
 import type { LiveDoc } from "../../data/liveDoc";
 import type { LiveState } from "../../data/live";
-import { GONE_ASKED_404, refusedWords, TERMINAL } from "../../data/liveCodes";
+import { fullWords, GONE_ASKED_404, refusedWords, TERMINAL } from "../../data/liveCodes";
 import type { UnsentChanges } from "../../editor/unsent";
 import { atLeast, type Level } from "../../data/types";
 import { liveLayer } from "./liveLayer";
@@ -16,6 +16,8 @@ import { liveLayer } from "./liveLayer";
 export interface Unsent {
   count: number;
   text: string;
+  /** Why it wasn't sent, when the copy's document was replaced (else the room line's reason). */
+  why?: string;
 }
 
 /** What this window holds that the room does not (editor/unsent: inserts, and deletions against the room's set). */
@@ -29,7 +31,8 @@ export function unsentOf(live: LiveDoc | null): Unsent | null {
 
 /** The edits the room is known not to hold, once the page is read-only (null when there are none). */
 export function useUnsaved(live: LiveDoc | null, state: LiveState | null): Unsent | null {
-  return useMemo(() => (state?.readOnly || state?.saving === "lost" ? unsentOf(live) : null), [live, state]);
+  // A copy this open couldn't send (no edit access now, 4403/4404) offers its text the same way.
+  return useMemo(() => (state?.readOnly || state?.saving === "lost" ? unsentOf(live) : null) ?? live?.kept() ?? null, [live, state]);
 }
 
 const LEVEL_WORD: Partial<Record<Level, string>> = { view: "view", comment: "comment" };
@@ -68,8 +71,8 @@ export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: 
     addEventListener("focus", again);
     return () => removeEventListener("focus", again);
   }, [gone, live]);
-  const reason = why(gone, level, state?.goneAsked, state?.saving === "lost", state?.refused);
-  if (!unsaved && gone === null) return null;
+  const reason = unsaved?.why ?? why(gone, level, state?.goneAsked, state?.saving === "lost", state?.refused);
+  if (!unsaved && gone === null) return state?.full && !state.refused ? <FullLine {...state.full} /> : null;
   return (
     <p className="dx-notice dx-room-line" role="status">
       {gone !== null ? <Lock size={14} aria-hidden /> : <CloudOff size={14} aria-hidden />}
@@ -80,6 +83,16 @@ export function RoomLine({ live, state, level }: { live: LiveDoc | null; state: 
           Sign in
         </button>
       )}
+    </p>
+  );
+}
+
+/** The room's warning past 75 % of what a page may store: words only, no box. */
+function FullLine({ bytes, limit }: { bytes: number; limit: number }) {
+  return (
+    <p className="dx-notice dx-room-line" role="status">
+      <Gauge size={14} aria-hidden />
+      <span>{fullWords(bytes, limit)}</span>
     </p>
   );
 }

@@ -66,7 +66,7 @@ export function browserSocket(base: string, Ctor: WsCtor = WebSocket): SocketFac
     };
     let ws: WebSocket;
     try {
-      ws = new Ctor(sameOriginWs(`${base}/pages/${encodeURIComponent(pageId)}/live`));
+      ws = new Ctor(sameOriginWs(`${base}/pages/${encodeURIComponent(pageId)}/live?ack=1`));
       ws.binaryType = "arraybuffer";
     } catch (e) {
       queueMicrotask(() => end(1006, e instanceof Error ? e.message : String(e)));
@@ -272,7 +272,7 @@ export function fetchUpload(base: string, f: typeof fetch = (u, i) => fetch(u, i
       } catch {
         /* not JSON */
       }
-      if (!res.ok) throw failure(res.status, body, Date.now() - t0);
+      if (!res.ok) throw failure(res.status, body, Date.now() - t0, "POST");
       return body as Attachment;
     } catch (e) {
       if (e instanceof ConnectError) throw e;

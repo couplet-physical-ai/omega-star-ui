@@ -8,7 +8,7 @@ import { routeMissing, useDocsQuery, useSpaces } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import type { Attachment, ListOut, Page, PageAccess, PageSummary } from "../../../data/types";
 import { docsHref, docsRef, isPlainClick } from "../../../shell/nav";
-import { Ago, PageGlyph, personLabel, Skeleton } from "../../../shell/ui";
+import { Ago, PageGlyph, personLabel, Skeleton, writerLabel } from "../../../shell/ui";
 import { accessSentence } from "./access";
 import { Attachments } from "./Attachments";
 import { Labels } from "./Labels";
@@ -97,13 +97,14 @@ function Access({ page, onShare }: { page: Page; onShare?(): void }) {
 }
 
 function Details({ page }: { page: Page }) {
-  const maker = page.created_by_agent ? `${page.created_by_agent.name} for ${personLabel(page.created_by)}` : personLabel(page.created_by);
+  const maker = writerLabel(page.created_by, page.created_by_agent);
+  const editor = page.updated_by || page.updated_by_agent ? ` by ${writerLabel(page.updated_by, page.updated_by_agent)}` : "";
   return (
     <>
       <dl className="dx-details">
         <div><dt>Created</dt><dd>{maker}, <Ago ts={page.created_at} /></dd></div>
         {page.owner && <div><dt>Owner</dt><dd>{personLabel(page.owner)}</dd></div>}
-        <div><dt>Last edited</dt><dd><Ago ts={page.edited_at} />{page.updated_by ? ` by ${personLabel(page.updated_by)}` : ""}</dd></div>
+        <div><dt>Last edited</dt><dd><Ago ts={page.edited_at} />{editor}</dd></div>
         {page.view_count > 0 && <div><dt>Views</dt><dd>{viewWords(page)}</dd></div>}
       </dl>
       <MoreDetails className="dx-more-details">

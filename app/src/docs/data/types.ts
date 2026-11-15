@@ -156,6 +156,8 @@ export interface PageSummary {
 export type ContentFormat = "json" | "markdown" | "html" | "text" | "none";
 
 export interface Page extends PageSummary {
+  /** Which Yjs document the page holds (a uuid; a copy is a new one, a restore or import keeps it). */
+  doc_epoch?: string;
   /** Over the server's read limits: versions, restore, copy and templates from it are refused (409 docs_page_cut). */
   cut?: boolean;
   space: SpaceRef;
@@ -343,7 +345,8 @@ export interface Attachment {
   url: string;
 }
 
-export type PrincipalKind = "everyone" | "department" | "team" | "role" | "person" | "agent";
+/** API.md §1 (2026-11-14): people, departments, teams and Okta groups by id (`person:<uuid>`, `group:<uuid>`, ...). */
+export type PrincipalKind = "everyone" | "department" | "team" | "group" | "role" | "person" | "agent";
 
 export interface Grant {
   principal: string;
@@ -354,6 +357,8 @@ export interface Grant {
   person?: PersonRef | null;
   agent?: AgentRef | null;
   member_count?: number | null;
+  /** A department, team or group gone from Bingo: kept on the list, confers nothing (shown to admins). */
+  gone?: boolean | null;
 }
 
 export interface GrantIn {
@@ -401,12 +406,38 @@ export interface AccessRequest {
 export interface Principal {
   principal: string;
   kind: PrincipalKind;
+  /** The person's or unit's id (API.md §1, 2026-11-14); older servers send `value` (an email or name) instead. */
+  id?: string | null;
+  gone?: boolean | null;
   value?: string | null;
   label: string;
   sublabel?: string | null;
   avatar_url?: string | null;
   member_count?: number | null;
 }
+
+/** A content write's answer (API.md §15, 14:50Z): `stored` true on a 200; false on a 202 (live in the room, not
+ *  stored yet; `content_rev` null): a success, saving until the page's content_rev moves; never resent. */
+export interface WriteStored {
+  stored?: boolean;
+}
+
+/** POST /pages/{id}/ops (§6): `applied` is how many ops applied, an integer; whether it is stored is `stored`. */
+export interface OpsAnswer extends WriteStored {
+  applied: number;
+  content_rev: number | null;
+}
+
+/** GET /api/v1/people/{id} (the fields Docs reads). */
+export interface PersonById {
+  id: string;
+  email: string;
+  name: string;
+  active: boolean;
+}
+
+/** Stored, or still being saved: only `stored: false` says the latter (an older server says nothing: stored). */
+export const writeStored = (a: WriteStored | null | undefined) => a?.stored !== false;
 
 export interface StarredItem {
   kind: "page" | "space";
@@ -445,6 +476,8 @@ export interface SearchHit {
   snippet: { text: string; highlights: [number, number][] } | null;
   /** Meaning only re-ranks word and typo matches (API.md §12): never "semantic". */
   matched: "title" | "body";
+  /** The page's author (§12, docs-routes wave B). */
+  author?: PersonRef | null;
 }
 
 /** GET /search: `partial` when more viewable pages matched than one search ranks (5,000 word, 500 typo matches). */

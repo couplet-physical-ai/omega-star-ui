@@ -4,7 +4,9 @@
 import { memo, useContext, type MouseEvent, type ReactNode } from "react";
 import { paths } from "../../../data/client";
 import { useDocsQuery } from "../../../data/hooks";
-import type { Page } from "../../../data/types";
+import { cache } from "../../../data/store";
+import type { Page, PersonById } from "../../../data/types";
+import { mentionIdOf, NO_LONGER, NOT_CONFIRMED, NOT_LINKED } from "../../../data/people";
 import { urlAllowed } from "../../../schema/url";
 import { docsHref, docsRef, isPlainClick } from "../../../shell/nav";
 import { PageGlyph } from "../../../shell/ui";
@@ -31,6 +33,28 @@ function linkTo(href: string, children: ReactNode): ReactNode {
   return <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 
+/** A mention by id: the name of the person the id resolves to, never the stored label (anyone writing the body can
+ *  set any label). The label stands in only while the lookup runs, or, marked, when this reader can't resolve it. */
+function MentionName({ id, label }: { id: string; label: string }) {
+  const q = useDocsQuery<PersonById>(paths.personById(id), undefined, { maxAgeMs: 300_000 });
+  const p = q.data && q.data.id.toLowerCase() === id ? q.data : null;
+  if (p && !p.active) return <Unverified name={p.name || label} why={NO_LONGER} />;
+  // Never an address (a mention stores none; a nameless person reads as the editor's chip does).
+  if (p) return <span className="cm-mention" data-person={id}>@{p.name || label}</span>;
+  if (q.error) return <Unverified name={label} why={NOT_CONFIRMED} />;
+  return <span className="cm-mention" aria-busy>@{label}</span>;
+}
+
+/** A mention that names nobody this reader can verify: quiet ink, the reason on hover and read out after the name. */
+function Unverified({ name, why }: { name: string; why: string }) {
+  return (
+    <span className="cm-mention-none" title={why}>
+      {`@${name}`}
+      <span className="sr-only">{`, ${why.toLowerCase()}`}</span>
+    </span>
+  );
+}
+
 function PageLink({ id }: { id: string }) {
   const ctx = useContext(CommentsCtx);
   const q = useDocsQuery<Page>(`${paths.page(id)}?format=none&visit=false`, undefined, { maxAgeMs: 60_000 });
@@ -53,7 +77,12 @@ function Inline({ n }: { n: PMNode }): ReactNode {
     case "text":
       return marked(n.text ?? "", n.marks);
     case "mention":
-      return <span className="cm-mention">@{String(n.attrs?.label || n.attrs?.email || "someone")}</span>;
+      // A mention without a person id names nobody (API.md §8): plain quiet text, never drawn as a live mention.
+      return mentionIdOf(n.attrs?.id) ? (
+        <MentionName id={mentionIdOf(n.attrs?.id)} label={String(n.attrs?.label || "someone")} />
+      ) : (
+        <Unverified name={String(n.attrs?.label || "someone")} why={NOT_LINKED} />
+      );
     case "hardBreak":
       return <br />;
     case "emoji":
@@ -89,8 +118,11 @@ function Block({ n }: { n: PMNode }): ReactNode {
 }
 
 /** The body as stored (ProseMirror JSON); its plain text when there is no JSON. */
-export const CommentBody = memo(function CommentBody({ body, text }: { body: unknown; text: string }) {
+export const CommentBody = memo(function CommentBody({ body, text, id }: { body: unknown; text: string; id?: string }) {
   const doc = body as PMNode | null;
-  if (!doc || typeof doc !== "object" || !Array.isArray(doc.content)) return <div className="cm-body"><p>{text}</p></div>;
-  return <div className="cm-body">{doc.content.map((n, i) => <Block key={i} n={n} />)}</div>;
+  if (!doc || typeof doc !== "object" || !Array.isArray(doc.content)) return <div className="cm-body" id={id}><p>{text}</p></div>;
+  return <div className="cm-body" id={id}>{doc.content.map((n, i) => <Block key={i} n={n} />)}</div>;
 });
+
+/** A mention id's name as this reader last resolved it (the edit box writes it in place of the stored label). */
+export const resolvedName = (id: string) => cache.peek<PersonById>(paths.personById(id))?.name || undefined;

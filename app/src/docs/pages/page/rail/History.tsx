@@ -11,6 +11,7 @@ import { atLeast, type ListOut, type Page, type Version } from "../../../data/ty
 import type { DocServices } from "../../../shell/editorApi";
 import { Ago, Skeleton } from "../../../shell/ui";
 import { nameVersion } from "./writes";
+import { useStoring } from "./storing";
 import { VersionView } from "./VersionView";
 import { kindWord, RailError, versionAuthor, versionTitle } from "./words";
 
@@ -18,6 +19,7 @@ export function History({ page, services }: { page: Page; services?: Partial<Doc
   const q = useDocsQuery<ListOut<Version>>(paths.versions(page.id));
   const [older, setOlder] = useState<{ items: Version[]; cursor: string | null; busy: boolean; failed: boolean }>({ items: [], cursor: null, busy: false, failed: false });
   const [picked, setPicked] = useState<Version | null>(null);
+  const storing = useStoring(page.id);
   const rows = useRef<HTMLUListElement | null>(null);
   useEffect(() => setOlder({ items: [], cursor: q.data?.next_cursor ?? null, busy: false, failed: false }), [q.data]);
   const loadOlder = async () => {
@@ -54,7 +56,8 @@ export function History({ page, services }: { page: Page; services?: Partial<Doc
         </Button>
       )}
       {older.failed && <p className="dx-rail-note" role="status">Couldn't load older versions. Try again.</p>}
-      {picked && <VersionView page={page} version={picked} services={services} onClose={close} onRestored={() => setPicked(null)} />}
+      <StoringLine state={storing.state} onCheck={storing.check} />
+      {picked && <VersionView page={page} version={picked} services={services} onClose={close} onRestored={(_n, still) => (setPicked(null), still && storing.start(page.content_rev))} />}
     </div>
   );
 }
@@ -117,5 +120,17 @@ function NameVersion({ pageId, cut }: { pageId: string; cut: boolean }) {
       </div>
       {error && <p className="dx-rail-note dx-bad" role="alert">{error}</p>}
     </form>
+  );
+}
+
+/** "Still saving"; past the bound with nothing stored, what to do: look at the page, restore again if it isn't shown. */
+function StoringLine({ state, onCheck }: { state: "saving" | "unsure" | null; onCheck(): void }) {
+  if (state === "saving") return <p className="dx-rail-note" role="status">Restored. Omega Star is still saving it.</p>;
+  if (!state) return null;
+  return (
+    <p className="dx-rail-note" role="status">
+      Restored, but Omega Star hasn't saved it yet. Check the page. If it doesn't show the version you restored, restore it again.{" "}
+      <Button size="sm" variant="ghost" onClick={onCheck}>Check again</Button>
+    </p>
   );
 }

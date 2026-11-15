@@ -15,6 +15,16 @@ const CODE_WORDS: Readonly<Record<string, string>> = {
   docs_person_required: "This needs a person's sign-in; an agent's key can't do it.",
   // The editor's own words for its cap (docs-editor f07386b1), for a client older than the cap reaching the server's.
   table_too_large: "Tables can have up to 20,000 cells, so nothing was changed.",
+  docs_table_too_large: "That table is larger than a page allows, so nothing was changed.",
+  docs_page_full: "This page is full, so nothing was changed. Remove something from it, or put this on another page.",
+  // A write answered 503 db_busy may have landed: never repeated by itself; the page is read again (store.ts).
+  db_busy: "Omega Star was too busy to finish that, and it may have gone through. The page now shows what was saved: try again if your change isn't there.",
+  // Applied and live, stored a little later (docs-server): never resent; the page is read again.
+  // A Docs write never answers it (API.md §15, 18:3xZ): if one does, whether it was saved is unknown; the page is read.
+  room_store_slow: "Omega Star couldn't confirm your change was saved. The page now shows what was saved: check it before you try again.",
+  db_busy_nothing_done: "Omega Star was too busy, so nothing was changed. Try again in a moment.",
+  // Landed; only the audit row is missing (API.md §15): said as saved, never as something to retry.
+  docs_write_unaudited: "Your change was saved.",
 };
 
 /** Our words for a known refusal code, else null. */
@@ -25,6 +35,9 @@ export function codeWords(e: unknown): string | null {
 
 /** Our words for a known code, else the server's message (or `fallback`). */
 export const sayError = (e: unknown, fallback: string): string => codeWords(e) ?? (asConnectError(e).message || fallback);
+
+/** 500 docs_write_unaudited: stored all the same, so nothing to send again (no "Try again", no input kept to resend). */
+export const savedAnyway = (e: unknown) => asConnectError(e).code === "docs_write_unaudited";
 
 /** A move refused for widening (403/409 docs_move_widens): whether you may go ahead (page admin) and the count. */
 export interface MoveRefusal {

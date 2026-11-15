@@ -11,7 +11,9 @@ export interface SearchParams {
   q: string;
   ds: string;
   label: string;
+  /** The author's person id (API.md §12; an older link's email still works); `by` is their name, for the field only. */
   author: string;
+  by: string;
   after: Updated;
   in: Where;
 }
@@ -22,7 +24,7 @@ const isWhere = (v: string | undefined): v is Where => v === "" || v === "title"
 
 export function readParams(p: Record<string, string> | undefined): SearchParams {
   const x = p ?? {};
-  return { q: x.q ?? "", ds: x.ds ?? "", label: x.label ?? "", author: x.author ?? "", after: isUpdated(x.after) ? x.after : "", in: isWhere(x.in) ? x.in : "" };
+  return { q: x.q ?? "", ds: x.ds ?? "", label: x.label ?? "", author: x.author ?? "", by: x.by ?? "", after: isUpdated(x.after) ? x.after : "", in: isWhere(x.in) ? x.in : "" };
 }
 
 /** Filters other than the words and the space (what "Clear filters" clears). */

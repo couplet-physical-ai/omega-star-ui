@@ -29,7 +29,7 @@ import { asset } from "../omega/platform";
 import { AccountRow } from "./account/AccountRow";
 import { ConnectionPill } from "./account/ConnectionPill";
 import { docsShown, globalNav, isSpaceHidden, navTabs, openNav, originKind, recentRecords, spaceNavItems, visibleSpaces, type NavItem } from "./nav";
-import { DOCS_ROW, frontTab, isDocsKind, lastDocsView, openApps, openDocs, rememberDocsView, sidebarMode, type SidebarMode } from "./docsMode";
+import { DOCS_ROW, frontTab, isDocsKind, lastDocsKind, openApps, openDocs, rememberDocsView, sidebarMode, type SidebarMode } from "./docsMode";
 import "./sidebar.css";
 
 interface Props {
@@ -182,7 +182,7 @@ const DocsSidebar = lazy(loadDocsSidebar);
 /** About to pick Docs: fetch its column and the view it opens on. */
 const warmDocs = () => {
   void loadDocsSidebar().catch(() => {});
-  prefetchPage(lastDocsView()?.kind ?? DOCS_ROW);
+  void lastDocsKind().then(prefetchPage, () => {});
 };
 
 /**

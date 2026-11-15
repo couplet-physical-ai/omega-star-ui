@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Dialog, Field } from "@exowatt/omegastar-ui";
-import { sayError } from "../../data/codeWords";
+import { savedAnyway, sayError } from "../../data/codeWords";
 import { createPage } from "../../data/actions";
 import { useTree } from "../../data/hooks";
 import { atLeast, type DocSpace, type Page, type Template } from "../../data/types";
@@ -22,6 +22,7 @@ export function UseTemplate({ template, spaces, initialSpace, onClose, onCreated
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [made, setMade] = useState(false);
   const tree = useTree(space || null);
   const search = useMemo(() => {
     const nodes = tree.index ? [...tree.index.byId.values()] : [];
@@ -39,11 +40,19 @@ export function UseTemplate({ template, spaces, initialSpace, onClose, onCreated
       const page = await createPage({ space, parent: parent?.id ?? null, template: template.id, title: title.trim() || undefined });
       onCreated(page);
     } catch (e) {
+      // Made all the same (no id of ours to open it by): said, and the dialog keeps nothing to send again.
+      if (savedAnyway(e)) return setMade(true);
       setError(sayError(e, "The page wasn't created. Try again."));
       setBusy(false);
     }
   };
 
+  if (made)
+    return (
+      <Dialog open title={`New page from “${template.name}”`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
+        <p role="status">The page was made. It's in the space's page tree.</p>
+      </Dialog>
+    );
   const footer = (
     <>
       <Button onClick={onClose} disabled={busy}>Cancel</Button>

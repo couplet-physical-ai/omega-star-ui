@@ -44,9 +44,23 @@
 .dx-verified svg { color: var(--ok); }
 .dx-offline { color: var(--warn); }
 .dx-here { gap: 2px; }
-.dx-here-face { position: relative; display: inline-flex; }
+.dx-here-face { position: relative; display: inline-flex; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; }
+button.dx-here-face { cursor: pointer; }
 .dx-here-dot { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
-.dx-here-more { margin-left: 4px; color: var(--ink-3); }
+.dx-here-more { margin-left: 4px; padding: 0 4px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
+.dx-here-more:hover { background: var(--hover); color: var(--ink-2); }
+/* The full list ("+N"): one row per person, the face and name jump, Follow follows. */
+.dx-here-list { margin: 0; padding: 4px; list-style: none; overflow-y: auto; }
+.dx-here-list li { display: flex; align-items: center; gap: 4px; }
+.dx-here-list li + li { border-top: 1px solid var(--line); }
+.dx-here-who { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+button.dx-here-who:hover { background: var(--hover); }
+span.dx-here-who { cursor: default; }
+.dx-here-pop .dx-here-dot { box-shadow: 0 0 0 2px var(--elev); }
+.dx-here-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dx-here-mode { margin-left: auto; color: var(--ink-3); font-size: var(--fs-sm); }
+.dx-here-follow[aria-pressed="true"] { background: var(--press); }
+.dx-following { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
 .dx-asked { text-align: center; color: var(--ink-2); font-size: var(--fs-sm); }
 /* "Ask for access" under the no-access message: centred with it, not against the pane's left edge. */
 .dx-view > .dx-request { width: calc(100% - 2 * var(--s-4)); margin: calc(var(--s-4) - var(--s-8)) auto var(--s-8); }

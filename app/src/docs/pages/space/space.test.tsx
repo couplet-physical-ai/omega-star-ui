@@ -75,6 +75,19 @@ describe("Doc space", () => {
     expect(s.calls).toContain("POST /pages");
   });
 
+  it("New page stored without its audit entry (docs_write_unaudited): read back by its id and opened, one page, no 'Try again'", async () => {
+    const props = viewProps("docs.space", { ds: "ENG" });
+    render(<DocsSpacePage {...props} />);
+    const before = s.pages.size;
+    s.unauditedNext = /^POST \/pages$/;
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "New page" })));
+    await waitFor(() => expect(props.open).toHaveBeenCalledTimes(1));
+    const ref = vi.mocked(props.open).mock.calls[0][0] as { kind: string; params: { ds: string; pg: string } };
+    expect(s.pages.has(ref.params.pg)).toBe(true);
+    expect([s.pages.size - before, s.calls.filter((c) => c === "POST /pages").length]).toEqual([1, 1]);
+    expect(document.body.textContent).not.toMatch(/Try again|wasn't created/);
+  });
+
   it("readers get no New page and no settings; Share is there for everyone", async () => {
     eng.my_level = "view";
     render(<DocsSpacePage {...viewProps("docs.space", { ds: "ENG" })} />);

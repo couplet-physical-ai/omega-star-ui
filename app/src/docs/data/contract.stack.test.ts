@@ -184,7 +184,7 @@ const STEPS: Step[] = [
   { name: "get page as markdown", route: "GET /pages/{id}?format=markdown", run: (a, c) => a.pageAs(c.page, "markdown") },
   { name: "get page as none", route: "GET /pages/{id}?format=none", run: (a, c) => a.pageAs(c.page, "none") },
   { name: "patch page", route: "PATCH /pages/{id}", run: (a, c) => a.updatePage(c.page, { title: "Contract page, renamed", icon: "🧪", width: "wide" }) },
-  { name: "replace content (base_rev)", route: "PUT /pages/{id}/content", run: async (a, c) => { const p = await a.page(c.page, { visit: false }); const r = await a.replaceContent(c.page, { format: "markdown", content: "# Contract\n\nOne paragraph.\n", base_rev: (p as { content_rev?: number }).content_rev ?? 0 }); c.rev = r.content_rev; return r; } },
+  { name: "replace content (base_rev)", route: "PUT /pages/{id}/content", run: async (a, c) => { const p = await a.page(c.page, { visit: false }); const r = await a.replaceContent(c.page, { format: "markdown", content: "# Contract\n\nOne paragraph.\n", base_rev: (p as { content_rev?: number }).content_rev ?? 0 }); c.rev = r.content_rev ?? c.rev; return r; } },
   { name: "replace content, stale base_rev (409)", route: "PUT /pages/{id}/content", run: (a, c) => a.replaceContent(c.page, { format: "markdown", content: "stale", base_rev: Math.max(0, (c.rev ?? 1) - 1) }) },
   { name: "tree", route: "GET /spaces/{key}/tree", run: (a, c) => a.tree(c.key) },
   { name: "children", route: "GET /pages/{id}/children", run: (a, c) => a.children(c.page) },

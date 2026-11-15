@@ -10,6 +10,7 @@ import { docsHref, isPlainClick } from "../../shell/nav";
 import { loadStatic, type DocServices, type StaticModule } from "../../shell/editorApi";
 import { PageGlyph, Restricted } from "../../shell/ui";
 import "./views.css";
+import { useDocsPerson } from "../../data/person";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -255,6 +256,7 @@ export function plainBlocks(doc: unknown): { h: number; text: string }[] {
 /** A doc's content, read-only, at the width of its column: plain text at once, the real render when it loads. */
 export function StaticDoc({ doc, pageId, services, className }: { doc: unknown; pageId?: string; services?: Partial<DocServices>; className?: string }) {
   const [m, setM] = useState<StaticModule | null>(staticMod);
+  const person = useDocsPerson();
   useEffect(() => {
     if (m) return;
     let on = true;
@@ -262,7 +264,7 @@ export function StaticDoc({ doc, pageId, services, className }: { doc: unknown; 
     return () => void (on = false);
   }, [m]);
   const blocks = useMemo(() => (m ? [] : plainBlocks(doc)), [m, doc]);
-  if (m) return <m.DocStatic doc={doc} width="full" services={services} pageId={pageId} className={cx("os-doc--embedded", className)} />;
+  if (m) return <m.DocStatic doc={doc} width="full" services={services} pageId={pageId} person={person} className={cx("os-doc--embedded", className)} />;
   return (
     <div className={cx("dv-plain", className)} aria-busy="true">
       {blocks.map((b, i) => (b.h ? <div key={i} className={`dv-plain-h h${b.h}`}>{b.text}</div> : <p key={i}>{b.text || "\u00a0"}</p>))}
