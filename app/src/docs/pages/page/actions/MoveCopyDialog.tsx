@@ -6,7 +6,7 @@ import { AlertCircle, CornerLeftUp, Lock } from "lucide-react";
 import { Button, Dialog } from "@exowatt/omegastar-ui";
 import type { PageRef } from "../../../../omega";
 import { asConnectError } from "../../../../omega/connect";
-import { movesMore, ONLY_ADMIN_MOVES, moveRefusal, sayError } from "../../../data/codeWords";
+import { COPY_TOO_LARGE, movesMore, ONLY_ADMIN_MOVES, moveRefusal, sayError } from "../../../data/codeWords";
 import { movePage } from "../../../data/actions";
 import { paths } from "../../../data/client";
 import { useMe, useSpaces, useTree } from "../../../data/hooks";
@@ -77,7 +77,8 @@ function MoveCopyForm({ page, mode, onClose, onDone }: MoveCopyDialogProps) {
       setBusy(false);
       const refusal = refusalOf(e, page, mode === "copy" && !!wide && admin);
       if (refusal) return refusedWide(refusal);
-      setError(sayError(e, "That didn't work. Try again."));
+      const tooMany = mode === "copy" && asConnectError(e).code === "docs_too_large";
+      setError(tooMany ? COPY_TOO_LARGE : sayError(e, "That didn't work. Try again."));
     }
   };
   const verb = mode === "move" ? "Move" : "Copy";
