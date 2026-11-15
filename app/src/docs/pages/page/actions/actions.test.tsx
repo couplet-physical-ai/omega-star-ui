@@ -485,6 +485,22 @@ describe("Move and copy", () => {
     expect(s.pages.size).toBe(3);
   });
 
+  it("a copy refused 413 docs_too_large says it holds too many pages, never that the page is too large to write", async () => {
+    const { a } = await setup();
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+      const go = path.endsWith("/copy") && !(body as { dry_run?: boolean } | undefined)?.dry_run;
+      if (go) throw new ConnectError({ status: 413, code: "docs_too_large", message: "a copy holds at most 500 pages", hint: "" });
+      return send(m, path, body);
+    }) as typeof s.request;
+    const page = { ...(await docs().page(a.id)), my_level: "edit" as const };
+    render(<MoveCopyDialog page={page} mode="copy" onClose={() => {}} onDone={() => {}} />);
+    await screen.findByRole("listbox", { name: "Pages" });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy here" })));
+    expect((await screen.findByText(/^That's more pages than one copy can take/)).textContent).toMatch(/nothing was copied/);
+    expect(s.pages.size).toBe(3);
+  });
+
   it("a copy refused 409 docs_copy_widens without a dry run first (an older server) says the same", async () => {
     const { a } = await setup();
     s.pages.get(a.id)!.meta.restricted = true;

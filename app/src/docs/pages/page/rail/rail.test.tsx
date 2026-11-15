@@ -259,7 +259,7 @@ describe("History", () => {
     fx.addVersion(p.id);
     let code = "docs_stale_rev";
     s.on("POST", /^\/pages\/[^/]+\/versions\/\d+\/restore$/, () => {
-      throw new ConnectError({ status: 409, code, message: "refused", hint: "" });
+      throw new ConnectError({ status: code === "docs_too_large" ? 413 : 409, code, message: "refused", hint: "" });
     });
     s.on("GET", /^\/pages\/[^/]+\/versions\/\d+\/diff$/, () => ({ from: 1, to: "head", changes: [], title_changed: false, cut: true }));
     render(<Rail id={p.id} tab="history" />);
@@ -274,6 +274,8 @@ describe("History", () => {
     expect(await restore()).toBe("The page changed while you were looking, so nothing was restored. Compare again, then restore if you still want to.");
     code = "docs_page_cut";
     await waitFor(async () => expect(await restore()).toMatch(/^This page is larger than Docs can read whole/));
+    code = "docs_too_large";
+    await waitFor(async () => expect(await restore()).toBe("This page is too large to replace in one write, so nothing was changed. Put this on a new page, or change it in smaller edits."));
     expect(screen.getByRole("region", { name: "Version 1" })).toBeTruthy();
   });
 

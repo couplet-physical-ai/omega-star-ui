@@ -18,6 +18,8 @@ const CODE_WORDS: Readonly<Record<string, string>> = {
   table_too_large: "Tables can have up to 20,000 cells, so nothing was changed.",
   docs_table_too_large: "That table is larger than a page allows, so nothing was changed.",
   docs_page_full: "This page is full, so nothing was changed. Remove something from it, or put this on another page.",
+  // 413 of a whole-page write (a restore too): past the server's diff bound or its body limit. A copy says its own.
+  docs_too_large: "This page is too large to replace in one write, so nothing was changed. Put this on a new page, or change it in smaller edits.",
   // A write answered 503 db_busy may have landed: never repeated by itself; the page is read again (store.ts).
   db_busy: "Omega Star was too busy to finish that, and it may have gone through. The page now shows what was saved: try again if your change isn't there.",
   // Applied and live, stored a little later (docs-server): never resent; the page is read again.
@@ -39,6 +41,9 @@ export const sayError = (e: unknown, fallback: string): string => codeWords(e) ?
 
 /** 500 docs_write_unaudited: stored all the same, so nothing to send again (no "Try again", no input kept to resend). */
 export const savedAnyway = (e: unknown) => asConnectError(e).code === "docs_write_unaudited";
+
+/** A copy's 413 docs_too_large is its page count, never one page too large: said in the copy's own words. */
+export const COPY_TOO_LARGE = "That's more pages than one copy can take, so nothing was copied. Copy a page lower down, or copy it without the pages under it and then copy those one by one.";
 
 /** A move refused for widening (403/409 docs_move_widens): whether you may go ahead (page admin) and the count. */
 export interface MoveRefusal {
