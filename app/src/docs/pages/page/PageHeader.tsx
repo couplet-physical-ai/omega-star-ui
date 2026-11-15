@@ -9,7 +9,7 @@ import type { LiveState } from "../../data/live";
 import { atLeast, type Page } from "../../data/types";
 import { Ago, Avatar, personLabel, writerLabel } from "../../shell/ui";
 import type { DocUser } from "../../shell/editorApi";
-import { usePresence } from "./presence";
+import { usePresence, type Present } from "./presence";
 import { PresenceRow, whoOf, type CollabApi } from "./PresenceRow";
 import { IconPicker } from "./actions/IconPicker";
 import { CUT_WHY } from "../../data/codeWords";
@@ -43,11 +43,14 @@ export function PageHeader({ page, live, state, me, notice, toolbarSlotRef, edit
   // on a definite signal: read-only (Docs updating, the server's word) or the editor's code failing to load.
   const canEdit = atLeast(page.my_level, "edit");
   const reserve = canEdit && !notice && !locked && !state?.readOnly;
+  const others = usePresence(live?.provider.awareness ?? null, me.id);
+  const followed = following === null ? null : (others.find((p) => p.client === following) ?? null);
   return (
     <>
-      <Head page={page} live={live} state={state} me={me} notice={notice} roomLine={roomLine} collab={collab} following={following} onFollow={onFollow} />
+      <Head page={page} live={live} state={state} notice={notice} roomLine={roomLine} collab={collab} following={following} onFollow={onFollow} others={others} />
       {toolbarSlotRef && canEdit && !editorFailed && <div className={`dx-toolbar-slot${reserve ? " is-edit" : ""}`} ref={slot.ref} />}
       {canEdit && editorFailed && reserve && <EditorFailed />}
+      {followed && <p className="dx-following" role="status">Following {whoOf(followed)} · Esc to stop</p>}
     </>
   );
 }
@@ -84,9 +87,9 @@ function useToolbarSlot(onSlot: PageHeaderProps["toolbarSlotRef"]) {
   return { ref, filled };
 }
 
-function Head({ page, live, state, me, notice, roomLine, collab = null, following = null, onFollow }: Omit<PageHeaderProps, "toolbarSlotRef" | "editorFailed" | "locked">) {
-  const others = usePresence(live?.provider.awareness ?? null, me.id);
-  const followed = following === null ? null : (others.find((p) => p.client === following) ?? null);
+type HeadProps = Omit<PageHeaderProps, "toolbarSlotRef" | "editorFailed" | "locked" | "me"> & { others: Present[] };
+
+function Head({ page, live, state, notice, roomLine, collab = null, following = null, onFollow, others }: HeadProps) {
   return (
     <header className="dx-head">
       <PageIcon page={page} />
@@ -117,7 +120,6 @@ function Head({ page, live, state, me, notice, roomLine, collab = null, followin
         {live?.keptSent() && <span className="dx-meta-item">Changes kept on this computer were sent</span>}
         <PresenceRow others={others} api={collab} following={following} onFollow={(c) => onFollow?.(c)} />
       </div>
-      {followed && <p className="dx-following" role="status">Following {whoOf(followed)} · Esc to stop</p>}
       {notice && (
         <p className="dx-notice" role="status">
           <Info size={14} aria-hidden /> {notice}

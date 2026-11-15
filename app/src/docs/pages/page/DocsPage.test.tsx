@@ -502,6 +502,10 @@ describe("docs.page", () => {
       fireEvent.click(within(list).getByRole("button", { name: "Follow Person 9" }));
       expect(fn.follow).toHaveBeenLastCalledWith(peers[9].clientID);
       expect(await screen.findByText("Following Person 9 · Esc to stop")).toBeTruthy();
+      // Not in the page header (it scrolls away): its own sticky line in the page column, under the action row.
+      const line = screen.getByText("Following Person 9 · Esc to stop");
+      expect(line.closest(".dx-head")).toBeNull();
+      expect(line.parentElement?.classList.contains("dx-page-main")).toBe(true);
       // The list closed itself: no Esc needed to close it (that Esc would stop the follow just started).
       expect(screen.queryByRole("dialog", { name: "Here now" })).toBeNull();
       act(() => (seen.props as unknown as { onFollowChange(c: number | null): void }).onFollowChange(null));
@@ -545,6 +549,25 @@ describe("docs.page", () => {
       await waitFor(() => expect(composers()).toHaveLength(1));
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(fn.setCommenting.mock.calls).toEqual([[true], [false], [true], [false]]));
+    });
+
+    it("an agent acting for a person is visibly an agent: the person's face with the agent mark, named '<agent> (agent) for <person>'", async () => {
+      await atLevel("view");
+      const aw = roomAwareness();
+      const scribe = new Awareness(new Y.Doc());
+      scribe.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002aa", name: "Grace Hopper", email: "g@exowatt.com", color: COLORS[2], mode: "editing" }, agent: { id: "0190a000-0000-7000-8000-0000000002cc", name: "Scribe" } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(scribe, [scribe.clientID]), "test");
+      const grace = new Awareness(new Y.Doc());
+      grace.setLocalState({ user: { id: "0190a000-0000-7000-8000-0000000002dd", name: "Ada Lovelace", email: "a@exowatt.com", color: COLORS[3], mode: "viewing" } });
+      applyAwarenessUpdate(aw, encodeAwarenessUpdate(grace, [grace.clientID]), "test");
+      await screen.findByRole("group", { name: /^Here now:/ });
+      const face = await within(header()).findByRole("button", { name: "Scribe (agent) for Grace Hopper · editing" });
+      // The person's initials (whose agent it is) with the mark on them; a person alone has no mark.
+      expect(face.querySelector(".dx-avatar")?.textContent).toBe("GH");
+      expect(face.querySelector(".dx-here-agent svg")).toBeTruthy();
+      const ada = within(header()).getByRole("button", { name: "Ada Lovelace · viewing" });
+      expect(ada.querySelector(".dx-here-agent")).toBeNull();
+      expect(header().getAttribute("aria-label")).toContain("Scribe (agent) for Grace Hopper");
     });
 
     it("a reader's +N list: everyone, each with Follow, focus inside it, Escape closes it", async () => {
