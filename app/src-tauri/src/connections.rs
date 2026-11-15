@@ -505,7 +505,7 @@ mod tests {
         let client = reqwest::Client::new();
         let target = |service, method: &str| Target { service, client: &client, url: String::new(), method: method.into(), path: "/x".into(), headers: vec![] };
         let answer = |status, body: &str| Answer { status, content_type: "application/json".into(), bytes: body.as_bytes().to_vec(), ms: 1 };
-        let hint = |t: &Target<'_>, status, body: &str| ok(t, answer(status, body)).unwrap_err().hint;
+        let hint = |t: &Target<'_>, status, body: &str| ok(t, answer(status, body)).err().expect("an error status").hint;
         let (get, post) = (target(Service::Omegastar, "GET"), target(Service::Omegastar, "POST"));
         assert_eq!(hint(&get, 502, ""), "Try again in a moment.");
         assert_eq!(hint(&post, 500, r#"{"error":{"code":"x"}}"#), "It may have gone through. Check before you try again.");
