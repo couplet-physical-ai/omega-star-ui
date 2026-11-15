@@ -1,6 +1,7 @@
 // A mention's id is a person's uuid, stored lower-case, or absent (API.md §8): whatever path makes the node (paste,
 // the `@` picker, the insert API), a uuid of any case is lower-cased and stays linked; anything else reads as no id,
-// with the email and label kept, and paints as a plain grey name that says it notifies nobody.
+// with the label kept, and paints as a plain grey name that says it notifies nobody. No mention the editor builds
+// keeps an address (stripOnWrite, API.md §8): input may carry one, the node never does.
 import "../../../testing/setup";
 import { describe, expect, it } from "vitest";
 import { act, render } from "@testing-library/react";
@@ -14,6 +15,7 @@ import { pmSchema } from "../../../../schema/pm";
 import type { DocServices } from "../../../types";
 import { personItem } from "./suggest";
 import { yFragmentToJSON } from "../../../../schema/yjson";
+import { DocStatic } from "../../../DocStatic";
 import { NOT_LINKED } from "../../../mentionText";
 import { loadKit } from "../../paste/lazy";
 
@@ -66,7 +68,7 @@ describe("a mention's id", () => {
     for (const [id, stored] of cases) {
       empty(m.editor);
       await paste(m.editor, span(id));
-      expect(mentions(m.editor)).toEqual([{ id: stored, email: "ana@exowatt.com", label: "Ana" }]);
+      expect(mentions(m.editor)).toEqual([{ id: stored, email: null, label: "Ana" }]);
     }
     empty(m.editor);
     await paste(m.editor, span(UUID, false));
@@ -94,13 +96,18 @@ describe("a mention's id", () => {
     act(() => personItem({ id: UUID.toUpperCase(), email: "di@exowatt.com", name: "Di" }).run(m.editor, { from: 1, to: 1 }));
     act(() => void m.editor.commands.osInsertMention({ id: UUID, email: "ed@exowatt.com", label: "Ed" }));
     expect(mentions(m.editor).map((a) => [a.label, a.id, a.email]).sort()).toEqual([
-      ["Ana", null, "ana@exowatt.com"],
-      ["Bo", null, "bo@exowatt.com"],
-      ["Cy", null, "cy@exowatt.com"],
+      ["Ana", null, null],
+      ["Bo", null, null],
+      ["Cy", null, null],
       ["Di", UUID, null],
       ["Ed", UUID, null],
     ]);
     expect(m.ydoc.getXmlFragment("default").toString()).toContain(`id="${UUID}"`);
+    expect(m.ydoc.getXmlFragment("default").toString()).not.toContain("@exowatt.com");
+    act(() => void m.editor.commands.insertContent({ type: "mention", attrs: { email: "fay@exowatt.com", label: "Fay" } }));
+    act(() => void m.editor.commands.insertContent('<span data-type="mention" data-email="gus@exowatt.com" data-label="Gus">@Gus</span>'));
+    expect(mentions(m.editor).filter((a) => a.label === "Fay" || a.label === "Gus").map((a) => a.email)).toEqual([null, null]);
+    expect(m.ydoc.getXmlFragment("default").toString()).not.toContain("@exowatt.com");
     m.close();
   });
 
@@ -138,7 +145,8 @@ describe("a mention's id", () => {
     const before = Y.encodeStateVector(ydoc);
     const m = await mount(ydoc, readOnly);
     const want: Record<string, unknown>[] = [0, 1, 2].map((i) => ({ id: UUID, email: null, label: `P${i}` }));
-    expect(mentions(m.editor)).toEqual([...want, { id: UUID, email: "old.name@exowatt.com", label: "P3" }]);
+    expect(mentions(m.editor)).toEqual([...want, { id: UUID, email: null, label: "P3" }]);
+    expect(JSON.stringify(yFragmentToJSON(ydoc.getXmlFragment("default")))).not.toContain("old.name");
     const chips = [...m.r.container.querySelectorAll(".ProseMirror .os-mention")];
     expect(chips.map((c) => [c.textContent, c.classList.contains("os-mention-none")])).toEqual(["@P0", "@P1", "@P2", "@P3"].map((t) => [t, false]));
     expect(m.r.container.innerHTML).not.toContain("old.name");
@@ -151,6 +159,25 @@ describe("a mention's id", () => {
     await tick();
     expect(Y.encodeStateVector(ydoc)).toEqual(before);
     expect((ydoc.getXmlFragment("default").get(0) as Y.XmlElement).toArray().map((e) => (e as Y.XmlElement).getAttribute("id"))).toEqual(raw.map((e) => e.getAttribute("id")));
+    m.close();
+  });
+
+  it("an address older content holds in Yjs never reaches the page: not the live chip, not the JSON, not DocStatic", async () => {
+    const ydoc = new Y.Doc();
+    const para = new Y.XmlElement("paragraph");
+    para.setAttribute("blockId", "p1aaaaaaaa");
+    const el = new Y.XmlElement("mention");
+    el.setAttribute("email", "secret.person@exowatt.com");
+    para.insert(0, [el]);
+    ydoc.getXmlFragment("default").insert(0, [para]);
+    const m = await mount(ydoc, true);
+    const json = yFragmentToJSON(ydoc.getXmlFragment("default"));
+    const s = render(<DocStatic doc={json} width="narrow" />);
+    const legacy = render(<DocStatic doc={{ type: "doc", content: [{ type: "paragraph", content: [{ type: "mention", attrs: { email: "secret.person@exowatt.com" } }] }] }} width="narrow" />);
+    for (const html of [m.r.container.innerHTML, JSON.stringify(json), s.container.innerHTML, legacy.container.innerHTML]) expect(html).not.toContain("secret");
+    expect(m.r.container.querySelector(".os-mention")!.textContent).toBe("@someone");
+    s.unmount();
+    legacy.unmount();
     m.close();
   });
 });

@@ -2,6 +2,7 @@
 // plugins and commands read node.attrs. Every type's attrs pass the schema sanitizer once, when created.
 import type { Attrs, MarkType, NodeType, Schema } from "@tiptap/pm/model";
 import { markAttrs, nodeAttrs } from "../../schema/check";
+import { nodeSpec } from "../../schema/spec";
 
 type Clean = (type: string, attrs: unknown) => Record<string, unknown>;
 type Computing = NodeType & { computeAttrs(attrs: Attrs | null): Attrs };
@@ -20,9 +21,19 @@ function fix(type: string, built: Attrs, clean: Clean): Attrs {
   return out;
 }
 
+/** `attrs` with every stripOnWrite attr at its default (the same object when none is set). */
+function strip(names: string[], attrs: Attrs): Attrs {
+  const set = names.filter((n) => attrs[n] != null);
+  if (!set.length) return attrs;
+  const out: Record<string, unknown> = Object.assign(Object.create(null), attrs);
+  for (const n of set) out[n] = null;
+  return out;
+}
+
 function guardNode(type: Computing): void {
   const compute = type.computeAttrs.bind(type);
-  type.computeAttrs = (attrs) => fix(type.name, compute(attrs), nodeAttrs);
+  const stripped = (nodeSpec(type.name)?.attrs ?? []).filter((a) => a.stripOnWrite).map((a) => a.name);
+  type.computeAttrs = (attrs) => strip(stripped, fix(type.name, compute(attrs), nodeAttrs));
 }
 
 function guardMark(type: MarkType): void {

@@ -68,7 +68,7 @@ export function personItem(p: PersonHit, group?: string): SuggestItem {
     group,
     run: (editor, range) => {
       pushRecent("people", p, (x) => x.id || x.email, isPerson);
-      const a = mentionAttrs(p.id, p.email, name);
+      const a = mentionAttrs(p.id, name);
       prime(`person:${a.id ?? p.email.toLowerCase()}`, async () => p);
       insertAt(editor, range, "mention", a, true);
     },

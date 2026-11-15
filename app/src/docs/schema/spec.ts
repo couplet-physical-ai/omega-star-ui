@@ -9,8 +9,9 @@ export interface AttrSpec {
   default: unknown;
   nullable?: boolean;
   required?: boolean;
-  /** Required only while this other attr of the node is null (server write rule; the client ignores it). */
-  requiredWithout?: string;
+  /** Input may carry it, but no write or derive keeps it: the server drops it, and so does every node the editor
+   * builds (mention.email, API.md §8). The sanitizer ignores it. */
+  stripOnWrite?: boolean;
   values?: string[];
   pattern?: string;
   schemes?: string[];

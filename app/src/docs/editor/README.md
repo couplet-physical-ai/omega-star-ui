@@ -72,8 +72,8 @@ which must return an Omega Star (proxy) URL; a host that returns the input uncha
   (limits.ts wraps TableMap.get, pinned to the library's build by `mapPin.test.ts`): read-only partial paint, a
   sentence. `static/tableCells`, `impl/bigTable`, `impl/features/tables/{cap,slots,noMap,noMap.many,noMap.off,
   mapPin,pageRows}`, `tableCsv` tests (noMap.off: each no-map row fails with the wrapper taken off).
-- Mentions (API.md §8): the id is a lower-case person uuid or absent; picker and API write the id alone (an address
-  only without one). A chip names the person the id resolves to (`searchPeople(id)`), never the stored label; the
+- Mentions (API.md §8): the id is a lower-case person uuid or absent; no node the editor builds keeps an address
+  (`mention.email` is stripOnWrite: picker, API, paste, insert and peers alike; without an id, the label alone). A chip names the person the id resolves to (`searchPeople(id)`), never the stored label; the
   label shows while pending (aria-busy), or grey with a reason when the id does not resolve, the person is not
   active or there is no id (`mentionText.ts`, pinned by docs-app's test). Copy takes the shown name.
   Another casing left in Yjs reads lower-case and is never written back. `inline/mentionId`, `views/mentionName`.
