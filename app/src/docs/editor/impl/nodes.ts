@@ -141,7 +141,7 @@ const OsTableHeader = TableHeader.extend({ addAttributes: cellAttrs("tableHeader
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 /** Readable text inside inline atoms' clipboard HTML (Slack, mail); parseHTML reads only the attributes. */
 const ATOM_TEXT: Record<string, (a: Record<string, unknown>) => string> = {
-  mention: (a) => `@${str(a.label) || str(a.email)}`,
+  mention: (a) => `@${str(a.label) || "someone"}`,
   date: (a) => str(a.date),
   status: (a) => str(a.text).toUpperCase(),
   emoji: (a) => str(a.char),
