@@ -46,6 +46,8 @@
 .dx-here { gap: 2px; }
 .dx-here-face { position: relative; display: inline-flex; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; }
 button.dx-here-face { cursor: pointer; }
+/* An agent for a person: the person's face with a small neutral bot mark on its top corner. */
+.dx-here-agent { position: absolute; top: -3px; right: -4px; display: grid; place-items: center; width: 12px; height: 12px; border-radius: var(--r-xs); background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .dx-here-dot { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
 .dx-here-more { margin-left: 4px; padding: 0 4px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
 .dx-here-more:hover { background: var(--hover); color: var(--ink-2); }
@@ -60,7 +62,9 @@ span.dx-here-who { cursor: default; }
 .dx-here-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dx-here-mode { margin-left: auto; color: var(--ink-3); font-size: var(--fs-sm); }
 .dx-here-follow[aria-pressed="true"] { background: var(--press); }
-.dx-following { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--ink-2); }
+/* Under the action row (and the editor's toolbar) while following, so it stays on screen as the page scrolls. */
+.dx-following { position: sticky; top: 48px; z-index: 2; margin: 0; padding: 6px 0; font-size: var(--fs-sm); color: var(--ink-2); background: var(--panel); }
+.dx-toolbar-slot:is(.is-edit, :not(:empty)) ~ .dx-following { top: calc(48px + var(--toolbar-h)); }
 .dx-asked { text-align: center; color: var(--ink-2); font-size: var(--fs-sm); }
 /* "Ask for access" under the no-access message: centred with it, not against the pane's left edge. */
 .dx-view > .dx-request { width: calc(100% - 2 * var(--s-4)); margin: calc(var(--s-4) - var(--s-8)) auto var(--s-8); }

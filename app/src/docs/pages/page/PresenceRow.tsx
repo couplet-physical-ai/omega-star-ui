@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Popover } from "../../shell/sidebar/Popover";
+import { Bot } from "lucide-react";
 import { Avatar, WriterMark } from "../../shell/ui";
 import type { Present } from "./presence";
 
@@ -35,10 +36,16 @@ function useFaceClicks(acts: Acts | null) {
 export const whoOf = (p: Present) => (p.solo ? `${p.name} (agent)` : p.agent ? `${p.agent} (agent) for ${p.name}` : p.name);
 const said = (p: Present) => `${whoOf(p)} · ${p.mode}`;
 
+/** A person's face; an agent alone is the agent mark; an agent for a person is that person's face with the mark on it. */
 function Face({ p }: { p: Present }) {
   return (
     <>
-      {p.solo ? <WriterMark person={null} agent={{ name: p.name }} size={20} /> : <Avatar person={{ name: p.agent ?? p.name, email: p.email, avatar_url: p.avatar }} size={20} />}
+      {p.solo ? <WriterMark person={null} agent={{ name: p.name }} size={20} /> : <Avatar person={{ name: p.name, email: p.email, avatar_url: p.avatar }} size={20} />}
+      {p.agent && !p.solo && (
+        <span className="dx-here-agent" aria-hidden>
+          <Bot size={9} strokeWidth={2.5} />
+        </span>
+      )}
       <span className="dx-here-dot" style={{ background: p.color }} aria-hidden />
     </>
   );
