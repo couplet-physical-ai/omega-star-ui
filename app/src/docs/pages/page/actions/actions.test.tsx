@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDocsServer } from "../../../data/fake";
+import { ConnectError } from "../../../../omega/connect";
 import { usePage } from "../../../data/hooks";
 import { paths } from "../../../data/client";
 import { cache, docs, setDocsTransport } from "../../../data/store";
@@ -163,7 +164,7 @@ describe("More actions", () => {
     const p = s.addPage("ENG", "Runbook");
     render(<Row id={p.id} />);
     await screen.findByRole("button", { name: "More actions" });
-    const { ConnectError } = await import("../../../../omega/connect");
+
     s.failNext = { match: /^PATCH /, error: new ConnectError({ status: 500, code: "server_error", message: "boom", hint: "Try again in a minute." }) };
     more();
     fireEvent.click(item(/^Page width/));
@@ -450,9 +451,38 @@ describe("Move and copy", () => {
     render(<MoveCopyDialog page={{ ...page, my_level: "admin" }} mode="copy" onClose={() => {}} onDone={onDone} />);
     await screen.findByRole("listbox", { name: "Pages" });
     const anyway = await screen.findByRole("button", { name: "Copy anyway" });
+    expect(screen.getByText("More people will be able to read the copy than can read this page.")).toBeTruthy();
     await act(async () => fireEvent.click(anyway));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(s.pages.size).toBe(4);
+  });
+
+  it("an admin's Copy anyway sends widen: true; refused 403 (a page it copies has readers they don't admin): said, and no button", async () => {
+    const { a } = await setup();
+    s.pages.get(a.id)!.meta.restricted = true;
+    s.pages.get(a.id)!.meta.my_level = "admin";
+    const sent: Record<string, unknown>[] = [];
+    const send = s.request.bind(s);
+    s.request = (async (m: Parameters<typeof send>[0], path: string, body?: unknown) => {
+      if (path.endsWith("/copy")) sent.push(body as Record<string, unknown>);
+      const b = body as { widen?: boolean } | undefined;
+      if (path.endsWith("/copy") && b?.widen) throw new ConnectError({ status: 403, code: "docs_level_required", message: "admin required", hint: "" });
+      return send(m, path, body);
+    }) as typeof s.request;
+    const page = { ...(await docs().page(a.id)), my_level: "admin" as const };
+    render(<MoveCopyDialog page={page} mode="copy" onClose={() => {}} onDone={() => {}} />);
+    await screen.findByRole("listbox", { name: "Pages" });
+    // The dry run (after its 200 ms pause) says it widens: the admin is asked to go ahead.
+    const anyway = await screen.findByRole("button", { name: "Copy anyway" }, { timeout: 3000 });
+    expect(screen.getByText("More people will be able to read the copy than can read this page.")).toBeTruthy();
+    await act(async () => fireEvent.click(anyway));
+    // The dry run first, then the go-ahead.
+    expect(sent.map((b) => [b.dry_run === true, b.widen === true])).toEqual([[true, false], [false, true]]);
+    expect((await screen.findByText(/^The copy would be readable by more people/)).textContent).toBe(
+      "The copy would be readable by more people than this page is, and you're not an admin of every page it copies that more people would read. Pick a place whose readers can already see the page, or ask an admin of the page.",
+    );
+    expect(screen.queryByRole("button", { name: /^Copy (here|anyway)$/ })).toBeNull();
+    expect(s.pages.size).toBe(3);
   });
 
   it("a copy refused 409 docs_copy_widens without a dry run first (an older server) says the same", async () => {
