@@ -358,7 +358,9 @@ bump_version() {
   (cd "$ROOT/client" && cargo update --workspace --offline -q) || fail "couldn't update client/Cargo.lock"
   (cd "$ROOT/client/app" && npm version "$version" --no-git-tag-version --allow-same-version >/dev/null) ||
     fail "couldn't set client/app/package.json's version"
-  g add client/Cargo.toml client/Cargo.lock client/app/package.json client/app/package-lock.json
+  # client/catalog/layout.json carries the app version; the app's prebuild refuses a stale one.
+  node "$ROOT/client/scripts/build-layout.mjs" >/dev/null || fail "couldn't rebuild client/catalog/layout.json"
+  g add client/Cargo.toml client/Cargo.lock client/app/package.json client/app/package-lock.json client/catalog/layout.json
   g commit -q -m "Omega Star $version"
   g push -q origin "HEAD:$branch" || fail "git push origin HEAD:$branch failed"
 }
