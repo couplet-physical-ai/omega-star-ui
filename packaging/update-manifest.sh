@@ -87,14 +87,17 @@ cmp_semver() {
   if (( ah )); then cmp_pre "$ap" "$P_PRE"; else echo 0; fi
 }
 
+# Linux and macOS (release.sh runs this on a laptop).
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
+
 entry() {
   local path="$1" signed="$2" name sha size sig text
   name="$(basename "$path")"
   if ! [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$ ]] || [[ "$name" == *..* ]]; then
     refuse "$name: not a plain file name the server accepts"
   fi
-  sha="$(sha256sum "$path" | cut -d' ' -f1)"
-  size="$(stat -c %s "$path")"
+  sha="$(sha256 "$path" | cut -d' ' -f1)"
+  size="$(wc -c < "$path" | tr -d ' ')"
   if [ "$signed" = 0 ]; then
     jq -n --arg f "$name" --arg s "$sha" --argjson n "$size" '{file: $f, sha256: $s, size: $n}'
     return

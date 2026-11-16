@@ -176,7 +176,7 @@ Builds happen on the VM and in CI, never on the test Mac (`mbx2`). From the VM:
 ```sh
 client/scripts/mac-dev.sh             # UI work: live UI on the Mac, hot reload, no build
 client/scripts/mac-ship.sh            # Rust work: install the CI build of origin/mvp's HEAD
-client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for release.yml
+client/scripts/release.sh v0.8.0      # a release: bump, tag, build, publish (from a laptop)
 ```
 
 - **Live UI** (`mac-dev.sh`): starts `npm run dev:tailnet` (Vite on the VM's Tailscale IP, port
@@ -201,10 +201,11 @@ client/scripts/release.sh v0.4.0      # a release: bump, tag, push, wait for rel
   build (stamped with its commit, commit time, branch and run): it never checks for, downloads or
   offers updates on its own, so a release cut from older code can't replace it. Settings › Updates
   says how it compares with the newest release and has Install release anyway, behind a confirm.
-- **Release** (`release.sh vX.Y.Z`): from a clean `mvp` or `main` level with origin, sets the
-  version in `client/Cargo.toml` (and `package.json`), commits, pushes, tags, pushes the tag and
-  waits for [`release.yml`](../.github/workflows/release.yml), then prints the release URL.
-  `--dry-run` shows the plan; `--no-bump` tags HEAD as it is.
+- **Release** (`release.sh vX.Y.Z`): from a clean `main` level with origin, sets the version in
+  `client/Cargo.toml` (and `package.json`), commits, pushes, tags and pushes the tag; Roadrunner
+  builds the `.deb` and creates the GitHub release while the script builds macOS on
+  `$OMEGA_MAC_BUILD_HOST`, then it publishes the feed and the tap and prints the release URL.
+  `--dry-run` shows the plan; `--no-bump` tags HEAD as it is; `--resume` finishes a pushed tag.
 
 Env: `OMEGA_MAC` (ssh target, default `collinrijock@collins-macbook-exowatt-2`), `OMEGA_DEV_PORT`,
 `OMEGA_DEV_HOST`, `OMEGA_BRANCH` (default `mvp`), `OMEGA_PR` (default 1).
@@ -238,23 +239,18 @@ path too (winget or a signed MSI on the release), without its ~30 min build hold
 
 ## Release
 
-Push a `v<major>.<minor>.<patch>` tag: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-builds macOS and Linux with that version, signed for the updater (`TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets). It then:
-
-- publishes a GitHub release of this (private) repo;
-- publishes the update feed to S3 (`client/releases/<version>/`, then `client/latest.json`, built by
-  [`packaging/update-manifest.sh`](packaging/update-manifest.sh) and never moved backwards), using
-  the repo variables `OMEGASTAR_ARTIFACTS_BUCKET` and `AWS_RELEASE_ROLE_ARN`;
-- pushes the re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap
-  with the `TAP_DEPLOY_KEY` secret (a write deploy key on the tap repo).
-
-To re-run a release, start it from the tag (`gh workflow run release --ref v0.1.1 -f tag=v0.1.1`):
-the AWS role trusts only tag refs.
-
 ```sh
-client/scripts/release.sh v0.1.1      # or by hand: git tag v0.1.1 && git push origin v0.1.1
+OMEGA_MAC_BUILD_HOST=user@mac client/scripts/release.sh v0.8.0
 ```
+
+The tag runs [`.woodpecker/release.yaml`](../.woodpecker/release.yaml) on Roadrunner: the signed Linux `.deb`
+([`scripts/rr-release.sh`](scripts/rr-release.sh)) and the GitHub release of this (private) repo. The script
+builds the signed macOS bundle on the Mac, adds the DMG to the release, publishes the update feed to S3
+(`client/releases/<version>/`, then `client/latest.json`, built by
+[`packaging/update-manifest.sh`](packaging/update-manifest.sh) and never moved backwards) and pushes the
+re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap. The updater key was
+rotated on 2026-11-16: apps up to 0.7.0 need one manual upgrade. Details, keys and repair:
+[docs/desktop/releases.md](../docs/desktop/releases.md).
 
 ## Next
 

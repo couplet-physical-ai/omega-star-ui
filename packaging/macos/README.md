@@ -28,8 +28,8 @@ designated => identifier "com.exowatt.omegastar" and certificate root = H"bdd5dd
   ad-hoc builds had; no entitlements). `check` compares the built app's DR with
   `designated-requirement.txt` and runs `codesign --verify --deep --strict`; `cleanup` deletes the
   keychain. `.github/workflows/client.yml` runs all three; without the secrets it warns and signs ad
-  hoc as before. Releases (`release.yml`) should run the same steps with
-  `OMEGA_SIGNING_REQUIRED=1`.
+  hoc as before. Releases (`client/scripts/release.sh`) are still ad hoc
+  signed; they should run the same steps with `OMEGA_SIGNING_REQUIRED=1`.
 
 Check an installed copy:
 

@@ -52,7 +52,7 @@
   "plugins": {
     "deep-link": { "desktop": { "schemes": ["omegastar"] } },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENFQjlDMjM1MTdCNTExOTYKUldTV0ViVVhOY0s1emdTa1ora3g4Nnk4ZmVUdyt6KzlLbi9JTUtycHZZWmRCdjB4YVZUNTBMbEkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ2RjM3NDVBOTZERDA2QjAKUldTd0J0MldXblR6MWk1VzlDMG9lem5YaWNPUEtDWThieEJabWNuWnlsKy8yMlF3Y3hicGlraGYK",
       "endpoints": [
         "https://omegastar.exowatt.com/api/v1/client/updates/{{target}}/{{arch}}/{{current_version}}?bundle_type={{bundle_type}}"
       ],
