@@ -58,8 +58,8 @@ export function installViewRoutes(s: FakeDocsServer, init: Partial<ViewState> = 
   };
 
   s.on("GET", /^\/me$/, () => ({
-    person: { ...s.me, department: "Software", team: null, title: null }, agent: null, principals: ["everyone"], super_admin: st.superAdmin, personal_space: null, schema_version: SCHEMA_VERSION,
-    default_space_key: [...s.spaces.keys()][0] ?? null, counts: { unread_notifications: 0, starred: s.stars.size, spaces: s.spaces.size },
+    person: { ...s.me, department: "Software", team: null, title: null }, agent: null, principals: ["everyone"], super_admin: st.superAdmin, schema_version: SCHEMA_VERSION,
+    ...s.personalOfMe(), counts: { unread_notifications: 0, starred: s.stars.size, spaces: s.listedSpaces().length },
     ...s.meLimits(),
   }));
 
@@ -74,11 +74,13 @@ export function installViewRoutes(s: FakeDocsServer, init: Partial<ViewState> = 
   });
 
   // ---------- spaces ----------
+  // Another person's personal space is never listed, a super admin's list included.
   s.on("GET", /^\/spaces$/, (_m, _b, q) => {
-    const all = [...s.spaces.values()].filter((x) => q.get("include_archived") === "true" || !x.archived_at);
+    const all = s.listedSpaces().filter((x) => q.get("include_archived") === "true" || !x.archived_at);
     return { items: all.filter((x) => !q.get("kind") || x.kind === q.get("kind")), next_cursor: null };
   });
   s.on("POST", /^\/spaces$/, (_m, b) => {
+    if (b.kind === "personal") return s.ownSpace();
     const key = String(b.key ?? "");
     if (!KEY.test(key)) throw err(400, "docs_space_key_invalid", "That key isn't valid");
     if (s.spaces.has(key)) throw err(409, "docs_space_key_taken", "That key is taken");

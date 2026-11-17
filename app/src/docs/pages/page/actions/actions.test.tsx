@@ -134,6 +134,8 @@ describe("More actions", () => {
 
   it("Save as template… isn't offered without a place to put one (no space admin)", async () => {
     installViewRoutes(s);
+    // A person admins their personal space; an agent (no personal space) may admin nothing.
+    s.personalOnMe = false;
     s.addSpace("ENG", "Engineering", "edit");
     const p = s.addPage("ENG", "Runbook");
     render(<Row id={p.id} />);

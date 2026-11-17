@@ -1,5 +1,5 @@
-// The sidebar's Apps | Docs switch: where it sits, what decides the mode, what each side opens, Customize, and the
-// layout hiding Docs. Plus Docs links: parse and build round trips for pages, anchors, personal keys and short links.
+// The sidebar's Apps | Docs switch: where it sits, what decides the mode, what each side opens (your personal space
+// first), Customize. Plus Docs links: parse and build round trips for pages, anchors, personal keys and short links.
 
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,7 @@ import * as stored from "./docsLast";
 const lastDocsView = () => stored.lastDocsView(lastKey());
 const rememberDocsView = (page: Parameters<typeof stored.rememberDocsView>[1]) => stored.rememberDocsView(lastKey(), page);
 const resetDocsMode = () => stored.resetDocsMode(lastKey());
-import { appLink, parseDeepLink, parseWebPath, webLink } from "./deepLink";
+import { appLink, parseDeepLink, parseWebPath, setPersonalDocs, webLink } from "./deepLink";
 import { addressFor } from "./share/linkFor";
 import { docsStep, noteDocsView, resetDocsHistory, takeDocsStep } from "./docsTrail";
 import { setDocsOwner } from "./docsHost";
@@ -80,18 +80,31 @@ describe("Apps | Docs", () => {
     expect(lastDocsView()).toEqual({ kind: "docs.page", params: { ds: "HR", pg: ID } });
   });
 
-  it("Docs goes back to the Docs view you left; Apps to the page you were on", async () => {
+  it("Docs lands in your personal space, never the view a restart remembered; an agent gets Docs home", async () => {
     const call = vi.fn(async () => null);
     const s0 = initialSession(catalog);
-    await openDocs(s0, call);
-    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "docs.home" }, space: s0.activeSpace });
     rememberDocsView({ kind: "docs.space", params: { ds: "ENG" } });
-    await openDocs(s0, call);
-    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "docs.space", params: { ds: "ENG" } }, space: s0.activeSpace });
-    const s1 = open(open(s0, "docs.space", { ds: "ENG" }), "docs.home");
-    const spaceTab = s1.spaces.find((x) => x.id === s1.activeSpace)!.tabs.find((id) => s1.tabsById[id].page.kind === "docs.space")!;
-    await openDocs(s1, call);
-    expect(call).toHaveBeenLastCalledWith("tab_select", { id: spaceTab });
+    const personal = vi.fn(async () => "~alice");
+    await openDocs(s0, call, personal);
+    expect(personal).toHaveBeenCalledOnce();
+    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "docs.space", params: { ds: "~alice" } }, space: s0.activeSpace });
+    // No personal space (an agent), /me failing or too slow: Docs home.
+    await openDocs(s0, call, async () => null);
+    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "docs.home" }, space: s0.activeSpace });
+    await openDocs(s0, call, () => Promise.reject(new Error("offline")));
+    expect(call).toHaveBeenLastCalledWith("tab_open", { page: { kind: "docs.home" }, space: s0.activeSpace });
+  });
+
+  it("Docs keeps your place: the space's latest Docs tab (a deep link's too); Apps goes to the page you were on", async () => {
+    const call = vi.fn(async () => null);
+    const personal = vi.fn(async () => "~alice");
+    const s1 = open(open(initialSession(catalog), "docs.page", { ds: "ENG", pg: ID }), "docs.home");
+    const tabOf = (kind: string) => s1.spaces.find((x) => x.id === s1.activeSpace)!.tabs.find((id) => s1.tabsById[id].page.kind === kind)!;
+    s1.tabsById[tabOf("docs.home")].lastSeen = "2026-11-01T10:00:00.000Z";
+    s1.tabsById[tabOf("docs.page")].lastSeen = "2026-11-01T11:00:00.000Z";
+    await openDocs(s1, call, personal);
+    expect(call).toHaveBeenLastCalledWith("tab_select", { id: tabOf("docs.page") });
+    expect(personal).not.toHaveBeenCalled();
     const dash = vi.fn(async () => null);
     await openApps(s1, call, dash);
     const appsTab = call.mock.lastCall as unknown as [string, { id: string }];
@@ -130,6 +143,7 @@ describe("Docs links", () => {
     expect(parseDeepLink(`${SERVER}/app/docs/ENG`)).toEqual({ kind: "page", page: { kind: "docs.space", params: { ds: "ENG" } } });
     expect(parseDeepLink(`${SERVER}/app/docs`)).toEqual({ kind: "page", page: { kind: "docs.home" } });
     expect(parseDeepLink("omegastar://docs")).toEqual({ kind: "page", page: { kind: "docs.home" } });
+    expect(parseDeepLink(`${SERVER}/app/p/docs.home`)).toEqual({ kind: "page", page: { kind: "docs.home" } });
     // Not ours: a bad anchor is dropped, a bad key or id is no link at all.
     expect(parseDeepLink(`${SERVER}/app/docs/ENG/${ID}#javascript:x`)).toEqual(page("ENG"));
     expect(parseDeepLink(`${SERVER}/app/docs/E/${ID}`)).toBeNull();
@@ -155,6 +169,26 @@ describe("Docs links", () => {
     expect(parseWebPath(`/app/docs/ENG/${ID}`, `?t=${T}`, "/app/", "#b-x1abcd")).toEqual(withThread);
     expect(parseWebPath(`/d/${ID}`, `?t=${T}`)).toEqual({ kind: "page", page: { kind: "docs.page", params: { ds: "_", pg: ID, t: T } } });
     expect(parseWebPath(`/app/docs/ENG/${ID}`, "?t=nope", "/app/")).toEqual(page("ENG"));
+  });
+});
+
+describe("a bare Docs link", () => {
+  const SERVER = "https://omegastar.exowatt.com";
+  afterEach(() => setPersonalDocs(() => null));
+
+  it("opens your personal space once Docs knows it; a space or page link still names its own", () => {
+    let known: string | null = "~alice";
+    setPersonalDocs(() => known);
+    const mine = { kind: "page", page: { kind: "docs.space", params: { ds: "~alice" } } };
+    expect(parseDeepLink(`${SERVER}/app/docs`)).toEqual(mine);
+    expect(parseDeepLink("omegastar://docs")).toEqual(mine);
+    expect(parseWebPath("/app/docs/", "", "/app/")).toEqual(mine);
+    expect(parseDeepLink(`${SERVER}/app/docs/ENG`)).toEqual({ kind: "page", page: { kind: "docs.space", params: { ds: "ENG" } } });
+    expect(parseDeepLink(`omegastar://docs/ENG/${ID}`)).toEqual({ kind: "page", page: { kind: "docs.page", params: { ds: "ENG", pg: ID } } });
+    // Docs home by name stays Docs home; before Docs has read /me (or for an agent) a bare link is Docs home too.
+    expect(parseDeepLink(`${SERVER}/app/p/docs.home`)).toEqual({ kind: "page", page: { kind: "docs.home" } });
+    known = null;
+    expect(parseDeepLink("omegastar://docs")).toEqual({ kind: "page", page: { kind: "docs.home" } });
   });
 });
 

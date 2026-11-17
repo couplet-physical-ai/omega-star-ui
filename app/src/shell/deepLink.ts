@@ -157,10 +157,18 @@ export function pageToLink(page: PageRef, space?: string | null): DeepLink | nul
   return pageLink(page.kind, new URLSearchParams(Object.entries(page.params ?? {}).filter(([, v]) => typeof v === "string")), space ?? null);
 }
 
-/** Docs' views by address: home, a space, a page (anchor; `?t=` a comment thread). `_` = space not known. */
+let personalDocs: () => string | null = () => null;
+/** Docs' column, once loaded, answers where a bare /docs link goes: your personal space (from its /me), or null. */
+export const setPersonalDocs = (f: () => string | null) => void (personalDocs = f);
+
+/** Docs' views by address: bare, your personal space once Docs knows it (else home); a space; a page (anchor;
+ * `?t=` a comment thread). `_` = space not known. */
 function docsLink(key: string | undefined, page: string | undefined, hash: string | undefined, thread?: string | null): DeepLink | null {
   if (key === "_" && !page) return null;
-  if (!key) return { kind: "page", page: { kind: "docs.home" } };
+  if (!key) {
+    const mine = personalDocs();
+    return { kind: "page", page: mine ? { kind: "docs.space", params: { ds: mine } } : { kind: "docs.home" } };
+  }
   const ds = key.startsWith("~") ? key.toLowerCase() : key.toUpperCase();
   if (!page) return { kind: "page", page: { kind: "docs.space", params: { ds } } };
   const a = hash && DOC_ANCHOR.test(hash) ? hash : undefined;

@@ -29,17 +29,22 @@ const last = () => import("./docsLast");
 /** Per person: another person on this computer never learns which page the last one had in front. */
 export const lastKey = () => personKey("omega-star.docs.last.v2.");
 
-/** Docs: the view you left (that exact tab when this space has it), else Docs home. */
-export async function openDocs(session: Session, call: Call): Promise<unknown> {
-  const m = await last();
+/** How long picking Docs waits for /me to name your personal space before it opens Docs home instead. */
+export const PERSONAL_WAIT_MS = 1_500;
+// Docs' column chunk (about to show anyway) answers from its /me: in memory once read, else read now.
+const readPersonal = () => import("../docs/shell/DocsSidebar").then((m) => m.personalSpaceKey(PERSONAL_WAIT_MS));
+
+/** Docs: this space's most recent Docs tab (you keep your place), else your personal space, else Docs home. */
+export async function openDocs(session: Session, call: Call, personal: () => Promise<string | null> = readPersonal): Promise<unknown> {
   const sp = activeSpace(session);
-  const view = m.lastDocsView(lastKey()) ?? { kind: DOCS_ROW };
-  const exact = sp.tabs.find((id) => {
-    const p = session.tabsById[id]?.page;
-    return !!p && p.kind === view.kind && m.sameParams(p.params, view.params);
-  });
-  if (exact) return call("tab_select", { id: exact });
-  return call("tab_open", { page: view, space: sp.id });
+  const back = [...sp.pinned, ...sp.tabs]
+    .map((id) => session.tabsById[id])
+    .filter((t) => t && isDocsKind(t.page.kind))
+    .sort((a, b) => seen(b) - seen(a))[0];
+  if (back) return call("tab_select", { id: back.id });
+  const key = await personal().catch(() => null);
+  const page: PageRef = key ? { kind: "docs.space", params: { ds: key } } : { kind: DOCS_ROW };
+  return call("tab_open", { page, space: sp.id });
 }
 
 /** Remember the Docs view in front (called whenever one is); nothing while nobody is known. */

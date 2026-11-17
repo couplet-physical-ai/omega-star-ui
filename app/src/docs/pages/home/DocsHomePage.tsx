@@ -1,8 +1,8 @@
-// docs.home: where a person lands in Docs. What they read lately, what they starred, what they edited, and every
-// space they can see (star, filter, create one). First run: one sentence on what Docs is, then the spaces.
+// docs.home: Docs' overview. What they read lately, what they starred, what they edited, then their personal space
+// and every team space they can see (star, filter, create one). First run: what Docs is, then the spaces.
 
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { Plus, Search, Star } from "lucide-react";
+import { Plus, Search, Star, User } from "lucide-react";
 import type { PageProps } from "../../../pages/types";
 import { setSpaceStar } from "../../data/actions";
 import { paths } from "../../data/client";
@@ -12,6 +12,7 @@ import { docsRef } from "../../shell/nav";
 import { useDocsView } from "../../shell/view";
 import { Ago, DocsProblem, Skeleton } from "../../shell/ui";
 import { CreateSpaceDialog } from "../../shell/sidebar/CreateSpaceDialog";
+import { isYours, YOUR_SPACE } from "../../shell/personal";
 import { DocsLink, PageRow, Section, SpaceIcon, spaceNameOf, titleOf, useSpaceIndex } from "./kit";
 
 type Open = PageProps["open"];
@@ -165,14 +166,14 @@ function ListBody<T>({ q, empty, children }: { q: ListProps<T>["q"]; empty: stri
 
 // ---------- the spaces directory ----------
 
-const matches = (s: DocSpace, w: string) => !w || `${s.name} ${s.key} ${s.description}`.toLowerCase().includes(w);
+const nameOf = (s: DocSpace, yours: boolean) => (yours ? YOUR_SPACE : s.name || "Untitled space");
+const matches = (s: DocSpace, yours: boolean, w: string) => !w || `${nameOf(s, yours)} ${s.name} ${s.key} ${s.description}`.toLowerCase().includes(w);
 
+/** Your personal space first, then every team (and archive) space you can see (useSpaceIndex: no one else's). */
 function SpacesDirectory({ spaces, open }: { spaces: ReturnType<typeof useSpaceIndex>; open: Open }) {
   const [filter, setFilter] = useState("");
   const w = filter.trim().toLowerCase();
-  const shown = useMemo(() => spaces.list.filter((s) => matches(s, w)), [spaces.list, w]);
-  const team = shown.filter((s) => s.kind !== "personal");
-  const personal = shown.filter((s) => s.kind === "personal");
+  const shown = useMemo(() => spaces.list.map((s) => ({ s, yours: isYours(s, spaces.mine) })).filter((x) => matches(x.s, x.yours, w)), [spaces.list, spaces.mine, w]);
   const aside = spaces.list.length > FILTER_OVER && (
     <input className="field dv-filter" type="search" aria-label="Filter spaces" placeholder="Filter spaces" value={filter} onChange={(e) => setFilter(e.target.value)} />
   );
@@ -182,41 +183,38 @@ function SpacesDirectory({ spaces, open }: { spaces: ReturnType<typeof useSpaceI
       {spaces.loading && <Skeleton rows={4} />}
       {!spaces.loading && !spaces.list.length && <p className="dv-note">No spaces yet. Create the first one for your team.</p>}
       {w && !shown.length && <p className="dv-note">No space matches “{filter.trim()}”.</p>}
-      {team.length > 0 && <SpaceList spaces={team} open={open} />}
-      {personal.length > 0 && (
-        <>
-          <h3 className="dv-h3">Personal spaces</h3>
-          <SpaceList spaces={personal} open={open} />
-        </>
+      {shown.length > 0 && (
+        <ul className="dv-spaces">
+          {shown.map((x) => <SpaceRow key={x.s.key} space={x.s} yours={x.yours} open={open} />)}
+        </ul>
       )}
     </Section>
   );
 }
 
-function SpaceList({ spaces, open }: { spaces: DocSpace[]; open: Open }) {
-  return (
-    <ul className="dv-spaces">
-      {spaces.map((s) => <SpaceRow key={s.key} space={s} open={open} />)}
-    </ul>
-  );
-}
-
 const pagesWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "page" : "pages"}`;
 
-const SpaceRow = memo(function SpaceRow({ space, open }: { space: DocSpace; open: Open }) {
+function descOf(space: DocSpace, yours: boolean): string {
+  if (space.description) return space.description;
+  if (yours) return "Only you can see it.";
+  return space.partial ? "You can see some of its pages." : "";
+}
+
+const SpaceRow = memo(function SpaceRow({ space, yours, open }: { space: DocSpace; yours: boolean; open: Open }) {
   const star = () => void setSpaceStar(space.key, !space.starred).catch(() => {});
+  const name = nameOf(space, yours);
   return (
     <li className="dv-space">
       <DocsLink to={docsRef.space(space.key)} open={open} className="dv-space-link">
-        <SpaceIcon icon={space.icon} size={18} />
+        {yours && !space.icon ? <User size={18} className="dx-glyph" aria-hidden /> : <SpaceIcon icon={space.icon} size={18} />}
         <span className="dv-space-name">
-          <span>{space.name || "Untitled space"}</span>
+          <span>{name}</span>
           <span className="dv-key">{space.key}</span>
         </span>
-        <span className="dv-space-desc">{space.description || (space.partial ? "You can see some of its pages." : "")}</span>
+        <span className="dv-space-desc">{descOf(space, yours)}</span>
       </DocsLink>
       <span className="dv-space-count">{pagesWord(space.page_count)}</span>
-      <button type="button" className="btn ghost icon dv-star" aria-pressed={space.starred} aria-label={`${space.starred ? "Unstar" : "Star"} ${titleOf(space.name)}`} title={space.starred ? "Starred" : "Star"} onClick={star}>
+      <button type="button" className="btn ghost icon dv-star" aria-pressed={space.starred} aria-label={`${space.starred ? "Unstar" : "Star"} ${yours ? "your personal space" : titleOf(space.name)}`} title={space.starred ? "Starred" : "Star"} onClick={star}>
         <Star aria-hidden />
       </button>
     </li>

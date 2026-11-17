@@ -131,10 +131,11 @@ describe("Docs trash", () => {
     expect(await screen.findByRole("dialog", { name: /Share Old receiver notes/ }, { timeout: 4000 })).toBeTruthy();
   });
 
-  it("defaults to the first space and says when the trash is empty", async () => {
+  it("defaults to the first space, your personal one, and says when the trash is empty", async () => {
     s.addSpace("AAA", "Admin docs");
     mount();
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "Space" }) as HTMLSelectElement).value).toBe("~ada"));
     expect(await screen.findByText("Nothing in the trash.")).toBeTruthy();
-    expect((screen.getByRole("combobox", { name: "Space" }) as HTMLSelectElement).value).toBe("AAA");
+    expect(screen.getByRole("option", { name: "Your personal space" })).toBeTruthy();
   });
 });

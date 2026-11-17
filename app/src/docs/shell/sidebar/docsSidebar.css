@@ -110,12 +110,10 @@ a.tab.docs-row { text-decoration: none; cursor: default; }
 }
 .docs-opt.active { background: color-mix(in srgb, var(--ink) 6%, var(--elev)); }
 :root[data-theme="dark"] .docs-opt.active { background: color-mix(in srgb, #fff 8%, var(--elev)); }
-.docs-opt[aria-disabled="true"] { color: var(--ink-3); }
 .docs-opt-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .docs-opt-key { flex: none; color: var(--ink-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .docs-opt-check { flex: none; width: 13px; display: grid; place-items: center; color: var(--ink-2); }
 .docs-picker-none { margin: 0; padding: 10px 9px 6px; color: var(--ink-2); }
-.docs-picker-problem { margin: 0; padding: 8px 14px 10px; border-top: var(--hair) solid var(--line); font-size: var(--fs-sm); color: var(--bad); }
 
 /* Create a space */
 .docs-create-form { display: flex; flex-direction: column; gap: var(--s-3); }

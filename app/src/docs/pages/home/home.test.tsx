@@ -1,4 +1,4 @@
-// Docs home against the in-memory server: recent, starred and edited lists, the spaces directory (order, filter,
+// Docs home against the in-memory server: recent, starred and edited lists, the spaces directory (yours first, filter,
 // star), first run, and creating a space (derived key, a taken key, then the new space opens).
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -25,10 +25,11 @@ afterEach(() => {
 const section = (name: string) => screen.getByRole("region", { name: new RegExp(`^${name}`) });
 
 describe("Docs home", () => {
-  it("lists recent, starred and edited pages, then team spaces before personal ones", async () => {
+  it("lists recent, starred and edited pages, then your personal space and the team spaces, nobody else's", async () => {
     const eng = s.addSpace("ENG", "Engineering");
     eng.description = "How we build the P3";
     s.addSpace("OPS", "Operations").icon = "🛠";
+    s.addSpace("~grace", "Grace Hopper");
     s.addSpace("~ada", "Ada Lovelace");
     const spec = s.addPage("ENG", "P3 spec");
     const runbook = s.addPage("OPS", "Field runbook");
@@ -52,8 +53,11 @@ describe("Docs home", () => {
     const spaces = section("Spaces");
     await waitFor(() => expect(within(spaces).getAllByRole("listitem")).toHaveLength(3));
     const names = within(spaces).getAllByRole("listitem").map((li) => li.querySelector(".dv-space-name")!.textContent);
-    expect(names).toEqual(["EngineeringENG", "OperationsOPS", "Ada Lovelace~ada"]);
-    expect(within(spaces).getByText("Personal spaces")).toBeTruthy();
+    expect(names).toEqual(["Your personal space~ada", "EngineeringENG", "OperationsOPS"]);
+    expect(within(spaces).queryByText("Personal spaces")).toBeNull();
+    expect(within(spaces).queryByText(/Grace Hopper/)).toBeNull();
+    expect(within(spaces).getByText("Only you can see it.")).toBeTruthy();
+    expect(within(spaces).getByRole("link", { name: /Your personal space/ }).getAttribute("href")).toMatch(/docs\/~ada$/);
     expect(within(spaces).getByText("How we build the P3")).toBeTruthy();
 
     // A plain click opens in place; the href is the web address (⌘-click opens a browser tab).
@@ -67,13 +71,28 @@ describe("Docs home", () => {
     await waitFor(() => expect(s.calls).toContain("PUT /spaces/ENG/star"));
   });
 
+  it("an agent (no personal space) gets the team spaces only", async () => {
+    s.personalOnMe = false;
+    s.addSpace("ENG", "Engineering");
+    s.addSpace("~grace", "Grace Hopper");
+    render(<DocsHomePage {...viewProps("docs.home")} />);
+    await waitFor(() => expect(within(section("Spaces")).getAllByRole("listitem").map((li) => li.querySelector(".dv-space-name > span")!.textContent)).toEqual(["Engineering"]));
+    await waitFor(() => expect(s.calls).toContain("GET /me"));
+    expect(screen.queryByText("Your personal space")).toBeNull();
+    expect(s.spaces.has("~ada")).toBe(false);
+  });
+
   it("filters the directory once there are more than eight spaces", async () => {
     for (let i = 0; i < 9; i++) s.addSpace(`S${i}X`, `Space ${i}`);
     s.addSpace("QA", "Quality");
     render(<DocsHomePage {...viewProps("docs.home")} />);
     const filter = await screen.findByRole("searchbox", { name: "Filter spaces" });
+    const shown = () => within(section("Spaces")).getAllByRole("listitem").map((li) => li.querySelector(".dv-space-name > span")!.textContent);
+    await waitFor(() => expect(shown()[0]).toBe("Your personal space"));
     fireEvent.change(filter, { target: { value: "qual" } });
-    expect(within(section("Spaces")).getAllByRole("listitem").map((li) => li.querySelector(".dv-space-name > span")!.textContent)).toEqual(["Quality"]);
+    expect(shown()).toEqual(["Quality"]);
+    fireEvent.change(filter, { target: { value: "personal" } });
+    expect(shown()).toEqual(["Your personal space"]);
     fireEvent.change(filter, { target: { value: "zzz" } });
     expect(screen.getByText("No space matches “zzz”.")).toBeTruthy();
   });

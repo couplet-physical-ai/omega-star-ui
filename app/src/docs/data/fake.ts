@@ -194,6 +194,8 @@ export class FakeDocsServer implements DocsTransport {
   unauditedNext: RegExp | null = null;
   /** Slow every answer down (ms). */
   latency = 0;
+  /** /me makes and names your personal space, as the server does for a person; false: an agent's /me (none). */
+  personalOnMe = true;
   private streams = new Set<StreamHandlers>();
   private rooms = new Map<string, FakeRoom>();
   private routes: [Method, RegExp, Handler][] = [];
@@ -221,6 +223,32 @@ export class FakeDocsServer implements DocsTransport {
     this.pages.set(meta.id, { meta, content: { type: "doc", content: [{ type: "paragraph", attrs: { blockId: `b${meta.id.slice(-6)}` } }] }, doc: new Y.Doc() });
     s.page_count++;
     return meta;
+  }
+
+  /** Your personal space's key, as the server derives it from your email (`~ada`). */
+  get personalKey(): string {
+    return `~${this.me.email.split("@")[0].toLowerCase()}`;
+  }
+
+  /** Your personal space, made on first use (GET /me does it, like the server); `make` builds a new one. */
+  ownSpace(make: (key: string, name: string) => T.DocSpace = (k, n) => this.addSpace(k, n)): T.DocSpace {
+    const have = this.spaces.get(this.personalKey);
+    if (have) return have;
+    const sp = make(this.personalKey, this.me.name);
+    sp.owner = this.me;
+    return sp;
+  }
+
+  /** /me's personal_space and default_space_key: yours (made now) for a person, else none and the first space. */
+  personalOfMe(make?: (key: string, name: string) => T.DocSpace): Pick<T.Me, "personal_space" | "default_space_key"> {
+    if (!this.personalOnMe) return { personal_space: null, default_space_key: [...this.spaces.keys()][0] ?? null };
+    const own = this.ownSpace(make);
+    return { personal_space: { id: own.id, key: own.key, name: own.name, icon: own.icon }, default_space_key: own.key };
+  }
+
+  /** The spaces a list shows you: never another person's personal space, a super admin's list included. */
+  listedSpaces(): T.DocSpace[] {
+    return [...this.spaces.values()].filter((s) => s.kind !== "personal" || s.key === this.personalKey);
   }
 
   /** A space with `count` pages in a few levels (the 10,000-page budget). */
@@ -633,12 +661,13 @@ export class FakeDocsServer implements DocsTransport {
       return { items: kids(m[1], depth), truncated: false };
     });
     r("GET", /^\/me$/, () => ({
-      person: { ...this.me, department: "Software", team: null, title: null }, agent: null, schema_version: SCHEMA_VERSION, principals: ["everyone", `person:${this.me.email}`], super_admin: false, personal_space: null,
-      default_space_key: [...this.spaces.keys()][0] ?? null, counts: { unread_notifications: this.notifications.filter((x) => !x.read_at).length, starred: this.stars.size, spaces: this.spaces.size },
+      person: { ...this.me, department: "Software", team: null, title: null }, agent: null, schema_version: SCHEMA_VERSION, principals: ["everyone", `person:${this.me.email}`], super_admin: false,
+      ...this.personalOfMe(), counts: { unread_notifications: this.notifications.filter((x) => !x.read_at).length, starred: this.stars.size, spaces: this.listedSpaces().length },
       ...this.meLimits(),
     }));
-    r("GET", /^\/spaces$/, () => this.list([...this.spaces.values()]));
+    r("GET", /^\/spaces$/, () => this.list(this.listedSpaces()));
     r("POST", /^\/spaces$/, (_m, b) => {
+      if (b.kind === "personal") return this.ownSpace();
       if (this.spaces.has(String(b.key))) throw new ConnectError({ status: 409, code: "docs_space_key_taken", message: "That key is taken", hint: "" });
       const s = this.addSpace(String(b.key), String(b.name));
       const home = this.addPage(s.key, "Overview");

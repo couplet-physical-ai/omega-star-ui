@@ -8,6 +8,7 @@ import { paths } from "../../data/client";
 import { cache, docs } from "../../data/store";
 import type { DocSpace, ListOut, Me } from "../../data/types";
 import { goDocs, rememberDocsSpace, spaceOfRef } from "../nav";
+import { isYours, listable, personalKeyOf } from "../personal";
 
 /** The front tab's Docs view: its kind, space key and page id. */
 export interface Here {
@@ -30,19 +31,24 @@ export function isLit(here: Here, ref: PageRef): boolean {
   return !ds || !here.ds || here.ds === ds;
 }
 
-/** Spaces in the switcher's order: starred, then team (and archive) spaces, then personal ones; by name within. */
-export function sortSpaces(list: DocSpace[]): DocSpace[] {
-  const rank = (s: DocSpace) => (s.starred ? 0 : s.kind === "personal" ? 2 : 1);
-  return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+/** Spaces in the switcher's order: your personal space (`mine`, see personalKeyOf), starred, then team (and archive)
+ * spaces; by name within. Another person's personal space is never listed (an older server's list had them). */
+export function sortSpaces(list: DocSpace[], mine?: string | null): DocSpace[] {
+  const rank = (s: DocSpace) => (isYours(s, mine) ? 0 : s.starred ? 1 : 2);
+  return listable(list, mine).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-/** The space the column shows: the front view's, else the last one used, else yours by default, else the first. */
+/** The space the column shows: the front view's, else your personal space (before /me, the list's), else your
+ * default, else the last one used, else the first. */
 export function pickSpace(front: string | null, last: string | null, me: Me | undefined, list: ListOut<DocSpace> | undefined): string | null {
   if (front) return front;
+  const mine = personalKeyOf(me);
+  const yours = mine === undefined ? list?.items.find((s) => isYours(s, undefined))?.key : mine;
+  if (yours) return yours;
   const known = (k: string | null | undefined): k is string => !!k && (!list || list.items.some((s) => s.key === k));
-  if (known(last)) return last;
   if (known(me?.default_space_key)) return me.default_space_key;
-  return sortSpaces(list?.items ?? [])[0]?.key ?? null;
+  if (known(last)) return last;
+  return sortSpaces(list?.items ?? [], mine)[0]?.key ?? null;
 }
 
 export type Open = (ref: PageRef) => void;

@@ -1,15 +1,17 @@
-// The Docs column against the fake server: the space switcher (lists, filters, switches), Create a space (key
-// suggestion, checks, the server's refusal in words), Starred and Recent rows opening pages, and the SSO state.
+// The Docs column against the fake server: your personal space first, the space switcher (lists, filters, switches),
+// Create a space (key suggestion, checks, refusals in words), Starred and Recent rows, and the SSO state.
 
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectError } from "../../../omega/connect";
 import { setDocsTransport } from "../../data/store";
+import type { DocSpace, ListOut, Me } from "../../data/types";
 import { docsHref, docsRef, lastDocsSpace } from "../nav";
 import { TAKEN_HINT } from "./fakeSpaces";
 import { KEY_RULE, suggestKey } from "./spaceKey";
 import { docsServer, docsSession, mountColumn, opened } from "./testing";
 import { setDocsOwner } from "../../../shell/docsHost";
+import { pickSpace, sortSpaces } from "./here";
 
 vi.mock("./tree/PageTree", () => ({
   PageTree: ({ spaceKey, currentPageId }: { spaceKey: string; currentPageId: string | null }) => <div data-testid="tree" data-space={spaceKey} data-current={currentPageId ?? ""} />,
@@ -29,15 +31,18 @@ afterEach(() => {
 });
 
 describe("the space switcher", () => {
-  it("lists starred, team and personal spaces, filters, and switches with Return or a click", async () => {
+  it("lists your personal space, starred and team spaces (nobody else's personal one), filters, and switches", async () => {
     docsServer();
     const session = docsSession("docs.space", { ds: "ENG" });
     const { actions } = mountColumn(session);
     expect((await screen.findByTestId("tree")).dataset.space).toBe("ENG");
     const pop = await openSwitcher(/^Engineering: switch space/);
+    await waitFor(() => expect(within(pop).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Your personal space", "Starred", "Team spaces", "More"]));
     const groups = within(pop).getAllByRole("group");
-    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Starred", "Team spaces", "Personal spaces", "More"]);
-    expect(groups.map(names)).toEqual([["Pumps"], ["Engineering", "Field operations"], ["Grace Hopper"], ["Your personal space", "Create a space"]]);
+    expect(groups.map(names)).toEqual([["Your personal space"], ["Pumps"], ["Engineering", "Field operations"], ["Create a space"]]);
+    expect(groups[0].querySelector(".docs-opt-key")?.textContent).toBe("~ada");
+    expect(within(pop).queryByText("Personal spaces")).toBeNull();
+    expect(within(pop).queryByText("Grace Hopper")).toBeNull();
     // The current space is the selected option, with its key quietly beside the name.
     const eng = within(pop).getByRole("option", { selected: true });
     expect(eng.querySelector(".docs-opt-key")?.textContent).toBe("ENG");
@@ -45,8 +50,10 @@ describe("the space switcher", () => {
 
     const find = within(pop).getByRole("combobox", { name: "Find a space" });
     expect(document.activeElement).toBe(find);
+    fireEvent.change(find, { target: { value: "personal" } });
+    expect(names(pop)).toEqual(["Your personal space", "Create a space"]);
     fireEvent.change(find, { target: { value: "field" } });
-    expect(names(pop)).toEqual(["Field operations", "Your personal space", "Create a space"]);
+    expect(names(pop)).toEqual(["Field operations", "Create a space"]);
     fireEvent.keyDown(find, { key: "Enter" });
     expect(actions.call).toHaveBeenLastCalledWith(...opened(session, "docs.space", { ds: "OPS" }));
     expect(screen.queryByRole("dialog", { name: "Switch space" })).toBeNull();
@@ -62,14 +69,57 @@ describe("the space switcher", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Engineering: switch space/ }));
   });
 
-  it("makes your personal space on first use, then opens it", async () => {
+  it("shows your personal space where no view names one: /me made it, nothing to make by hand", async () => {
     const s = docsServer();
     const session = docsSession("docs.home");
     const { actions } = mountColumn(session);
-    const pop = await openSwitcher(/switch space$/);
-    await act(async () => fireEvent.click(within(pop).getByRole("option", { name: "Your personal space" })));
-    await waitFor(() => expect(actions.call).toHaveBeenLastCalledWith(...opened(session, "docs.space", { ds: "~ada" })));
-    expect(s.spaces.get("~ada")?.kind).toBe("personal");
+    const button = await screen.findByRole("button", { name: "Your personal space: switch space" });
+    expect((await screen.findByTestId("tree")).dataset.space).toBe("~ada");
+    expect(s.spaces.get("~ada")).toMatchObject({ kind: "personal", owner: s.me });
+    expect(s.calls).not.toContain("POST /spaces");
+    fireEvent.click(button);
+    const pop = screen.getByRole("dialog", { name: "Switch space" });
+    const yours = await within(pop).findByRole("option", { name: /Your personal space/ });
+    expect(yours.getAttribute("aria-selected")).toBe("true");
+    expect(yours.getAttribute("href")).toBe(docsHref(docsRef.space("~ada")));
+    fireEvent.click(within(pop).getByRole("option", { name: /Engineering/ }));
+    expect(actions.call).toHaveBeenLastCalledWith(...opened(session, "docs.space", { ds: "ENG" }));
+  });
+
+  it("an agent (no personal space) gets its default space and no personal entry", async () => {
+    const s = docsServer();
+    s.personalOnMe = false;
+    mountColumn(docsSession("docs.home"));
+    const pop = await openSwitcher(/^Engineering: switch space/);
+    expect(within(pop).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Starred", "Team spaces", "More"]);
+    expect(within(pop).queryByText("Your personal space")).toBeNull();
+    expect(s.spaces.has("~ada")).toBe(false);
+  });
+});
+
+describe("which space, in which order", () => {
+  const space = (key: string, name: string, extra: Partial<DocSpace> = {}) => ({ key, name, kind: key.startsWith("~") ? "personal" : "team", starred: false, ...extra }) as DocSpace;
+  const list: ListOut<DocSpace> = {
+    items: [space("OPS", "Field operations"), space("OLD", "Archive", { kind: "archive" }), space("PUMP", "Pumps", { starred: true }), space("~grace", "Grace Hopper"), space("~ada", "Ada Lovelace"), space("ENG", "engineering")],
+    next_cursor: null,
+  };
+  const me = (personal: string | null, dflt: string | null = personal): Me => ({ personal_space: personal ? { id: "x", key: personal, name: "Ada", icon: null } : null, default_space_key: dflt }) as Me;
+
+  it("sortSpaces: yours, starred, then team and archive spaces by name; never another person's", () => {
+    expect(sortSpaces(list.items, "~ada").map((s) => s.key)).toEqual(["~ada", "PUMP", "OLD", "ENG", "OPS"]);
+    // Before /me: the personal space the server lists is yours. An agent: none.
+    expect(sortSpaces(list.items.filter((s) => s.key !== "~grace")).map((s) => s.key)).toEqual(["~ada", "PUMP", "OLD", "ENG", "OPS"]);
+    expect(sortSpaces(list.items, null).map((s) => s.key)).toEqual(["PUMP", "OLD", "ENG", "OPS"]);
+  });
+
+  it("pickSpace: the front view's, else yours, else your default, else the last used, else the first", () => {
+    expect(pickSpace("ENG", "OPS", me("~ada"), list)).toBe("ENG");
+    expect(pickSpace(null, "OPS", me("~ada"), list)).toBe("~ada");
+    expect(pickSpace(null, "OPS", me("~ada"), undefined)).toBe("~ada");
+    expect(pickSpace(null, "OPS", me(null, "ENG"), list)).toBe("ENG");
+    expect(pickSpace(null, "OPS", me(null, "GONE"), list)).toBe("OPS");
+    expect(pickSpace(null, null, me(null, null), list)).toBe("PUMP");
+    expect(pickSpace(null, "OPS", undefined, { items: list.items.filter((s) => s.key !== "~grace"), next_cursor: null })).toBe("~ada");
   });
 });
 

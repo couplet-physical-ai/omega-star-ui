@@ -1,7 +1,7 @@
 // Share a page or a space: its links, who has access (its own list or the one it inherits) and changes to that list,
 // each saved at once and put back with the server's reason if refused. Admins also answer requests for access here.
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { Dialog } from "@exowatt/omegastar-ui";
 import { useMe, usePage } from "../../data/hooks";
@@ -9,7 +9,7 @@ import { atLeast, type DocSpace, type Grant, type Level, type Page, type PageAcc
 import { docsRef } from "../nav";
 import { docsShortLink, docsWebLink, docsWebLinkFor } from "../links";
 import { DocsProblem, PopoverMark, Restricted, Skeleton } from "../ui";
-import { cantAdd, grantOf, refusal, refusedPrincipals, setPageAccess, setSpaceAccess, usePageAccess, useSpaceAccess, withGrant, withLevel, without, type Refusal } from "./access";
+import { cantAdd, grantOf, isPersonalKey, PERSONAL_ONLY, refusal, refusedPrincipals, setPageAccess, setSpaceAccess, usePageAccess, useSpaceAccess, withGrant, withLevel, without, type Refusal } from "./access";
 import { AskFirst, CopyLink, GrantRow, RefusalLine } from "./parts";
 import { Picker } from "./Picker";
 import { PageRequests } from "./Requests";
@@ -101,6 +101,26 @@ function Grants({ grants, editable, isYou, onLevel, onRemove, pad }: { grants: G
   );
 }
 
+/** A personal space's page or the space itself: nobody can be added, so no list to edit, just the way to share. */
+function PersonalOnly({ id, links }: { id: string; links: ReactNode }) {
+  return (
+    <>
+      <div className="dx-share-links">{links}</div>
+      <section className="dx-share-section" aria-labelledby={`who-${id}`}>
+        <h3 className="dx-share-h" id={`who-${id}`}>
+          Who has access
+        </h3>
+        <p className="dx-share-lede">
+          <span className="dx-lock" aria-hidden>
+            <Lock size={12} />
+          </span>
+          <span>{`${PERSONAL_ONLY.title} ${PERSONAL_ONLY.hint}`}</span>
+        </p>
+      </section>
+    </>
+  );
+}
+
 function Loading({ error, retry, what }: { error: unknown; retry(): void; what: string }) {
   if (error) return <DocsProblem error={error} onRetry={retry} what={what} className="dx-share-state" />;
   return <Skeleton rows={3} />;
@@ -122,6 +142,17 @@ function unrestrictQuestion(a: PageAccess, pageId: string): string {
 }
 
 function PageShare({ page }: { page: Page }) {
+  const links = (
+    <>
+      <CopyLink label="Copy link" value={docsWebLink(page.space_key, page.id)} />
+      <CopyLink label="Copy short link" value={docsShortLink(page.id)} />
+    </>
+  );
+  if (isPersonalKey(page.space_key)) return <PersonalOnly id={page.id} links={links} />;
+  return <TeamPageShare page={page} links={links} />;
+}
+
+function TeamPageShare({ page, links }: { page: Page; links: ReactNode }) {
   const q = usePageAccess(page.id);
   const a = q.data;
   const isYou = useIsYou();
@@ -133,10 +164,7 @@ function PageShare({ page }: { page: Page }) {
   const unrestrict = () => ed.run(setPageAccess(target, { restricted: false }));
   return (
     <>
-      <div className="dx-share-links">
-        <CopyLink label="Copy link" value={docsWebLink(page.space_key, page.id)} />
-        <CopyLink label="Copy short link" value={docsShortLink(page.id)} />
-      </div>
+      <div className="dx-share-links">{links}</div>
       {a?.can_manage && <Picker existing={ed.existing} onAdd={ed.onAdd} autoFocus note={a.restricted ? undefined : "Adding someone gives this page its own list, starting with everyone below."} />}
       <RefusalLine refusal={ed.problem} />
       <section className="dx-share-section" aria-labelledby={`who-${page.id}`}>
@@ -210,6 +238,12 @@ function ReadOnlyFoot({ pageId, level }: { pageId: string; level: Level }) {
 // ---------- a space ----------
 
 function SpaceShare({ space }: { space: DocSpace }) {
+  const links = <CopyLink label="Copy link" value={docsWebLinkFor(docsRef.space(space.key))} />;
+  if (space.kind === "personal" || isPersonalKey(space.key)) return <PersonalOnly id={space.key} links={links} />;
+  return <TeamSpaceShare space={space} links={links} />;
+}
+
+function TeamSpaceShare({ space, links }: { space: DocSpace; links: ReactNode }) {
   const q = useSpaceAccess(space.key);
   const a = q.data;
   const isYou = useIsYou();
@@ -217,9 +251,7 @@ function SpaceShare({ space }: { space: DocSpace }) {
   const name = space.name || "this space";
   return (
     <>
-      <div className="dx-share-links">
-        <CopyLink label="Copy link" value={docsWebLinkFor(docsRef.space(space.key))} />
-      </div>
+      <div className="dx-share-links">{links}</div>
       {a?.can_manage && <Picker existing={ed.existing} onAdd={ed.onAdd} autoFocus />}
       <RefusalLine refusal={ed.problem} />
       <section className="dx-share-section" aria-labelledby={`who-${space.key}`}>

@@ -10,6 +10,7 @@ import { useMe, usePage, useSpace, useSpaces } from "../../data/hooks";
 import { docsRef, lastDocsSpace } from "../nav";
 import { DocsProblem, problemKind, type DocsProblemKind } from "../ui";
 import { NotificationsRow } from "../notifications/Bell";
+import { useYourSpace } from "../personal";
 import { hereOf, isLit, pickSpace, sortSpaces, useOpen, type Here } from "./here";
 import { ViewRow } from "./Rows";
 import { PagesSection, RecentSection, StarredSection } from "./sections";
@@ -62,15 +63,16 @@ function useShownSpace(here: Here) {
   const spaces = useSpaces();
   const viaLink = usePage(here.kind === "docs.page" && !here.ds && here.pg ? here.pg : null);
   const frontSpace = here.ds ?? (here.pg ? (viaLink.data?.space_key ?? null) : null);
+  const mine = useYourSpace(me.data, spaces.data);
   const key = pickSpace(frontSpace, lastDocsSpace(), me.data, spaces.data);
   const one = useSpace(key);
-  const sorted = useMemo(() => sortSpaces(spaces.data?.items ?? []), [spaces.data]);
+  const sorted = useMemo(() => sortSpaces(spaces.data?.items ?? [], mine), [spaces.data, mine]);
   const space = one.data ?? sorted.find((s) => s.key === key) ?? null;
   return {
     key,
     space,
     sorted,
-    me: me.data,
+    mine,
     cold: !space && (spaces.loading || one.loading || me.loading),
     pageId: here.kind === "docs.page" && frontSpace === key ? here.pg : null,
     errors: [me.error, spaces.error, one.error],
@@ -88,7 +90,7 @@ function DocsColumn({ session, actions }: Props) {
   return (
     <>
       <div className="docs-side-top">
-        <SpaceSwitcher space={v.space} spaces={v.sorted} cold={v.cold} me={v.me} onOpen={onOpen} />
+        <SpaceSwitcher space={v.space} spaces={v.sorted} cold={v.cold} mine={v.mine} onOpen={onOpen} />
       </div>
       <div className="side-scroll docs-side">
       {offline && (

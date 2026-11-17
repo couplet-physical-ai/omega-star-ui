@@ -1,5 +1,5 @@
 // Sharing journeys on the in-memory server: add a group by its received key, optimistic changes that roll back with
-// the hint, restrict / unrestrict, ask for access, answer a request, and a space that must keep an admin.
+// the hint, restrict / unrestrict, ask for access, answer a request, a space that keeps an admin, personal spaces.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,8 @@ import { cache, docs, setDocsTransport } from "../../data/store";
 import type { SpaceTree } from "../../data/types";
 import { docsShortLink, docsWebLink } from "../links";
 import { installShareRoutes, type ShareFake } from "./fakeShare";
+import { grantOf, PERSONAL_ONLY, refusal, setPageAccess, setSpaceAccess } from "./access";
+import { ConnectError } from "../../../omega/connect";
 import { ShareDialog } from "./ShareDialog";
 import { RequestAccess } from "./RequestAccess";
 
@@ -329,6 +331,42 @@ describe("RequestAccess", () => {
     expect(await screen.findByText("Asked. The page's owners will see your request.")).toBeTruthy();
     expect(share.writes.map(({ call, body }) => ({ call, body }))).toEqual([{ call: `POST /pages/${p.id}/access-requests`, body: { level: "comment", message: "For the design review" } }]);
     expect(done).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ShareDialog: your personal space", () => {
+  const SAID = "Only you can see your personal space. Move a page to a team space to share it.";
+  const GRACE = { principal: "person:grace@exowatt.com", kind: "person", value: "grace@exowatt.com", label: "Grace Hopper" } as const;
+
+  it("a page there: only you can see it, nobody to add or restrict, and the server's refusal says the same", async () => {
+    s.addSpace("~ada", "Ada Lovelace", "admin");
+    const p = s.addPage("~ada", "Scratch notes");
+    openPage(p.id);
+    expect(screen.getByText(SAID)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy short link" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Add people/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restrict this page" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask for edit access" })).toBeNull();
+    expect(s.calls.filter((c) => c.includes("/access"))).toEqual([]);
+    // Anyone but you is refused there (409), in our words whatever the server's hint.
+    const e = await setPageAccess({ id: p.id, space_key: "~ada" }, { restricted: true, grants: [grantOf(GRACE, "view")] }).catch((x: unknown) => x);
+    expect((e as ConnectError).code).toBe("docs_personal_space_private");
+    expect(refusal(e)).toEqual(PERSONAL_ONLY);
+    expect(`${refusal(e).title} ${refusal(e).hint}`).toBe(SAID);
+    expect(share.pageAcl.has(p.id)).toBe(false);
+  });
+
+  it("the space itself: the same sentence and its link; adding someone to its list is refused", async () => {
+    const sp = s.addSpace("~ada", "Ada Lovelace", "admin");
+    render(<ShareDialog target={{ kind: "space", space: sp }} onClose={onClose} />);
+    expect(screen.getByRole("heading", { name: "Share Ada Lovelace" })).toBeTruthy();
+    expect(screen.getByText(SAID)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Add people/ })).toBeNull();
+    expect(screen.queryByLabelText(/^Access for/)).toBeNull();
+    const e = await setSpaceAccess("~ada", [grantOf({ principal: ADA, kind: "person", value: "ada@exowatt.com", label: "Ada Lovelace" }, "admin"), grantOf(GRACE, "edit")]).catch((x: unknown) => x);
+    expect(refusal(e)).toEqual(PERSONAL_ONLY);
+    expect(refusal(new ConnectError({ status: 409, code: "docs_access_stale", message: "changed", hint: "" })).title).toBe("Someone changed access while you had this open.");
   });
 });
 

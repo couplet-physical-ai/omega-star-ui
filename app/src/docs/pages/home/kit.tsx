@@ -4,7 +4,8 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKey, type MouseEvent, type ReactNode } from "react";
 import { BookOpen, X } from "lucide-react";
 import type { PageRef } from "../../../omega";
-import { useSpaces } from "../../data/hooks";
+import { useMe, useSpaces } from "../../data/hooks";
+import { isYours, listable, useYourSpace, YOUR_SPACE } from "../../shell/personal";
 import type { DocSpace, PageSummary } from "../../data/types";
 import { docsHref, isPlainClick } from "../../shell/nav";
 import { loadStatic, type DocServices, type StaticModule } from "../../shell/editorApi";
@@ -75,34 +76,36 @@ export function SpaceIcon({ icon, size = 16 }: { icon?: string | null; size?: nu
   return <BookOpen size={size} className="dx-glyph" aria-hidden />;
 }
 
-/** Team spaces first, then personal ones, each by name. */
-export const bySpaceOrder = (a: DocSpace, b: DocSpace) => Number(a.kind === "personal") - Number(b.kind === "personal") || a.name.localeCompare(b.name);
+/** Your personal space first (a list holds no one else's), then team spaces, each by name. */
+export const bySpaceOrder = (a: DocSpace, b: DocSpace) => Number(b.kind === "personal") - Number(a.kind === "personal") || a.name.localeCompare(b.name);
 
-/** The spaces you can see, by key, plus the list in directory order. */
+/** The spaces you can see (never another person's personal one), by key, plus the list in directory order; `mine`
+ * is your personal space's key (personalKeyOf). */
 export function useSpaceIndex() {
   const q = useSpaces();
+  const mine = useYourSpace(useMe().data, q.data);
   return useMemo(() => {
-    const list = [...(q.data?.items ?? [])].sort(bySpaceOrder);
-    return { list, byKey: new Map(list.map((s) => [s.key, s])), loading: q.loading, error: q.error, refresh: q.refresh };
-  }, [q.data, q.loading, q.error, q.refresh]);
+    const list = listable(q.data?.items ?? [], mine).sort(bySpaceOrder);
+    return { list, byKey: new Map(list.map((s) => [s.key, s])), mine, loading: q.loading, error: q.error, refresh: q.refresh };
+  }, [q.data, mine, q.loading, q.error, q.refresh]);
 }
 
 /** The name of a page's space: from the spaces you can see, else what the row says, else its key. */
 export const spaceNameOf = (p: Pick<PageSummary, "space_key" | "space_name">, byKey: Map<string, DocSpace>) => byKey.get(p.space_key)?.name ?? p.space_name ?? p.space_key;
 
-/** A native picker of spaces; `any` adds a first choice for "every space". */
+/** A native picker of spaces, your personal space first; `any` adds a first choice for "every space". */
 export function SpaceSelect({ value, onChange, spaces, any, label = "Space", id, className, required }: {
   value: string; onChange(v: string): void; spaces: DocSpace[]; any?: string; label?: string; id?: string; className?: string; required?: boolean;
 }) {
+  const yours = spaces.find((s) => isYours(s, undefined));
   const team = spaces.filter((s) => s.kind !== "personal");
-  const personal = spaces.filter((s) => s.kind === "personal");
   const opt = (s: DocSpace) => <option key={s.key} value={s.key}>{s.name}</option>;
   return (
     <select id={id} className={cx("field", className)} aria-label={id ? undefined : label} value={value} required={required} onChange={(e) => onChange(e.target.value)}>
       {any !== undefined && <option value="">{any}</option>}
       {!value && any === undefined && <option value="" disabled>Choose a space</option>}
-      {personal.length ? <optgroup label="Team spaces">{team.map(opt)}</optgroup> : team.map(opt)}
-      {personal.length > 0 && <optgroup label="Personal">{personal.map(opt)}</optgroup>}
+      {yours && <option value={yours.key}>{YOUR_SPACE}</option>}
+      {yours ? <optgroup label="Team spaces">{team.map(opt)}</optgroup> : team.map(opt)}
     </select>
   );
 }

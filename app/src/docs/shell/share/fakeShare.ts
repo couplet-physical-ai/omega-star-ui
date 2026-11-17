@@ -48,6 +48,7 @@ const top = (ls: (Level | null)[]): Level | null => ls.reduce<Level | null>((m, 
 const fail = (status: number, code: string, message: string, hint: string) => new ConnectError({ status, code, message, hint });
 const notFound = () => fail(404, "not_found", "Not found", "");
 const LOCKOUT = () => fail(409, "docs_acl_lockout", "This change would remove your own admin access", "Keep yourself as an admin or ask another admin.");
+const PRIVATE = () => fail(409, "docs_personal_space_private", "Personal spaces are yours alone", "Share it from a team space.");
 
 export function installShareRoutes(s: FakeDocsServer): ShareFake {
   const me = (k: string) => `person:${k}`;
@@ -146,6 +147,10 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     if (gs.some((g) => typeof g.principal !== "string" || !g.principal || !LEVELS.includes(g.level))) throw fail(400, "bad_request", "A grant needs a principal and a level", "Use a key from GET /principals.");
     return gs.map((g) => ({ principal: g.principal, level: g.level }));
   };
+  // A personal space is its owner's alone: a list naming anyone else is refused, as the server does.
+  const onlyOwner = (space: string, gs: GrantIn[]) => {
+    if (space.startsWith("~") && gs.some((g) => !g.principal.startsWith("person:") || !f.mine.includes(g.principal))) throw PRIVATE();
+  };
   const mustAdmin = (lvl: Level | null) => {
     if (!lvl) throw notFound();
     if (lvl !== "admin") throw fail(403, "docs_level_required", "Changing access needs admin", "Ask an admin of this page.");
@@ -167,6 +172,7 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     const meta = s.stored(m[1]).meta;
     const before = JSON.stringify([meta.restricted, f.pageAcl.get(m[1]) ?? null]);
     const own = b.restricted === true ? grantsOf(b) : null;
+    onlyOwner(meta.space_key, own ?? []);
     const after = pageLevel(m[1], own ?? source(m[1], false).acl);
     if (after !== "admin" && !b.force) throw LOCKOUT();
     if (own) f.pageAcl.set(m[1], own);
@@ -184,6 +190,7 @@ export function installShareRoutes(s: FakeDocsServer): ShareFake {
     mustAdmin(spaceLevel(m[1]));
     checkVersion(`space:${m[1]}`, b);
     const gs = grantsOf(b);
+    onlyOwner(m[1], gs);
     const before = JSON.stringify(f.spaceAcl.get(m[1]) ?? null);
     if (!gs.some((g) => g.level === "admin")) throw fail(409, "docs_acl_no_admin", "A space needs at least one admin", "Keep at least one admin on the space.");
     if (!f.superAdmin && levelIn(gs) !== "admin" && !b.force) throw LOCKOUT();

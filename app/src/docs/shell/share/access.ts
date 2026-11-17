@@ -148,9 +148,16 @@ export interface Refusal {
   hint: string;
 }
 
+/** A personal space is its owner's alone: the dialog says it, and a refused change (409) says it too. */
+export const PERSONAL_ONLY: Refusal = { title: "Only you can see your personal space.", hint: "Move a page to a team space to share it." };
+
+/** A personal space's key (`~ada`); team and archive keys are capitals. */
+export const isPersonalKey = (key: string | null | undefined): boolean => !!key?.startsWith("~");
+
 /** What went wrong and the way out: our words for the codes we know, else the server's message; its hint first. */
 export function refusal(error: unknown): Refusal {
   const e: ConnectError = asConnectError(error);
+  if (e.code === "docs_personal_space_private") return PERSONAL_ONLY;
   const known = Object.hasOwn(KNOWN, e.code) ? KNOWN[e.code] : undefined;
   const title = known?.[0] ?? (e.message || "That didn't save.");
   const hint = e.hint && e.hint !== title ? e.hint : (known?.[1] ?? "Try again. If it keeps happening, tell the Omega Star team.");

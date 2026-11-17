@@ -54,7 +54,8 @@ describe("Docs templates", () => {
 
     const dialog = screen.getByRole("dialog", { name: "New page from “Meeting notes”" });
     expect((within(dialog).getByRole("combobox", { name: "Space" }) as HTMLSelectElement).value).toBe("ENG");
-    expect([...within(dialog).getAllByRole("option")].map((o) => o.textContent)).toEqual(["Engineering"]);
+    // Pages go where you can edit: your personal space (made by /me), then the team spaces.
+    await waitFor(() => expect([...within(dialog).getAllByRole("option")].map((o) => o.textContent)).toEqual(["Your personal space", "Engineering"]));
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Weekly sync, Nov 13" } });
     const inside = within(dialog).getByRole("combobox", { name: "Inside" });
     fireEvent.focus(inside);
@@ -112,6 +113,8 @@ describe("Docs templates", () => {
   });
 
   it("people who admin nothing get no Create template", async () => {
+    // A person admins their personal space; an agent (no personal space) may admin nothing.
+    s.personalOnMe = false;
     s.spaces.get("ENG")!.my_level = "edit";
     render(<DocsTemplatesPage {...viewProps("docs.templates", { ds: "ENG" })} />);
     await screen.findByRole("button", { name: "Preview How-to" });

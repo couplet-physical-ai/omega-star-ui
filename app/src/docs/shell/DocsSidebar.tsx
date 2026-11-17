@@ -3,8 +3,14 @@
 
 import type { Session } from "../../omega";
 import type { Actions } from "../../shell/actions";
+import { setPersonalDocs } from "../../shell/deepLink";
 import { useDocsEvents } from "../data/hooks";
+import { personalNow } from "./personal";
 import { DocsSidebarBody } from "./sidebar/DocsSidebarBody";
+
+// Picking Docs (shell/docsMode.ts) asks this chunk for your personal space, and a bare /docs link opens it.
+export { personalSpaceKey } from "./personal";
+setPersonalDocs(personalNow);
 
 export default function DocsSidebar({ session, actions }: { session: Session; actions: Actions }) {
   useDocsEvents();
