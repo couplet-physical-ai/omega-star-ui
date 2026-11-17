@@ -3,7 +3,8 @@
 // it, one line: the profile picture from Bingo (Exowatt's people directory). Omegastar copies
 // Bingo's people without their pictures, so the desktop app connects Bingo from the Omegastar
 // sign-in on its own (a read-only Bingo key for this computer, in the keychain; no second
-// sign-in). Disconnect keeps it off until Connect Bingo.
+// sign-in). Disconnect keeps it off until Connect Bingo. The web app shows the photo Omegastar
+// synced from Bingo (/api/v1/me/photo): nothing to connect there.
 
 import { isWebDeploy } from "../../omega/platform";
 import { useOsStatus } from "../../omega/data";
@@ -76,12 +77,17 @@ function BingoPicture() {
   );
 }
 
-export function AccountSection() {
+/** The web app: Omegastar brings the photo from Bingo, so there is nothing to connect. */
+function WebPicture() {
+  return <Line title="Photo" sub="Your photo comes from Bingo, Exowatt's people directory. Change it there." />;
+}
+
+export function AccountSection({ web = isWebDeploy }: { web?: boolean } = {}) {
   return (
     <div className="set-page" aria-label="Account">
       <Card title="You" id="omegastar">
         <OmegastarAccount />
-        {!isWebDeploy && <BingoPicture />}
+        {web ? <WebPicture /> : <BingoPicture />}
       </Card>
     </div>
   );

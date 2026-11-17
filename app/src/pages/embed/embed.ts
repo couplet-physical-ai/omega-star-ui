@@ -109,6 +109,42 @@ export async function probe(url: string, timeoutMs = 2500, fetcher: typeof fetch
 }
 
 /**
+ * A browser page asking 127.0.0.1 (Chrome's Local Network Access): "granted", "denied", "prompt" (it will ask
+ * the person) or "unknown" (no such permission here: Safari, Firefox, an older Chrome, the desktop app).
+ */
+export type LocalAccess = "granted" | "denied" | "prompt" | "unknown";
+const LOCAL_ACCESS_NAMES = ["loopback-network", "local-network-access", "local-network"];
+
+export async function localAccess(perms: Pick<Permissions, "query"> | undefined = globalThis.navigator?.permissions): Promise<LocalAccess> {
+  for (const name of perms ? LOCAL_ACCESS_NAMES : []) {
+    try {
+      const { state } = await perms!.query({ name } as unknown as PermissionDescriptor);
+      if (state === "granted" || state === "denied" || state === "prompt") return state;
+    } catch {
+      // not a permission this browser knows: try the next name
+    }
+  }
+  return "unknown";
+}
+
+/** How long a probe waits: long enough to answer the browser's "allow access to apps on this device?". */
+export const probeWait = (access: LocalAccess) => (access === "prompt" ? 60_000 : 2500);
+
+/**
+ * Is a local server up, as this page can see it? In a browser, Local Network Access may already be refused
+ * ("blocked") or about to be asked (`onAsk`, and a longer wait for the answer); the desktop app just probes.
+ */
+export async function lookLocal(url: string, browser: boolean, onAsk?: () => void, check = { access: localAccess, probe }): Promise<"up" | "down" | "blocked"> {
+  const access = browser ? await check.access() : "unknown";
+  if (access === "denied") return "blocked";
+  if (access === "prompt") onAsk?.();
+  return (await check.probe(url, probeWait(access))) ? "up" : "down";
+}
+
+/** For a framed page on 127.0.0.1 in a browser: the frame may reach this device (Local Network Access). */
+export const LOCAL_FRAME_ALLOW = "local-network-access; local-network; loopback-network";
+
+/**
  * Sites known to refuse being framed by Omega Star: every *.apps.exowatt.com app sends
  * X-Frame-Options SAMEORIGIN and a frame-ancestors list without us. A browser shows them blank.
  */

@@ -67,6 +67,7 @@
   border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); user-select: text;
 }
 .embed-cmd code { color: var(--ink); font-size: var(--fs-sm); }
+.embed-note { margin: 0; max-width: 560px; color: var(--ink-2); font-size: var(--fs-sm); text-align: center; }
 .embed-copy { flex: none; height: 24px; font-size: var(--fs-sm); }
 
 /* No app (an old app tab): one line, then the other apps as a quiet row (they open outside). */

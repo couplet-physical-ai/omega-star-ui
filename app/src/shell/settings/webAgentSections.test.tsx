@@ -48,14 +48,15 @@ afterEach(() => {
 });
 
 describe("the web build's settings", () => {
-  it("registers Intelligence, Agents and Jev; Connections stays desktop-only", async () => {
+  it("registers Intelligence, Agents, Jev and Connections; Cloud stays desktop-only", async () => {
     vi.resetModules();
     vi.stubEnv("MODE", "web");
     const { extensions } = await import("../extensions");
     await import("./index");
     const ids = extensions.sections.map((s) => s.id);
     expect(ids).toEqual(expect.arrayContaining(["intelligence", "agents", "jev"]));
-    expect(ids).not.toContain("connections");
+    expect(ids).toContain("connections");
+    expect(ids).not.toContain("cloud");
     expect(extensions.sections.find((s) => s.id === "intelligence")!.blurb).not.toMatch(/Anthropic key/);
   });
 

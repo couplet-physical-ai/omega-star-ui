@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { omega, type Settings } from "../../omega";
 import { ARCHIVE_AFTER, type ArchiveAfter } from "../../omega/settings";
-import { keys as shortcut } from "../../ui/human";
+import { shownKeys } from "../browserKeys";
 import { Line } from "./Card";
 
 const LABEL: Record<ArchiveAfter, string> = { "12h": "12 hours", "24h": "24 hours", "48h": "48 hours", "7d": "7 days", never: "Never" };
@@ -22,7 +22,7 @@ export function RecentLine() {
   }, []);
   const value = settings?.tabs.archiveAfter ?? "24h";
   return (
-    <Line title="Clear Recent after" labelFor="tabs-archive" sub={`Unvisited records drop off; ${shortcut("mod+shift+t")} brings one back`}>
+    <Line title="Clear Recent after" labelFor="tabs-archive" sub={`Unvisited records drop off; ${shownKeys("mod+shift+t")} brings one back`}>
       <select
         id="tabs-archive"
         className="field"

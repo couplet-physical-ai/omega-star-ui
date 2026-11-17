@@ -19,7 +19,7 @@ import { PluginsSection } from "../../platform/plugins/PluginsSection";
 
 registerSettingsSection({
   id: "account", aliases: ["bingo", "signin", "profile", "omegastar"], title: "Account", group: "General", order: 0, icon: UserRound, component: AccountSection,
-  blurb: isWebDeploy ? "Who is signed in, and whether your data is up to date." : "Who is signed in, whether your data is up to date, and your photo from Bingo.",
+  blurb: isWebDeploy ? "Who is signed in, your photo from Bingo, and whether your data is up to date." : "Who is signed in, whether your data is up to date, and your photo from Bingo.",
   keywords: ["account", "sign in", "sign out", "log in", "google", "sso", "exowatt", "bingo", "profile", "picture", "avatar", "omegastar", "sync", "mirror", "clear cache"],
 });
 registerSettingsSection({

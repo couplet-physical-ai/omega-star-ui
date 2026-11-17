@@ -3,7 +3,8 @@
 // `app` is legacy (old sessions, agents): it still renders, but never offers to browse (no address, no app grid).
 // On the desktop a remote app is a native webview (signed in like a web tab), so apps that refuse frames
 // still show; a local server (the EMU twin) stays in a frame. In a browser, apps known to refuse frames
-// get one line and a button instead. Rules: DESIGN.md §5 (tool pages: emu.twin, emu.global).
+// get one line and a button instead, and the twin on 127.0.0.1 needs the browser's leave to reach
+// this device (Local Network Access). Rules: DESIGN.md §5 (tool pages: emu.twin, emu.global).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ExternalLink, LoaderCircle, MoreHorizontal, X } from "lucide-react";
@@ -19,13 +20,13 @@ import type { PageProps } from "../types";
 import { useTabApi } from "../../omega/bridge";
 import { webtabs } from "../web/webtab";
 import { useWebview } from "../web/useWebview";
-import { errorDocument, FLEET_OVERVIEW_URL, hostOf, inspectFrame, isEmuFleetService, isLocalUrl, normalizeUrl, openInWindow, probe, refusesFraming, resolveTarget } from "./embed";
+import { errorDocument, FLEET_OVERVIEW_URL, hostOf, inspectFrame, isEmuFleetService, isLocalUrl, LOCAL_FRAME_ALLOW, lookLocal, normalizeUrl, openInWindow, refusesFraming, resolveTarget } from "./embed";
 import "./EmbedPage.css";
 
-type Phase = "probing" | "down" | "loading" | "loaded" | "refused" | "unreachable" | "http";
+type Phase = "probing" | "down" | "blocked" | "loading" | "loaded" | "refused" | "unreachable" | "http";
 
 /** embed_info's documented phases: every "won't show here" state reads as refused. */
-const TOOL_PHASE: Record<Phase, string> = { probing: "probing", down: "down", loading: "loading", loaded: "loaded", refused: "refused", unreachable: "refused", http: "refused" };
+const TOOL_PHASE: Record<Phase, string> = { probing: "probing", down: "down", blocked: "down", loading: "loading", loaded: "loaded", refused: "refused", unreachable: "refused", http: "refused" };
 
 /** How long a page may take before we say it isn't answering. */
 export const LOAD_TIMEOUT_MS = 15000;
@@ -97,6 +98,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
   const [phase, setPhase] = useState<Phase>(mode === "card" ? "refused" : local ? "probing" : "loading");
   const [httpCode, setHttpCode] = useState(0);
   const [slow, setSlow] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [editing, setEditing] = useState(canEdit && !url);
   const [draft, setDraft] = useState(url);
@@ -131,10 +133,12 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
     };
     if (local) {
       setPhase("probing");
-      probe(url).then((up) => {
+      setAsking(false);
+      lookLocal(url, !isDesktop, () => !dead && setAsking(true)).then((seen) => {
         if (dead) return;
-        if (up) start();
-        else setPhase("down");
+        setAsking(false);
+        if (seen === "up") start();
+        else setPhase(seen);
       });
     } else start();
     return () => {
@@ -171,7 +175,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
 
   // A local server that isn't running: look again now and then while the tab is on screen.
   useEffect(() => {
-    if (phase !== "down" || !visible) return;
+    if ((phase !== "down" && phase !== "blocked") || !visible) return;
     const t = setInterval(() => setNonce((n) => n + 1), DOWN_RETRY_MS);
     return () => clearInterval(t);
   }, [phase, visible]);
@@ -300,13 +304,14 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
             src={url}
             title={title}
             onLoad={onLoad}
-            allow="clipboard-read; clipboard-write; fullscreen; xr-spatial-tracking"
+            allow={`clipboard-read; clipboard-write; fullscreen; xr-spatial-tracking${local && !isDesktop ? `; ${LOCAL_FRAME_ALLOW}` : ""}`}
           />
         )}
         {url && (phase === "probing" || (phase === "loading" && mode === "frame")) && (
           <div className="embed-status" role="status" aria-live="polite">
             <LoaderCircle className="embed-spin" aria-hidden />
             <span>{phase === "probing" ? `Looking for ${name}…` : `Opening ${name}…`}</span>
+            {asking && phase === "probing" && <span className="embed-slow">Your browser may ask to let Omega Star reach apps on this device. Choose Allow.</span>}
             {slow && phase === "loading" && (
               <span className="embed-slow">
                 Taking a while?{" "}
@@ -331,9 +336,16 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
         {url && phase === "down" && (
           <Cover>
             <ErrorLine onRetry={reload}>
-              {isEmuTwin ? "The site twin isn't running" : `Nothing is answering at ${hostOf(url)}`}
+              {downLine(isEmuTwin, url)}
               {isEmuTwin && <Command text="emu-server" what={`Start it on ${thisComputer()} with this command, then Retry.`} />}
             </ErrorLine>
+            {!isDesktop && <p className="embed-note">When your browser asks to let Omega Star reach apps on this device, choose Allow.</p>}
+          </Cover>
+        )}
+        {url && phase === "blocked" && (
+          <Cover>
+            <ErrorLine onRetry={reload}>This browser doesn't let Omega Star reach apps on this device</ErrorLine>
+            <p className="embed-note">Allow local network access for this site (the icon left of the address), then Retry.</p>
           </Cover>
         )}
         {url && phase === "refused" && emuApp && (
@@ -382,6 +394,12 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
       </div>
     </FlowPage>
   );
+}
+
+/** A local server that didn't answer; in a browser the browser may also have kept us from asking. */
+function downLine(isEmuTwin: boolean, url: string): string {
+  const what = isEmuTwin ? "The site twin isn't running" : `Nothing is answering at ${hostOf(url)}`;
+  return isDesktop ? what : `${what}, or this browser didn't let Omega Star reach it`;
 }
 
 function httpTitle(title: string, code: number): string {

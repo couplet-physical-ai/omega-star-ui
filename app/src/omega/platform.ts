@@ -1,14 +1,15 @@
 // Where this build runs. `npm run build:web` (vite --mode web) makes the production web app the
 // Omegastar server serves at /app/ (same origin as /api/v1, signed in by its SSO cookie). It has
-// no Rust and no site network: Commission scans through the site relay; the EMU twins and Orb are left out.
+// no Rust and no site network: Commission scans through the site relay; Orb (a local CLI) is left out.
+// The EMU pages stay: the site twin is framed from this computer (127.0.0.1), EMU Global shows its card.
 
 import type { Catalog } from "./types";
 
 /** The production web build (served at /app/), not the desktop app or `npm run dev:web`. */
 export const isWebDeploy = import.meta.env.MODE === "web";
 
-/** Page kinds the web build leaves out: the EMU twins and Orb (a local CLI). */
-export const WEB_HIDDEN_KINDS: ReadonlySet<string> = new Set(["emu.twin", "emu.global", "orb.studio"]);
+/** Page kinds the web build leaves out: Orb (local OrbLang files and the local `orb` CLI). */
+export const WEB_HIDDEN_KINDS: ReadonlySet<string> = new Set(["orb.studio"]);
 
 /** True for a page kind this build doesn't have. */
 export const isHiddenKind = (kind: string) => isWebDeploy && WEB_HIDDEN_KINDS.has(kind);

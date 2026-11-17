@@ -9,6 +9,8 @@ import { Stage } from "./Stage";
 import { PanelLeft } from "lucide-react";
 import { activeSpace, isMac, orderedTabs, useSession } from "./session";
 import { keys as shortcut } from "../ui/human";
+import { inBrowser, shownKeys, twinOf } from "./browserKeys";
+import "./fullscreen"; // View › Enter Full Screen in a browser (⌘K, ⌃⌘F)
 import { tabTitleFor, useTabTitle } from "./tabTitle";
 import { TabGlyph } from "./Favicon";
 import { openNav, spaceNav, visibleSpaces } from "./nav";
@@ -260,8 +262,18 @@ export function App() {
       }
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const k = e.key.toLowerCase();
+      // In a browser, ⌥ + the key stands in for the chords the browser keeps (./browserKeys.ts).
+      const twin = inBrowser ? twinOf(e) : null;
+      const stepTab = (dir: 1 | -1) => {
+        const i = cur ? tabs.indexOf(cur) : -1;
+        if (tabs.length) call("tab_select", { id: tabs[(i + dir + tabs.length) % tabs.length] });
+      };
       let handled = true;
-      if (mod && !e.shiftKey && !e.altKey && k === "t") setPalette("open");
+      if (twin === "palette") setPalette("open");
+      else if (twin === "reopen") call("tab_reopen", {});
+      else if (twin === "close") cur && call("tab_close", { id: cur });
+      else if (twin) stepTab(twin === "next" ? 1 : -1);
+      else if (mod && !e.shiftKey && !e.altKey && k === "t") setPalette("open");
       else if (mod && !e.shiftKey && k === "l") setPalette("open");
       else if (mod && !e.shiftKey && k === "k") setPalette("switch");
       else if (mod && e.shiftKey && k === "t") call("tab_reopen", {});
@@ -282,10 +294,8 @@ export function App() {
       } else if (e.ctrlKey && e.altKey && /^Digit[1-9]$/.test(e.code)) {
         const s = spaces[Number(e.code.slice(5)) - 1];
         if (s) openNav(session, call, "space.home", s.id);
-      } else if (e.ctrlKey && e.key === "Tab" && tabs.length) {
-        const i = cur ? tabs.indexOf(cur) : -1;
-        call("tab_select", { id: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length] });
-      } else if (e.ctrlKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      } else if (e.ctrlKey && e.key === "Tab" && tabs.length) stepTab(e.shiftKey ? -1 : 1);
+      else if (e.ctrlKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         // From a hidden space (not in the cycle) → the first, ← the last.
         const step = e.key === "ArrowLeft" ? -1 : 1;
         const at = si < 0 ? (step > 0 ? 0 : spaces.length - 1) : (si + step + spaces.length) % spaces.length;
@@ -346,7 +356,7 @@ export function App() {
     const K = shortcut;
     return [
       ...sessionCommands(session, call),
-      { id: "cmd:reopen", title: "Reopen what you just closed", keys: K("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
+      { id: "cmd:reopen", title: "Reopen what you just closed", keys: shownKeys("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
       { id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) },
       ...(sp.split
         ? [{ id: "cmd:unsplit", title: "Close the split", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => call("split_set", { space: sp.id }) } as Command]

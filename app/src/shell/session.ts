@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { omega, type Op, type OpArgs, type Session, type Space, type Tab } from "../omega";
+import { isMac as macPlatform } from "../ui/human/helpers";
 
 /** The session, kept current from the "session" event (UI and agent changes alike). */
 export function useSession() {
@@ -100,5 +101,6 @@ export const activeTab = (s: Session): Tab | null => {
 export const orderedTabs = (s: Session, sp: Space): Tab[] =>
   [...sp.pinned, ...sp.tabs].map((id) => s.tabsById[id]).filter(Boolean);
 
-export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+/** One answer for the whole window (ui/human's isMac): the keys the shell acts on and the labels it shows agree. */
+export const isMac = macPlatform();
 export const modKey = isMac ? "⌘" : "Ctrl+";

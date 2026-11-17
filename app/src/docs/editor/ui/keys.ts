@@ -1,5 +1,7 @@
 // Platform-aware shortcut labels: "Mod-Shift-m" → "⌘⇧M" on macOS, "Ctrl+Shift+M" elsewhere.
-export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+import { isMac as macPlatform } from "../../../ui/human/helpers";
+
+export const isMac = macPlatform();
 
 const MAC: Record<string, string> = { Mod: "⌘", Meta: "⌘", Ctrl: "⌃", Control: "⌃", Alt: "⌥", Shift: "⇧" };
 const PC: Record<string, string> = { Mod: "Ctrl", Meta: "Win", Ctrl: "Ctrl", Control: "Ctrl", Alt: "Alt", Shift: "Shift" };

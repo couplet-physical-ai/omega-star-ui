@@ -263,9 +263,13 @@ describe("words", () => {
   });
 
   it("shortcuts follow the platform", () => {
-    expect(comboText("mod+t", true)).toBe("⌘T");
-    expect(comboText("mod+t", false)).toBe("Ctrl+T");
+    expect(comboText("mod+t", true, false)).toBe("⌘T");
+    expect(comboText("mod+t", false, false)).toBe("Ctrl+T");
     expect(comboText("mod+1|mod+9", true)).toBe("⌘1 … ⌘9");
+    // A browser keeps ⌘T, ⌘W, ⌘⇧T and Ctrl+Tab: their ⌥ twins are shown there.
+    expect(comboText("mod+t|mod+l", true, true)).toBe("⌥T / ⌘L");
+    expect(comboText("ctrl+tab|ctrl+shift+tab", false, true)).toBe("Alt+↓ / Alt+↑");
+    expect(comboText("mod+w", false, false)).toBe("Ctrl+W");
   });
 });
 

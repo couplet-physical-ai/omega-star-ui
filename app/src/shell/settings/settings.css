@@ -114,6 +114,7 @@
 .cx .cx-coord .field { width: 100%; }
 .cx .cx-test { margin: -2px 0 8px; }
 .cx .cx-hint { display: block; margin-top: 2px; color: var(--ink-2); }
+.cx .cx-bad { color: var(--bad); font-size: var(--fs-sm); }
 .settings-dialog input[type="range"], .settings-dialog input[type="checkbox"] { accent-color: var(--accent); }
 
 /* Settings › Account */

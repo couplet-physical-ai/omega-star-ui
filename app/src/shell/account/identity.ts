@@ -1,12 +1,13 @@
 // The one identity the shell shows: whoever is signed in to Omegastar (its Exowatt Google SSO,
-// the app's gate). Omegastar has no pictures (its people rows are copied from Bingo without
-// them), so Bingo's is used: Rust connects Bingo from the Omegastar sign-in on its own (no window,
-// no second sign-in) and reads that same email's person; until then (or offline the first time)
-// the avatar is initials on one fixed colour. "Open Bingo profile" goes to the person's Bingo
+// the app's gate). The desktop app shows Bingo's picture: Rust connects Bingo from the Omegastar
+// sign-in on its own (no window, no second sign-in) and reads that same email's person. The web app
+// has no Bingo connection: Omegastar serves the photo it synced from Bingo (GET /api/v1/me/photo).
+// Until then (none, or offline the first time) the avatar is initials on one fixed colour. "Open Bingo profile" goes to the person's Bingo
 // page: from the connected Bingo profile, else the mirrored people row's bingo_id, else Bingo's
 // directory searched by email.
 
 import { useMemo } from "react";
+import { isWebDeploy } from "../../omega/platform";
 import { useOsStatus, useRow, type OsStatus, type Person } from "../../omega/data";
 import { BINGO_URL, type AccountStatus } from "./api";
 import { useAccount } from "./state";
@@ -16,7 +17,7 @@ export interface Identity {
   signedIn: boolean;
   name: string | null;
   email: string | null;
-  /** From Bingo, only when it is connected for this same email. */
+  /** From Bingo: connected for this same email (desktop), or Omegastar's copy of it (web). */
   picture: string | null;
   /** The person's Bingo page (or Bingo's directory searched by their email). */
   profileUrl: string | null;
@@ -31,8 +32,11 @@ const norm = (e: string | null | undefined) => (e ?? "").trim().toLowerCase();
 
 export const sameEmail = (a: string | null | undefined, b: string | null | undefined) => !!norm(a) && norm(a) === norm(b);
 
+/** The web app's photo: Omegastar's, on this origin (a 404 without one leaves initials). */
+export const WEB_PHOTO_URL = "/api/v1/me/photo";
+
 /** The identity from Omegastar's status, its mirrored people row and Bingo's (optional) profile. */
-export function identityOf(status: OsStatus, person: Person | null, bingo: AccountStatus): Identity {
+export function identityOf(status: OsStatus, person: Person | null, bingo: AccountStatus, web = isWebDeploy): Identity {
   const acct = status.signedIn ? status.account : null;
   if (!acct) return { signedIn: false, name: null, email: null, picture: null, profileUrl: null, bingoLinked: false, named: false, status };
   const email = acct.email || person?.email || null;
@@ -42,7 +46,7 @@ export function identityOf(status: OsStatus, person: Person | null, bingo: Accou
   const profileUrl =
     (bingoLinked && bingo.profileUrl) ||
     (person?.bingo_id ? `${base}/people/${encodeURIComponent(person.bingo_id)}` : email ? `${base}/?q=${encodeURIComponent(email)}` : null);
-  return { signedIn: true, name, email, picture: bingoLinked ? bingo.picture : null, profileUrl, bingoLinked, named: !!(person?.name || acct.name), status };
+  return { signedIn: true, name, email, picture: bingoLinked ? bingo.picture : web ? WEB_PHOTO_URL : null, profileUrl, bingoLinked, named: !!(person?.name || acct.name), status };
 }
 
 export function useIdentity(): Identity {

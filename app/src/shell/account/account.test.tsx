@@ -70,6 +70,11 @@ describe("identityOf", () => {
     expect(me.picture).toMatch(/^data:image\//);
     expect(me.profileUrl).toBe("https://bingo.apps.exowatt.com/people/x");
   });
+  it("the web app: Omegastar's own copy of the Bingo photo, on this origin (Bingo itself never connects there)", () => {
+    expect(identityOf(os, ADA, SIGNED_OUT, true)).toMatchObject({ picture: "/api/v1/me/photo", bingoLinked: false });
+    expect(identityOf(OS_SIGNED_OUT, null, SIGNED_OUT, true).picture).toBeNull();
+    expect(identityOf(os, ADA, SIGNED_OUT, false).picture).toBeNull();
+  });
   it("Bingo connected as someone else: not their picture", () => {
     const me = identityOf(os, ADA, bingo({ email: "crijock@exowatt.com", name: "Collin Rijock" }));
     expect(me).toMatchObject({ name: "Ada Lovelace", picture: null, bingoLinked: false, profileUrl: "https://bingo.apps.exowatt.com/people/b-ada" });
@@ -146,6 +151,15 @@ describe("AccountRow", () => {
 });
 
 describe("Settings › Account", () => {
+  it("in the web app: the photo comes from Bingo through Omegastar, with nothing to connect", async () => {
+    setup();
+    render(<AccountSection web />);
+    expect(await screen.findByText("Ada Lovelace")).toBeTruthy();
+    expect(screen.getByText(/Your photo comes from Bingo/)).toBeTruthy();
+    expect(screen.queryByText("Photo from Bingo")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Connect Bingo|Disconnect|Check now/ })).toBeNull();
+  });
+
   it("one account, Omegastar's: who, Open Bingo profile; Bingo only as an optional picture", async () => {
     setup();
     act(() => __setAccountForTest({ ...SIGNED_OUT }, true)); // a fake can connect

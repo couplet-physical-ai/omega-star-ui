@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { createPortal } from "react-dom";
 import { ChevronRight } from "lucide-react";
 import type { Session, Tab } from "../omega";
-import { keys as shortcut } from "../ui/human";
 import { COPY_LINK_KEYS } from "./share/keys";
+import { shownKeys } from "./browserKeys";
 import { Icon } from "./Icon";
 import { activeSpace } from "./session";
 import type { Actions } from "./actions";
@@ -183,7 +183,7 @@ export function rowMenu(session: Session, tab: Tab, actions: Actions, closable: 
     ? [{ label: "Copy link", icon: "link", keys: sp.activeTab === tab.id ? COPY_LINK_KEYS : undefined, run: () => void copyViewLink({ page: tab.page, space: sp.id }) }]
     : [];
   // Not red: a closed record comes back with ⌘⇧T.
-  const close: MenuItem[] = closable ? [{ label: "Close", icon: "x", keys: sp.activeTab === tab.id ? shortcut("mod+w") : undefined, run: () => actions.call("tab_close", { id: tab.id }) }] : [];
+  const close: MenuItem[] = closable ? [{ label: "Close", icon: "x", keys: sp.activeTab === tab.id ? shownKeys("mod+w") : undefined, run: () => actions.call("tab_close", { id: tab.id }) }] : [];
   return [...copy, ...close];
 }
 

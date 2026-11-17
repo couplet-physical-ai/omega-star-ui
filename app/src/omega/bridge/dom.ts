@@ -15,6 +15,7 @@
 
 import { nextFrame as frameOrTimer } from "./frame";
 import type { PageOpContext, registerPageOp } from "./index";
+import { isMac } from "../../ui/human/helpers";
 
 type Args = Record<string, unknown>;
 type Win = Window & typeof globalThis;
@@ -741,7 +742,6 @@ interface Mods {
   altKey: boolean;
 }
 
-const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 function modsOf(list: unknown): Mods {
   const m: Mods = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };

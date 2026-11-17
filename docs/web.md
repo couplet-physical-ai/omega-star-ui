@@ -38,13 +38,14 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
 
 | File | What it does for the web build |
 |---|---|
-| `src/omega/platform.ts` | Defines `isWebDeploy` (`import.meta.env.MODE === "web"`), `WEB_HIDDEN_KINDS`, `webCatalog()` and `asset()` (public files under the `/app/` base). **Start here.** |
+| `src/omega/platform.ts` | Defines `isWebDeploy` (`import.meta.env.MODE === "web"`), `WEB_HIDDEN_KINDS` (Orb only), `webCatalog()` and `asset()` (public files under the `/app/` base). **Start here.** |
 | `vite.config.ts`, `webBuild.ts` | In `--mode web` only: base `/app/`, output `dist-web/`, plus `release.json`, `manifest.webmanifest` and `sw.js` (see [Offline and the installed window](#offline-and-the-installed-window)). The desktop build is unchanged (base `/`, `dist/`). |
 | `src/omega/data/web.ts`, `client.ts` | In the web build, the data backend uses same-origin `/api/v1`. At boot it reads `GET /api/v1/auth/me`; a 401 means signed out. Sign-in goes to `/auth/login?next=<page>`, sign-out to `POST /auth/logout` then a reload. The `/sync/changes` long-poll loop is the same as on desktop. |
 | `src/omega/connect.ts` | `request("omegastar", …)` is a same-origin fetch. `"site-ems"` still answers `needs_desktop`. |
 | `src/shell/AppGate.tsx` | The required sign-in. `SSO_VIAS` includes `"session"`, which is what `/auth/me` reports for the web build's cookie. **Removing it locks every web user out.** |
 | `src/pages/registry.ts`, `pages/tools.ts`, `pages/home/*` | Hidden page kinds are not registered, so a stored tab of one shows "Can't open". Their page tools and links are gone too. |
-| `src/shell/settings/*`, `WebAccountSection.tsx` | Settings sections that only make sense on desktop are hidden. Account shows the Omegastar person. |
+| `src/shell/settings/*` | Settings sections that only make sense on desktop are hidden. Account shows the Omegastar person and their photo (`GET /api/v1/me/photo`); Connections shows this server, the site relay and Scans. |
+| `src/shell/browserKeys.ts` | The ⌥ (Alt) twins of the shortcuts browsers keep (see [Keys](#keys)). |
 
 ## Offline and the installed window
 
@@ -169,27 +170,54 @@ The Commission page's **iPad** button shows a code for `/app/?open=deploy.commis
 survives the sign-in redirect and opens the page with the camera on. At a glance, Sites and Unit
 follow `/sync/changes` while on screen, so every scan and enrollment shows up without Refresh.
 
+## Keys
+
+Browsers keep some chords for themselves and never hand them to a page: ⌘/Ctrl+T, ⌘/Ctrl+⇧T, ⌘/Ctrl+W,
+Ctrl+Tab and Ctrl+⇧Tab (also ⌘N, ⌘⇧N, ⌘⇧W and ⌘Q, which Omega Star doesn't use). In a browser each
+Omega Star shortcut on one of them has a twin that gets through, `src/shell/browserKeys.ts`:
+
+| Desktop app | In a browser (also) | What |
+|---|---|---|
+| ⌘T (and ⌘L) | ⌥T | Search to open a page, record or app |
+| ⌘⇧T | ⌥⇧T | Reopen what you just closed |
+| ⌘W | ⌥W | Close the page in front |
+| Ctrl+Tab / Ctrl+⇧Tab | ⌥↓ / ⌥↑ | Next / previous open page |
+| View › Enter Full Screen (⌃⌘F) | ⌃⌘F, or "Enter full screen" in ⌘K (off the Mac: F11) | The Fullscreen API on the page |
+
+- Twins are read by `e.code` (⌥T types "†" on a Mac) and only outside text fields and editors, where ⌥
+  types characters and ⌥↑/↓ move the caret. ⌃⌥ (spaces), Docs' ⌥←/→ (off the Mac) and the Docs tree's
+  ⌥⇧↑/↓ are untouched. The original chords still work wherever the browser passes them on.
+- The build shows its own keys: Settings › Keyboard, ⌘K hints, menus and tooltips use `shownKeys()`.
+- Mac or not is one answer for the whole window (`isMac` in `ui/human`: `userAgentData.platform`, then
+  `navigator.platform`, then the user agent), so the keys acted on and the labels shown agree.
+
 ## What the web build leaves out (and why)
 
 | Left out | Why |
 |---|---|
-| EMU twin (`emu.twin`), EMU Global (`emu.global`) | Part of the EMS stack, kept out with it |
-| Orb (`orb.studio`) | Runs the local `orb` CLI on folders on disk |
+| Orb (`orb.studio`) | Edits local OrbLang folders and runs the local `orb` CLI; a stored tab says "opens in the desktop app" |
 | The local MCP server, `mcp.json` servers | They run on the desktop; outside agents use Omegastar's `/mcp` (Settings › Agents) |
 | Your own Anthropic key | It would have to live in the page's storage; the pane uses Exowatt's access |
 | In-app updates, macOS glass, window controls | Desktop-only by nature |
-| Connections and other key/desktop settings | Nothing to configure: the browser uses the SSO session |
+| A direct site EMS connection (Settings › Connections › Site EMS) | Needs the site network and its own certificate; the site relay does it (Commission on the web) |
 
 The agent pane (⌘E / Ctrl+E), Ask about this page (⌘⇧E), the driver pill and Jev work on the web:
 see [agents.md › In the web app](agents.md#in-the-web-app). ⌥⌘J opens Chrome's DevTools console
 instead, so Agent activity is in the ⌘K palette.
+
+The EMU pages are in the web build. **Site in 3D** (`emu.twin`) frames the person's own twin at
+`http://127.0.0.1:8810/` exactly as the desktop app does: 127.0.0.1 is a trustworthy origin, so an https page
+may frame and probe it. Chrome's Local Network Access asks the person once to let Omega Star reach apps on this
+device (the page says to choose Allow); refused, the page says how to allow it. A browser that blocks the
+request without asking reads "isn't running, or this browser didn't let Omega Star reach it".
+**Fleet in 3D** (`emu.global`) shows the same card as the desktop app (EMU desktop, or the fleet overview).
 
 To hide another page kind on the web, add it to `WEB_HIDDEN_KINDS` in `src/omega/platform.ts`. To
 hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.test.ts`.
 
 **Known rough edges:**
 
-- The palette's Ctrl/⌘+T and W don't work in the browser, because the browser keeps those keys.
+- ⌘T, ⌘W, ⌘⇧T and Ctrl+Tab are the browser's: use their ⌥ twins ([Keys](#keys)).
 - Local files go through the browser's pickers. CAD viewer: pick a `.gltf` together with its `.bin`
   and textures (or drop them, or a folder); a `.gltf` opened alone asks for its folder
   (`showDirectoryPicker()`, else `<input webkitdirectory>`). Workbooks open and save with

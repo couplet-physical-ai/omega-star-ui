@@ -4,7 +4,7 @@ import { catalog } from "../../omega";
 import type { Tab } from "../../omega/types";
 import type { PageProps } from "../types";
 import EmbedPage, { DOWN_RETRY_MS, LOAD_TIMEOUT_MS, SLOW_MS } from "./EmbedPage";
-import { errorDocument, inspectFrame, isLocalUrl, normalizeUrl, probe, refusesFraming, resolveTarget } from "./embed";
+import { errorDocument, inspectFrame, isLocalUrl, localAccess, lookLocal, normalizeUrl, probe, refusesFraming, resolveTarget } from "./embed";
 
 describe("resolveTarget", () => {
   it("finds an app by id", () => {
@@ -48,6 +48,23 @@ describe("urls", () => {
     expect(await probe("http://127.0.0.1:8810/", 100, ok)).toBe(true);
     expect(ok.mock.calls[0][1]).toMatchObject({ mode: "no-cors" });
     expect(await probe("http://127.0.0.1:8810/", 100, vi.fn().mockRejectedValue(new TypeError("refused")))).toBe(false);
+  });
+  it("reads the browser's local network permission, and waits for the person's answer when it will ask", async () => {
+    const perms = (state: string | null) => ({ query: vi.fn(async ({ name }: { name: string }) => (state && name === "local-network-access" ? { state } : Promise.reject(new TypeError(name)))) });
+    expect(await localAccess(perms("denied") as never)).toBe("denied");
+    expect(await localAccess(perms(null) as never)).toBe("unknown");
+    expect(await localAccess(undefined)).toBe("unknown");
+    const up = vi.fn().mockResolvedValue(true);
+    const ask = vi.fn();
+    expect(await lookLocal("http://127.0.0.1:8810/", true, ask, { access: async () => "denied", probe: up })).toBe("blocked");
+    expect(up).not.toHaveBeenCalled();
+    expect(await lookLocal("http://127.0.0.1:8810/", true, ask, { access: async () => "prompt", probe: up })).toBe("up");
+    expect(ask).toHaveBeenCalledOnce();
+    expect(up.mock.calls[0][1]).toBe(60_000);
+    // The desktop app never asks the browser's permission.
+    const access = vi.fn();
+    expect(await lookLocal("http://127.0.0.1:8810/", false, ask, { access, probe: vi.fn().mockResolvedValue(false) })).toBe("down");
+    expect(access).not.toHaveBeenCalled();
   });
   it("knows which hosts refuse to be framed", () => {
     expect(refusesFraming("https://gate.apps.exowatt.com/")).toBe(true);
@@ -176,7 +193,9 @@ describe("EmbedPage", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("connection refused"));
     render(<EmbedPage {...props("emu.twin", {}, "EMU site twin")} />);
-    await waitFor(() => expect(screen.getByText("The site twin isn't running")).toBeTruthy());
+    // A browser (this test): the browser itself may have kept the page from asking.
+    await waitFor(() => expect(screen.getByText("The site twin isn't running, or this browser didn't let Omega Star reach it")).toBeTruthy());
+    expect(screen.getByText(/When your browser asks to let Omega Star reach apps on this device, choose Allow/)).toBeTruthy();
     expect(screen.getByText("emu-server")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
     expect(screen.getByText("emu-server").closest(".embed-cmd")?.getAttribute("title")).toBe("Start it on this computer with this command, then Retry.");
@@ -193,10 +212,35 @@ describe("EmbedPage", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
     const { container } = render(<EmbedPage {...props("emu.twin", {}, "EMU site twin")} />);
     await waitFor(() => expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://127.0.0.1:8810/"));
+    // From an https page the frame on 127.0.0.1 is delegated the browser's local network permission.
+    expect(container.querySelector("iframe")?.getAttribute("allow")).toContain("local-network-access");
     expect(container.querySelector(".f-page.is-tool .embed-body > iframe")).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Reload", "Edit address…"]);
+  });
+
+  it("in a browser that refused local network access: says so and how to allow it, never a frame", async () => {
+    const query = vi.fn(async () => ({ state: "denied" }));
+    vi.stubGlobal("navigator", { ...navigator, permissions: { query } });
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null));
+    const { container } = render(<EmbedPage {...props("emu.twin", {}, "Site in 3D")} />);
+    await waitFor(() => expect(screen.getByText("This browser doesn't let Omega Star reach apps on this device")).toBeTruthy());
+    expect(screen.getByText(/Allow local network access for this site/)).toBeTruthy();
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("while the browser asks for local network access: says to choose Allow, and frames once it is allowed", async () => {
+    vi.stubGlobal("navigator", { ...navigator, permissions: { query: vi.fn(async () => ({ state: "prompt" })) } });
+    let answer: (r: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise<Response>((r) => (answer = r)));
+    const { container } = render(<EmbedPage {...props("emu.twin", {}, "Site in 3D")} />);
+    await waitFor(() => expect(screen.getByText(/Your browser may ask to let Omega Star reach apps on this device/)).toBeTruthy());
+    await act(async () => answer(new Response(null)));
+    await waitFor(() => expect(container.querySelector("iframe")?.getAttribute("src")).toBe("http://127.0.0.1:8810/"));
+    vi.unstubAllGlobals();
   });
 
   it("says EMU Global runs in the EMU app instead of framing its fleet service", () => {

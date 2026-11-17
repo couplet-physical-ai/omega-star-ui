@@ -5,7 +5,8 @@
 import { useMemo } from "react";
 import { useQuery, type Page, type Row } from "../../../omega/data";
 import { actorOf } from "../Activity";
-import { ErrorNote, Facts, humanTitle, keys, Status, When, Who, type Fact } from "../../../ui/human";
+import { shownKeys } from "../../../shell/browserKeys";
+import { ErrorNote, Facts, humanTitle, Status, When, Who, type Fact } from "../../../ui/human";
 import { kindInText } from "../frame/Header";
 import { recordFacts } from "../frame/facts";
 import type { EntityType } from "../kinds";
@@ -41,13 +42,13 @@ export function DeletedRecord({ type, id, mod }: { type: EntityType; id: string;
   const nav = useEntityNav();
   if (!q.data && q.loading) return <div className="ent-loading" aria-busy="true" />;
   if (!del) {
-    // The shell's search shortcut in this platform's words (Ctrl+T on Linux and Windows, ⌘T on a Mac).
+    // The shell's search shortcut in this build's words (⌘T or Ctrl+T in the desktop app, ⌥T or Alt+T in a browser).
     return (
       <ErrorNote
         title={`We can't find this ${what}`}
         action={nav.openPage ? <button type="button" className="btn" onClick={() => nav.openPage?.({ kind: "os.entity", params: {} })}>Find a record</button> : undefined}
       >
-        Check the link or search for it with {keys("mod+t")}
+        Check the link or search for it with {shownKeys("mod+t")}
       </ErrorNote>
     );
   }

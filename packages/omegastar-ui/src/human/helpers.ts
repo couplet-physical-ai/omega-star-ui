@@ -422,8 +422,15 @@ const KEY_MAC: Record<string, string> = { mod: "⌘", cmd: "⌘", meta: "⌘", c
 const KEY_PC: Record<string, string> = { mod: "Ctrl", cmd: "Ctrl", meta: "Win", ctrl: "Ctrl", control: "Ctrl", shift: "Shift", alt: "Alt", option: "Alt", enter: "Enter", return: "Enter", esc: "Esc", escape: "Esc", backspace: "Backspace", delete: "Delete", tab: "Tab", up: "↑", down: "↓", left: "←", right: "→", space: "Space" };
 const MAC_ORDER = ["⌃", "⌥", "⇧", "⌘"];
 
-/** True on macOS (desktop or browser). */
-export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+type Nav = Pick<Navigator, "platform" | "userAgent"> & { userAgentData?: { platform?: string } };
+
+/** The OS as the browser reports it: userAgentData's platform ("macOS"), else navigator.platform, else the user agent. */
+export function platformName(nav: Nav | undefined = typeof navigator === "undefined" ? undefined : navigator): string {
+  return nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || "";
+}
+
+/** True on macOS, an iPhone or an iPad (desktop app or browser): Command is the modifier, ⌘ the label. */
+export const isMac = (nav?: Nav): boolean => /mac|iphone|ipad|^ios$/i.test(platformName(nav ?? (typeof navigator === "undefined" ? undefined : navigator)));
 
 /**
  * A shortcut in the platform's own notation, never mixed: `keys("mod+shift+c")` → "⇧⌘C" on macOS,
