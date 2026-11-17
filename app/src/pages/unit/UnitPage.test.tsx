@@ -113,6 +113,19 @@ describe("deploy.unit", () => {
     expect(p.open).toHaveBeenCalledWith({ kind: "mfg.journey", params: { serial: "X04R1-P3-SIM-0018" } });
   });
 
+  it("in a browser, an EMS-linked unit links to its site's EMS console instead of Connections", async () => {
+    boot();
+    answers["/serials?serial_no=X04R1-P3-SIM-0018"] = { items: [serial18] };
+    answers[`/serials/${ID}/journey`] = journey18;
+    answers["/ems-links"] = { items: [{ serial_id: ID, ems_site_id: "site-3ad8f5d8", ems_system_id: "p3-x", active: true }] };
+    render(<UnitPage {...props({ serial: "X04R1-P3-SIM-0018" })} />);
+    const nowLine = await screen.findByLabelText("Now");
+    await within(nowLine).findByText("Live in EMS");
+    const link = within(nowLine).getByRole("link", { name: "Open in EMS" });
+    expect(link.getAttribute("href")).toBe("https://cloud-ems.dev.example.internal/site-console/site-3ad8f5d8/");
+    expect(within(nowLine).queryByRole("button", { name: "How to connect" })).toBeNull();
+  });
+
   it("offers a search and recent units when no unit is picked, and reads a scanned QR label", async () => {
     boot();
     answers["/serials?status=operating"] = { items: [{ id: "u6", serial_no: "X04R1-QR-P3-0006", status: "operating" }, { id: "bb", serial_no: "X04R1-QR-P3-0006-BB", status: "operating" }] };

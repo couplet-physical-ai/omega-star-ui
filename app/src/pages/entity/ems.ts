@@ -6,7 +6,8 @@ import type { EntityType } from "./kinds";
 
 export const EMS_CONSOLE = "https://cloud-ems.dev.example.internal/site-console";
 
-const consoleUrl = (emsSiteId: string | null | undefined) => (emsSiteId ? `${EMS_CONSOLE}/${encodeURIComponent(emsSiteId)}/` : null);
+/** A site's EMS console (live, through cloud-EMS's tunnel), or null without an EMS site id. */
+export const consoleUrl = (emsSiteId: string | null | undefined) => (emsSiteId ? `${EMS_CONSOLE}/${encodeURIComponent(emsSiteId)}/` : null);
 
 function linkedSite(serialId: unknown): string | null {
   const links = mirror.rows("ems_links") as unknown as EmsLink[];

@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Circle, CircleDashed, Cpu, Loader, OctagonAlert, RefreshCw, Search, type LucideIcon } from "lucide-react";
+import { isDesktop } from "../../omega";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import { useOsStatus, useQuery } from "../../omega/data";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
@@ -12,6 +13,7 @@ import { Code, distinctUnitNames, humanTitle, scenarioName, statusWord, cellTime
 import { LivePill, MoreDetails } from "../../ui/human/more";
 import { Badge, Empty, ErrorLine, FlowPage, Lifetime, PageHeader, Row, Section, Sim, StatusBadge } from "../../ui/flow";
 import { unitLabel } from "../deploy/words";
+import { consoleUrl } from "../entity/ems";
 import { CLASS_LABEL, fmtM } from "../wiring/data";
 import type { LayoutNode } from "../../platform/layout/types";
 import { SectionList, titleOf } from "../../platform/sections";
@@ -320,6 +322,28 @@ function UnitLife({ rec, name }: { rec: UnitRecord; name: string }) {
   return <Lifetime stages={life.stages} current={life.current} label={`Life of ${name}`} />;
 }
 
+/** Why there is no live reading: the desktop app reaches one site EMS; a browser reads it in the EMS console. */
+const unreachableTip = (where: string) =>
+  isDesktop
+    ? `This computer can't reach the site EMS at ${where}. Settings › Connections says how to connect.`
+    : `A browser can't reach site controllers. The EMS console shows ${where} live (your EMS sign-in).`;
+
+/** The fix next to the badge: Connections in the desktop app, the site's EMS console in a browser. */
+function ReachAction({ site }: { site: string }) {
+  const url = consoleUrl(site);
+  if (!isDesktop && url)
+    return (
+      <a className="btn ghost sm un-now-act" href={url} target="_blank" rel="noopener noreferrer">
+        Open in EMS
+      </a>
+    );
+  return (
+    <button type="button" className="btn ghost sm un-now-act" onClick={() => openSettings("connections")}>
+      How to connect
+    </button>
+  );
+}
+
 interface NowProps {
   rec: UnitRecord;
   now: Live | null;
@@ -340,8 +364,8 @@ function NowLine({ rec, now, liveError, lastOk, onShipment }: NowProps) {
   const badge = !ems ? (
     <Badge tip="Not enrolled at a site EMS yet: it goes live once it is.">Not on EMS</Badge>
   ) : !ems.reachable ? (
-    <Badge tone="warn" tip={`This computer can't reach the site EMS at ${emsSiteWords(ems.site, rec.site)}. Settings › Connections says how to connect.`}>
-      EMS unreachable
+    <Badge tone={isDesktop ? "warn" : undefined} tip={unreachableTip(emsSiteWords(ems.site, rec.site))}>
+      {isDesktop ? "EMS unreachable" : "Live in EMS"}
     </Badge>
   ) : liveError ? (
     <Badge tone="warn" tip={ago ? `No answer from the site EMS for ${ago} s; retrying every ${POLL_MS / 1000} s.` : "The site EMS isn't answering; retrying."}>
@@ -356,11 +380,7 @@ function NowLine({ rec, now, liveError, lastOk, onShipment }: NowProps) {
       <span className="un-now-label">Now</span>
       {badge}
       {/* The fix sits with the problem it fixes, not alone at the far end of the line. */}
-      {ems && !ems.reachable && (
-        <button type="button" className="btn ghost sm un-now-act" onClick={() => openSettings("connections")}>
-          How to connect
-        </button>
-      )}
+      {ems && !ems.reachable && <ReachAction site={ems.site} />}
       <span className="un-now-text">
         {reading ? (
           <span data-tone={reading.tone}>{reading.text}</span>
