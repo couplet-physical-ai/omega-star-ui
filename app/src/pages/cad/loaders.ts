@@ -6,6 +6,7 @@ import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { baseName, detectFormat, formatInfo, occtFormat, type CadFormat } from "./formats";
 import { importBrep, occtStats, occtToObject } from "./occt";
+import { MissingFiles, type Resolve } from "./sidecars";
 
 export interface LoadedModel {
   object: THREE.Object3D;
@@ -18,8 +19,8 @@ export interface LoadedModel {
 export interface LoadOptions {
   signal?: AbortSignal;
   onStage?(stage: string): void;
-  /** Fetch a file next to the model (a .gltf's .bin and textures). Desktop only. */
-  resolve?(relative: string): Promise<Uint8Array>;
+  /** Fetch a file next to the model (a .gltf's .bin and textures): a folder on desktop, picked files in a browser. */
+  resolve?: Resolve;
 }
 
 export const defaultMaterial = () =>
@@ -90,25 +91,13 @@ async function loadGltf(bytes: Uint8Array, format: CadFormat, opts: LoadOptions)
   const manager = new THREE.LoadingManager();
   const blobs: string[] = [];
   if (format === "gltf") {
-    // External buffers/images: fetch them up front through the bridge and hand the loader blob URLs.
-    const json = JSON.parse(text(bytes)) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
-    const uris = [...(json.buffers ?? []), ...(json.images ?? [])]
-      .map((x) => x.uri)
-      .filter((u): u is string => !!u && !/^(data:|blob:|https?:)/.test(u));
-    if (uris.length) {
-      if (!opts.resolve) throw new Error("This .gltf refers to separate files (.bin, textures). Open it in the desktop app, or use a .glb.");
-      const map = new Map<string, string>();
-      for (const u of uris) {
-        const b = await opts.resolve(decodeURIComponent(u));
-        const url = URL.createObjectURL(new Blob([b.slice().buffer]));
-        blobs.push(url);
-        map.set(u, url);
-      }
+    // External buffers/images: read them up front through the resolver and hand the loader blob URLs.
+    const map = await sidecarUrls(sidecarUris(bytes), opts.resolve, blobs);
+    if (map.size)
       manager.setURLModifier((url) => {
         for (const [u, blob] of map) if (url === u || url.endsWith("/" + u)) return blob;
         return url;
       });
-    }
   }
   try {
     const loader = new GLTFLoader(manager);
@@ -128,4 +117,28 @@ async function loadGltf(bytes: Uint8Array, format: CadFormat, opts: LoadOptions)
     // Textures are uploaded once decoded; keep blob URLs only for the parse.
     setTimeout(() => blobs.forEach((u) => URL.revokeObjectURL(u)), 10000);
   }
+}
+
+/** The relative URIs a .gltf's buffers and images point at (not data:, blob: or web URLs). */
+export function sidecarUris(bytes: Uint8Array): string[] {
+  const json = JSON.parse(text(bytes)) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
+  const uris = [...(json.buffers ?? []), ...(json.images ?? [])].map((x) => x.uri).filter((u): u is string => !!u && !/^(data:|blob:|https?:)/.test(u));
+  return [...new Set(uris)];
+}
+
+/** URI → blob URL for every sidecar; throws `MissingFiles` naming each one that couldn't be read. */
+async function sidecarUrls(uris: string[], resolve: Resolve | undefined, blobs: string[]) {
+  const map = new Map<string, string>();
+  const missing: string[] = [];
+  for (const u of uris) {
+    const b = resolve ? await resolve(decodeURIComponent(u)).catch(() => null) : null;
+    if (!b) missing.push(decodeURIComponent(u));
+    else map.set(u, URL.createObjectURL(new Blob([b.slice().buffer])));
+  }
+  blobs.push(...map.values());
+  if (missing.length) {
+    blobs.forEach((u) => URL.revokeObjectURL(u));
+    throw new MissingFiles(missing);
+  }
+  return map;
 }

@@ -36,3 +36,5 @@
 .vault-offer { top: 56px; right: 16px; padding: 12px 14px; }
 .vault-offer p { margin: 0 0 10px; }
 .vault-offer .row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.vault-problem { display: flex; gap: 6px; align-items: flex-start; color: var(--bad); overflow-wrap: anywhere; }
+.vault-problem svg { flex: none; margin-top: 3px; }

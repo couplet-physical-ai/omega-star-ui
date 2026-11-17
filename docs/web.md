@@ -164,8 +164,17 @@ hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.te
 **Known rough edges:**
 
 - The palette's Ctrl/⌘+T and W don't work in the browser, because the browser keeps those keys.
-- Opening a local file that refers to other local files (a `.gltf` next to its `.bin`, inventory
-  export to a path) needs the desktop app. Use drag-and-drop or the file picker.
+- Local files go through the browser's pickers. CAD viewer: pick a `.gltf` together with its `.bin`
+  and textures (or drop them, or a folder); a `.gltf` opened alone asks for its folder
+  (`showDirectoryPicker()`, else `<input webkitdirectory>`). Workbooks open and save with
+  `showOpenFilePicker`/`showSaveFilePicker` in Chromium, else a file input and a download.
+- `inventory_export` can't write to a path: agents get CSV text; a person's click downloads the file.
+- A record's file opens in a new tab when the browser can show it (PDF, image, video, text, all from
+  the same-origin bytes); anything else downloads.
+- Settings › Passwords says where logins are filled (the browser's own manager or its extensions);
+  Omega Star's vault (keychain, `bw`, `op`, imports) is in the desktop app only.
+- Links to other apps open in a new tab through a real link click inside the click; outside a click,
+  a blocked tab says so in a toast.
 
 ## Deploy
 

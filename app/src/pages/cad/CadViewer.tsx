@@ -29,10 +29,26 @@ import { Menu, type MenuEntry } from "../../shell/Menus";
 import { IconButton, MoreDetails, Segmented, When } from "../../ui/human";
 import { InfoTip } from "../../ui/flow";
 import type { PageProps } from "../types";
-import { ACCEPT, baseName, detectFormat, dirName, EXTENSIONS, formatInfo } from "./formats";
+import { baseName, detectFormat, dirName, EXTENSIONS, formatInfo } from "./formats";
 import { loadModel } from "./loaders";
 import { formatBox, formatDeltas, formatLength, sectionOffset, type Axis, type Measurement, type ViewName } from "./measure";
 import type { RawCadInfo, RawCadModel, RawCadNode } from "./tools";
+import {
+  ACCEPT_WITH_SIDECARS,
+  canPickDirectory,
+  dropped,
+  fileResolver,
+  fromFileList,
+  locate,
+  MissingFiles,
+  pathResolver,
+  pickDirectory,
+  primaryModel,
+  recording,
+  storedResolver,
+  type PickedFile,
+  type Resolve,
+} from "./sidecars";
 import { partsInside, partsTree, pathTo, type PartRow } from "./tree";
 import { Viewer, type Projection, type TreeNode, type UpAxis } from "./viewer";
 import "./CadViewer.css";
@@ -44,6 +60,15 @@ interface Trouble {
   raw?: string;
   /** offer "Open another file" */
   reopen?: boolean;
+  /** offer "Choose its folder…" (a glTF whose separate files weren't found) */
+  folder?: boolean;
+}
+
+/** What the browser keeps to reopen a file: the model and the separate files it read. */
+interface StoredFile {
+  name: string;
+  bytes: Uint8Array;
+  files?: Record<string, Uint8Array>;
 }
 
 type Status =
@@ -89,9 +114,20 @@ export function troubleFor(name: string, raw: string, known: boolean): Trouble {
       raw,
       reopen: true,
     };
-  if (/separate files \(\.bin, textures\)/.test(raw)) return { title: `Couldn't open ${name}`, body: "This glTF file keeps its geometry in separate files. Open it in the desktop app, or use a .glb file.", reopen: true };
   return { title: `Couldn't open ${name}`, body: "Something in the file stopped it from opening. Try another copy, or open it in the program that made it.", raw, reopen: true };
 }
+
+/** A glTF whose separate files weren't found; `tried` when some files or a folder were given. */
+export function missingTrouble(name: string, missing: string[], tried: boolean): Trouble {
+  const one = missing.length === 1;
+  const list = missing.slice(0, 3).join(", ") + (missing.length > 3 ? ` and ${missing.length - 3} more` : "");
+  const body = tried
+    ? `${list} ${one ? "wasn't" : "weren't"} found. Choose the folder that has ${one ? "it" : "them"}, or use a .glb file.`
+    : `${name} keeps its geometry in separate files (${list}). Choose the folder they're in, or open the .gltf together with them.`;
+  return { title: `Couldn't open ${name}`, body, raw: `missing: ${missing.join(", ")}`, reopen: true, folder: true };
+}
+
+const totalBytes = (f: StoredFile) => f.bytes.byteLength + Object.values(f.files ?? {}).reduce((n, b) => n + b.byteLength, 0);
 
 const AXIS_HINT: Record<UpAxis, Record<Axis, string>> = {
   y: { x: "Left–right", y: "Up–down", z: "Front–back" },
@@ -104,6 +140,9 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   const viewerRef = useRef<Viewer | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  /** The last model that couldn't find its separate files: "Choose its folder…" retries it. */
+  const pendingRef = useRef<{ bytes: Uint8Array; name: string; path?: string } | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const cb = useRef({ setParams, setTitle });
   cb.current = { setParams, setTitle };
@@ -223,18 +262,20 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
 
   // ---------- opening ----------
   const openBytes = useCallback(
-    async (bytes: Uint8Array, name: string, path?: string): Promise<string | null> => {
+    async (bytes: Uint8Array, name: string, path?: string, given?: Resolve): Promise<string | null> => {
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
       const fmt = detectFormat(name, bytes);
       const started = Date.now();
       setStatus({ kind: "loading", name: baseName(name), stage: "Reading…", started });
+      const kept: Record<string, Uint8Array> = {};
+      const base = given ?? (path && omega.isDesktop ? pathResolver(dirName(path), omega.readFile) : undefined);
       try {
         const m = await loadModel(bytes, name, {
           signal: ac.signal,
           onStage: (stage) => !ac.signal.aborted && setStatus({ kind: "loading", name: baseName(name), stage, started }),
-          resolve: path && omega.isDesktop ? (rel) => omega.readFile(joinPath(dirName(path), rel)) : undefined,
+          resolve: base && recording(base, kept),
         });
         if (ac.signal.aborted) return "the load was cancelled";
         // CAD convention: STEP / IGES / BREP are Z-up; meshes (glTF) are Y-up. A person's own choice wins.
@@ -251,17 +292,24 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
           unitsAssumed: m.unitsAssumed,
         });
         if (modelRef.current) modelRef.current.path = path;
+        pendingRef.current = null;
         if (path) {
           cb.current.setParams({ path });
           if (omega.isDesktop) remember(path);
         } else {
           cb.current.setParams({ path: "", file: baseName(name) });
-          if (bytes.byteLength <= MAX_STORED) store.set(storeKey, { name: baseName(name), bytes }).catch(() => {});
+          const keep: StoredFile = { name: baseName(name), bytes, ...(Object.keys(kept).length ? { files: kept } : {}) };
+          if (totalBytes(keep) <= MAX_STORED) store.set(storeKey, keep).catch(() => {});
         }
         return null;
       } catch (e) {
         if (ac.signal.aborted || (e as Error).name === "AbortError") return "the load was cancelled";
         const raw = (e as Error).message;
+        if (e instanceof MissingFiles) {
+          pendingRef.current = { bytes, name, path };
+          setStatus({ kind: "error", name: baseName(name), message: raw, ...missingTrouble(baseName(name), e.missing, !!base) });
+          return raw;
+        }
         const message = raw + (fmt ? "" : ` Supported: ${EXTENSIONS.map((x) => "." + x).join(" ")}`);
         setStatus({ kind: "error", name: baseName(name), message, ...troubleFor(baseName(name), raw, !!fmt) });
         return message;
@@ -323,14 +371,57 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
     [openBytes],
   );
 
+  /** Several files or a folder: open the model among them, its separate files from the rest. */
+  const openFiles = useCallback(
+    async (files: PickedFile[]) => {
+      if (files.length === 1) return openFile(files[0].file);
+      const main = primaryModel(files);
+      if (!main) {
+        const message = `None of these ${files.length} files is a 3D model.`;
+        setStatus({ kind: "error", name: "", message, title: "No 3D model in what you chose", body: `Choose a ${FORMATS} file, with its .bin and textures if it has them.`, reopen: true });
+        return message;
+      }
+      upChosen.current = false;
+      return openBytes(new Uint8Array(await main.file.arrayBuffer()), baseName(main.path), undefined, fileResolver(files, main.path));
+    },
+    [openBytes, openFile],
+  );
+
+  /** "Choose its folder…": open the waiting model again with the folder's files. */
+  const withFolder = useCallback(
+    (files: PickedFile[]) => {
+      const p = pendingRef.current;
+      if (!p) return void openFiles(files);
+      void openBytes(p.bytes, p.name, p.path, fileResolver(files, locate(files, p.name)));
+    },
+    [openBytes, openFiles],
+  );
+
+  const chooseFolder = useCallback(async () => {
+    try {
+      if (omega.isDesktop) {
+        const { open } = await import("@tauri-apps/plugin-dialog");
+        const dir = await open({ multiple: false, directory: true });
+        const p = pendingRef.current;
+        if (typeof dir === "string" && p) void openBytes(p.bytes, p.name, p.path, pathResolver(dir, omega.readFile));
+      } else if (canPickDirectory()) {
+        const files = await pickDirectory();
+        if (files) withFolder(files);
+      } else folderInput.current?.click();
+    } catch (e) {
+      const raw = (e as Error).message;
+      setStatus({ kind: "error", name: "", message: `The folder picker failed: ${raw}`, title: "Couldn't show the folder picker", body: "Try again, or open the .gltf together with its files.", raw, reopen: true });
+    }
+  }, [openBytes, withFolder]);
+
   // What this tab showed last; called once the viewer exists.
   const reopen = useRef(() => {});
   reopen.current = () => {
     if (params.path && omega.isDesktop) void openPath(params.path);
     else if (params.file)
       store
-        .get<{ name: string; bytes: Uint8Array }>(storeKey)
-        .then((f) => f && openBytes(f.bytes, f.name))
+        .get<StoredFile>(storeKey)
+        .then((f) => f && openBytes(f.bytes, f.name, undefined, f.files && storedResolver(f.files)))
         .catch(() => {});
   };
 
@@ -367,8 +458,9 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    const f = e.dataTransfer.files?.[0];
-    if (f) void openFile(f);
+    void dropped(e.dataTransfer).then((files) => {
+      if (files.length) void openFiles(files);
+    });
   };
 
   // ---------- derived ----------
@@ -473,7 +565,34 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
             <InfoTip label="About the CAD viewer">A viewer for {FORMATS.replace(" or ", " and ")} models. Files stay on this computer; nothing is uploaded.</InfoTip>
           </span>
         )}
-        <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0]).finally(() => (e.target.value = ""))} />
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPT_WITH_SIDECARS}
+          multiple
+          hidden
+          aria-label="Model files"
+          onChange={(e) => {
+            const files = fromFileList(e.target.files);
+            e.target.value = "";
+            if (files.length) void openFiles(files);
+          }}
+        />
+        <input
+          ref={(el) => {
+            folderInput.current = el;
+            el?.setAttribute("webkitdirectory", "");
+          }}
+          type="file"
+          multiple
+          hidden
+          aria-label="Model folder"
+          onChange={(e) => {
+            const files = fromFileList(e.target.files);
+            e.target.value = "";
+            if (files.length) withFolder(files);
+          }}
+        />
         <span className="spacer" />
         {(hasModel || status.kind === "error") && (
           // With nothing open, the one Open button is the big one in the middle.
@@ -613,8 +732,13 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
                   <div className="title">{status.title}</div>
                   <div className="muted">{status.body}</div>
                   {status.raw && <MoreDetails>{status.raw}</MoreDetails>}
-                  {status.reopen && (
+                  {(status.reopen || status.folder) && (
                     <div className="cad-error-actions">
+                      {status.folder && (
+                        <button className="btn cad-mini" onClick={chooseFolder}>
+                          <FolderOpen aria-hidden /> Choose its folder…
+                        </button>
+                      )}
                       <button className="btn cad-mini" onClick={pick}>
                         <FolderOpen aria-hidden /> Open another file
                       </button>
@@ -778,12 +902,6 @@ function modelReport(v: Viewer, mmPerUnit: number, info: ModelInfo, path?: strin
 
 function cap(s: string) {
   return s === "iso" ? "Iso" : s[0].toUpperCase() + s.slice(1);
-}
-
-function joinPath(dir: string, rel: string) {
-  if (!dir) return rel;
-  const sep = dir.includes("\\") && !dir.includes("/") ? "\\" : "/";
-  return dir.replace(/[\\/]$/, "") + sep + rel.replace(/^\.\//, "").replace(/[\\/]/g, sep);
 }
 
 /** Move focus among the tree's rows (↑ ↓ Home End), the WAI-ARIA tree pattern. */

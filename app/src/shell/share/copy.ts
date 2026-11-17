@@ -71,6 +71,22 @@ export async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** writeClipboard for a Copy button: false, with a quiet "Couldn't copy" toast, when nothing worked. */
+export async function copyText(text: string): Promise<boolean> {
+  const ok = await writeClipboard(text);
+  if (!ok) showLinkToast("Couldn't copy", "This browser blocked the clipboard. Select the text and copy it with the keyboard.");
+  return ok;
+}
+
+/** The clipboard's text, or null when it can't be read here (no permission, no API). */
+export async function readClipboard(): Promise<string | null> {
+  try {
+    return (await navigator.clipboard?.readText?.()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Copy the link to `tab` (default: the focused pane) and say so. Resolves to the link, or null.
  * The link names the tab's space (its `space`, else the space holding its `id`, else the active one). */
 export async function copyViewLink(tab?: (LinkTab & { id?: string }) | null): Promise<string | null> {

@@ -9,7 +9,7 @@ import { Popover } from "../../../ui/Popover";
 import { keyLabel } from "../../../ui/keys";
 import { shortcut } from "../../../ui/shortcuts";
 import type { FeatureCtx } from "../types";
-import { copyText } from "./clipboard";
+import { copyText } from "../../../clipboard";
 import { blockIdOf, firstTextblock, selectionTarget, targetAtCoords, targetAtPos, type BlockRef } from "./target";
 import { markTarget } from "./targetDeco";
 import { viewDom } from "./useEditorState";

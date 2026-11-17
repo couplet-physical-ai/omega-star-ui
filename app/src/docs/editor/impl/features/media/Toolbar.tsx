@@ -1,6 +1,6 @@
 // Floating controls above a selected image, file, embed or link card. Anchored to the node's live element; Tab
 // from the editor enters it, ← → move, Esc goes back. Alt text and size edit in place of the buttons.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Captions, Check, Download, ExternalLink, ImageUp, Link, Link2, Maximize2, PanelTop, RefreshCw, Scaling, SquarePlay, Trash2 } from "lucide-react";
@@ -12,8 +12,9 @@ import { cardUrlOk, embedUrlOk } from "../../../embedInfo";
 import type { FeatureCtx } from "../types";
 import { IconButton, rovingKeys, Sep } from "./ui";
 import { AlignImageCenter, AlignImageLeft, AlignImageRight, ImageFull, ImageWide, WrapImageLeft, WrapImageRight } from "./icons";
-import { absolute, canPreviewFile, convertAt, copyText, deleteAt, download, fileHref, linkParagraph, nodeAt, setAttrs } from "./actions";
+import { absolute, canPreviewFile, convertAt, deleteAt, download, fileHref, linkParagraph, nodeAt, setAttrs } from "./actions";
 import { cardNode, embedNode } from "./insert";
+import { COPY_FAILED, useCopyState } from "../../../clipboard";
 import { pickFiles } from "./extension";
 import { startReplace } from "./uploads";
 import "./bars.css";
@@ -51,25 +52,10 @@ export const frameOf = (editor: Editor, pos: number) => inNode(editor, pos, ".os
 /** What the toolbar avoids covering: the whole figure (caption and embed footer included). */
 const anchorOf = (editor: Editor, pos: number) => inNode(editor, pos, ".os-image, .os-embed, .os-file, .os-linkcard > a");
 
-function useCopied(): [boolean, (text: string | null) => void] {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  const copy = (text: string | null) => {
-    if (!text) return;
-    void copyText(text).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1500);
-    });
-  };
-  return [copied, copy];
-}
-
 function CopyButton({ text, label }: { text: string | null; label: string }) {
-  const [copied, copy] = useCopied();
-  return <IconButton label={copied ? "Copied" : label} icon={icon(copied ? Check : Link)} disabled={!text} onClick={() => copy(text)} />;
+  const [state, copy] = useCopyState(1500);
+  const shown = state === "copied" ? "Copied" : state === "failed" ? COPY_FAILED : label;
+  return <IconButton label={shown} icon={icon(state === "copied" ? Check : Link)} disabled={!text} onClick={() => copy(text)} />;
 }
 
 const DeleteButton = ({ editor, pos, type }: { editor: Editor; pos: number; type: string }) => (

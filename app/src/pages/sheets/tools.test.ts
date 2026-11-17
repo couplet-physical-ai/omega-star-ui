@@ -425,8 +425,22 @@ describe("inventory tools", () => {
     expect(lines[0]).toBe("Part no.,Name,Class,Trace,Locations,On hand,UoM,Reorder point,Status,Last change");
     expect(lines.length - 1).toBe(r.rows);
     expect(r.rows).toBe(2);
-    await expect(run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx)).rejects.toThrow(/needs the desktop app/);
+    // In a browser an agent can't write a path; it is told to use the CSV text instead.
+    await expect(run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx)).rejects.toThrow(/In a browser Omega Star can't write to a path.*Leave out path to get the CSV text/);
     await expect(run("inventory_export", { path: "/tmp/inv.pdf" }, ctx)).rejects.toThrow(/\.xlsx or \.csv/);
+    // A person's click (a live gesture, no agent caller) downloads a file of that name.
+    Object.defineProperty(navigator, "userActivation", { value: { isActive: true }, configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:inv");
+    URL.revokeObjectURL = vi.fn();
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    expect(await run("inventory_export", { path: "/tmp/inv.csv" }, ctx)).toMatchObject({ downloaded: "inv.csv", rows: 4 });
+    expect(names).toEqual(["inv.csv"]);
+    await expect(run("inventory_export", { path: "/tmp/inv.csv" }, { ...ctx, caller: { id: "a1", name: "Claude", kind: "agent" } })).rejects.toThrow(/In a browser/);
+    click.mockRestore();
+    Reflect.deleteProperty(navigator, "userActivation");
     desk.isDesktop = true;
     const x = await run("inventory_export", { path: "/tmp/inv.xlsx" }, ctx);
     expect(x).toEqual({ tab: "t-inv", source: "omegastar", server: "omegastar.test", path: "/tmp/inv.xlsx", rows: 4 });

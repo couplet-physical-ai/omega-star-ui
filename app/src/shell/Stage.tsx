@@ -14,7 +14,7 @@ import { TabLabel } from "./TabLabel";
 import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
 import { DesktopOnly } from "./DesktopOnly";
 import { PortalHost } from "../../../packages/omegastar-ui/src/primitives/Dialog";
-import { copyViewLink } from "./share/copy";
+import { copyText, copyViewLink } from "./share/copy";
 import { linkFor } from "./share/linkFor";
 import { COPY_LINK_KEYS } from "./share/keys";
 import { isGlobalKind, navLabel, navTabs, openNav, originKind, spaceNavItems } from "./nav";
@@ -40,7 +40,7 @@ function CopyDetails({ text }: { text: string }) {
   return (
     <button
       className="btn ghost"
-      onClick={() => void navigator.clipboard?.writeText(text).then(() => setDone(true), () => {})}
+      onClick={() => void copyText(text).then((ok) => ok && setDone(true))}
     >
       {done ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {done ? "Copied" : "Copy details"}
     </button>

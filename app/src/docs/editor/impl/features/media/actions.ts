@@ -72,13 +72,4 @@ export function download(url: string, name: string): void {
   a.remove();
 }
 
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const canPreviewFile = (mime: string | null | undefined): boolean => !!mime && (PREVIEW_IMAGE.test(mime) || mime === "application/pdf");

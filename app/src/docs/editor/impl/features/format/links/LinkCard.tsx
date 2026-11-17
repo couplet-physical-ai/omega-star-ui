@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle, Pencil, Type, Unlink } from "lucide-react";
 import { tipProps, TipLayer } from "../ui/tips";
+import { copyText } from "../../../../clipboard";
 import type { LinkRange } from "./ranges";
 import { displayHref, isBareLinkText, isPerViewerLink, linkLabel, pageRefOf } from "./url";
 
-export type CardStatus = "copied" | "loading" | "no-title" | null;
+export type CardStatus = "copied" | "copy-failed" | "loading" | "no-title" | null;
 
 export interface LinkCardProps {
   link: LinkRange;
@@ -22,22 +23,6 @@ export interface LinkCardProps {
   onUseTitle(link: LinkRange): Promise<boolean>;
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  }
-}
 
 /** The title line: the link's own text unless it is the URL or its automatic label. */
 export function cardTitle(link: LinkRange, pending: boolean): string | null {
@@ -47,7 +32,7 @@ export function cardTitle(link: LinkRange, pending: boolean): string | null {
   return text;
 }
 
-const STATUS_TEXT: Record<Exclude<CardStatus, null>, string> = { copied: "Link copied", loading: "", "no-title": "No page title found" };
+const STATUS_TEXT: Record<Exclude<CardStatus, null>, string> = { copied: "Link copied", "copy-failed": "Couldn't copy the link", loading: "", "no-title": "No page title found" };
 
 function useStatus() {
   const [status, setStatus] = useState<CardStatus>(null);
@@ -122,7 +107,7 @@ export function LinkCard(p: LinkCardProps) {
     const now = p.resolve();
     if (now) fn(now);
   };
-  const copy = act((l) => void copyText(l.href).then((ok) => ok && flash("copied", 1600)));
+  const copy = act((l) => void copyText(l.href).then((ok) => flash(ok ? "copied" : "copy-failed", ok ? 1600 : 2600)));
   const useTitle = act((l) => {
     flash("loading", 0);
     void p.onUseTitle(l).then((ok) => flash(ok ? null : "no-title", ok ? 0 : 2600));

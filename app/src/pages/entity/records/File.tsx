@@ -2,12 +2,14 @@
 // preview for images and video. Browser builds load /blobs/{id}/content same-origin (it redirects to
 // storage); the desktop app opens it on the server, where the person is signed in.
 
-import { Download } from "lucide-react";
+import { useState } from "react";
+import { Download, ExternalLink } from "lucide-react";
 import { useQuery } from "../../../omega/data";
 import { isWebDeploy } from "../../../omega/platform";
 import { OMEGASTAR_URL } from "../../../omega/settings";
 import { FileCard, fileKind } from "../../../ui/human";
 import { useEntityNav } from "../parts";
+import { openBlobInTab, previewType } from "./openBlob";
 
 export interface BlobMeta {
   id: string;
@@ -57,15 +59,42 @@ function Preview({ href, kind, title }: { href: string; kind: string; title: str
   return null;
 }
 
-/** "report.md · Notes · 46 KB" with Open / Download; images and video preview under it when `preview`. */
-/** Desktop opens the file with the system (its own Open); the web card opens it and offers a download. */
-function FileAction({ url, fname }: { url: { href: string; external: boolean }; fname: string }) {
+/** Desktop opens the file with the system (its own Open). A browser opens what it can show in a new
+ *  tab (PDF, image, video, text) and downloads the rest. */
+function FileAction({ url, fname, type }: { url: { href: string; external: boolean }; fname: string; type: string | null }) {
   const nav = useEntityNav();
   if (url.external) return <button type="button" className="btn" onClick={() => nav.openUrl(url.href, fname)}>Open</button>;
+  const show = previewType(type, fname);
   return (
-    <a className="btn ghost" href={url.href} download={fname} aria-label={`Download ${fname}`}>
-      <Download size={14} aria-hidden /> Download
-    </a>
+    <>
+      {show && <OpenInTab href={url.href} type={show} fname={fname} />}
+      <a className={show ? "btn ghost" : "btn"} href={url.href} download={fname} aria-label={`Download ${fname}`}>
+        <Download size={14} aria-hidden /> Download
+      </a>
+    </>
+  );
+}
+
+function OpenInTab({ href, type, fname }: { href: string; type: string; fname: string }) {
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const open = () => {
+    setTrouble(null);
+    openBlobInTab(href, type).then(
+      (ok) => ok || setTrouble("The browser blocked the new tab. Allow pop-ups for this site, or download it."),
+      (e: Error) => setTrouble(`Couldn't open it (${e.message}). Download it instead.`),
+    );
+  };
+  return (
+    <>
+      <button type="button" className="btn" onClick={open} aria-label={`Open ${fname} in a new tab`} title="Opens in a new browser tab">
+        <ExternalLink size={14} aria-hidden /> Open
+      </button>
+      {trouble && (
+        <span className="muted rec-file-trouble" role="status">
+          {trouble}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -77,8 +106,8 @@ export function BlobFile(p: BlobFileProps) {
   return (
     <div className="rec-file">
       <div className="rec-file-row">
-        <FileCard name={f.title} size={f.size} contentType={f.type} href={web} meta={f.title !== f.fname ? f.fname : undefined} />
-        {url && <FileAction url={url} fname={f.fname} />}
+        <FileCard name={f.title} size={f.size} contentType={f.type} meta={f.title !== f.fname ? f.fname : undefined} />
+        {url && <FileAction url={url} fname={f.fname} type={f.type} />}
       </div>
       {p.preview && web && <Preview href={web} kind={f.kind} title={f.title} />}
     </div>

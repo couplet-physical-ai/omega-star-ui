@@ -1,6 +1,7 @@
 // What an embed tab shows, and the bits of it that can be decided without a DOM.
 
 import type { Catalog, CatalogApp } from "../../omega/types";
+import { openInBrowserTab } from "../../shell/external";
 
 export interface EmbedTarget {
   title: string;
@@ -173,8 +174,8 @@ export async function openInWindow(url: string, title: string, desktop: boolean)
       await invoke("webview_open", { args: { url, title } });
       return;
     } catch (e) {
-      console.warn("webview_open failed, using window.open", e);
+      console.warn("webview_open failed, using a browser tab", e);
     }
   }
-  window.open(url, "_blank", "noopener,noreferrer");
+  openInBrowserTab(url);
 }

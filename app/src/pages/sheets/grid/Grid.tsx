@@ -17,6 +17,8 @@ import {
 } from "react";
 import { clamp, extend, fromRect, indexAt, isSingle, jump, rect, single, stepInRange, type Rect, type Sel } from "./selection";
 import { parseTSV, toTSV } from "./tsv";
+import { copyText as copyToClipboard, readClipboard } from "../../../shell/share/copy";
+import { showLinkToast } from "../../../shell/share/toast";
 import "./Grid.css";
 
 export type { Sel, Rect } from "./selection";
@@ -112,6 +114,8 @@ function parseAddress(s: string): { row: number; col: number } | null {
   for (const ch of m[1].toUpperCase()) col = col * 26 + (ch.charCodeAt(0) - 64);
   return { row: Number(m[2]) - 1, col: col - 1 };
 }
+
+const PASTE_BLOCKED = "This browser didn't let Omega Star read the clipboard. Paste with the keyboard again, or allow clipboard access for this site.";
 
 /** What the last copy put on the clipboard, so a paste back into a grid keeps formulas. */
 let internalClip: { text: string; raws: string[][]; row: number; col: number } | null = null;
@@ -411,6 +415,34 @@ export function Grid(props: GridProps) {
   };
 
   const pastePending = useRef(false);
+  const copyPending = useRef<string | null>(null);
+
+  // The browser's copy/cut/paste events (onCopy below) carry the data. Some webviews fire none:
+  // then the shared clipboard helper, and a toast when the browser refuses it too.
+  const copyKey = (cut: boolean) => {
+    const text = copyText();
+    const sink = sinkRef.current;
+    if (sink) {
+      // Selected text in the focused sink, so the native copy fires even where it needs a selection.
+      sink.value = text;
+      sink.select();
+    }
+    copyPending.current = text;
+    setTimeout(() => {
+      if (copyPending.current !== text) return;
+      copyPending.current = null;
+      void copyToClipboard(text).then((ok) => ok && cut && clearRange());
+    }, 120);
+  };
+
+  const pasteKey = () => {
+    pastePending.current = true;
+    setTimeout(() => {
+      if (!pastePending.current) return;
+      pastePending.current = false;
+      void readClipboard().then((text) => (text === null ? showLinkToast("Couldn't paste", PASTE_BLOCKED) : pasteText(text)));
+    }, 120);
+  };
 
   // ---------- keyboard ----------
   const lastFilledInRow = (row: number) => {
@@ -443,32 +475,8 @@ export function Grid(props: GridProps) {
         setSel({ row: s.row, col: s.col, arow: 0, acol: 0, frow: rows - 1, fcol: cols - 1 });
         return;
       }
-      if (lk === "c" || lk === "x") {
-        // Put the text in the (focused) sink and select it so the native copy picks it up even
-        // in webviews that only fire copy events for a text selection.
-        const text = copyText();
-        const sink = sinkRef.current;
-        if (sink) {
-          sink.value = text;
-          sink.select();
-        }
-        navigator.clipboard?.writeText?.(text).catch(() => {});
-        if (lk === "x") setTimeout(clearRange, 0);
-        return;
-      }
-      if (lk === "v") {
-        pastePending.current = true;
-        // If no paste event arrives (some webviews), read the clipboard ourselves.
-        setTimeout(() => {
-          if (!pastePending.current) return;
-          pastePending.current = false;
-          navigator.clipboard
-            ?.readText?.()
-            .then(pasteText)
-            .catch(() => {});
-        }, 120);
-        return;
-      }
+      if (lk === "c" || lk === "x") return copyKey(lk === "x");
+      if (lk === "v") return pasteKey();
     }
 
     const arrows: Record<string, [number, number]> = {
@@ -897,10 +905,12 @@ export function Grid(props: GridProps) {
         onChange={(e) => (e.currentTarget.value = "")}
         onCopy={(e) => {
           e.preventDefault();
+          copyPending.current = null;
           e.clipboardData.setData("text/plain", copyText());
         }}
         onCut={(e) => {
           e.preventDefault();
+          copyPending.current = null;
           e.clipboardData.setData("text/plain", copyText());
           clearRange();
         }}

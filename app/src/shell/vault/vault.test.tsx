@@ -22,6 +22,18 @@ async function show(status: VaultStatus, logins: Listed[] = [], copper: CopperIn
 }
 
 describe("Settings › Passwords", () => {
+  it("in a browser: no controls that can't work, and where logins are filled instead", () => {
+    resetVaultForTests({ unavailable: true, faked: false });
+    const { container } = render(<PasswordsSection />);
+    expect(screen.getByText("Your browser fills passwords here")).toBeTruthy();
+    expect(screen.getByText("Omega Star's saved logins are in the desktop app")).toBeTruthy();
+    // No imports, sign-ins, switches or a tinted callout box.
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/Choose File/)).toBeNull();
+    expect(container.querySelector(".ag-callout")).toBeNull();
+  });
+
   it("without the CLIs: how to install them, the keychain store, agents off", async () => {
     await show({ ...EMPTY_STATUS, keychain: { backend: "memory", count: 0 } }, [], null);
     expect(screen.getAllByText("Not installed")).toHaveLength(2);

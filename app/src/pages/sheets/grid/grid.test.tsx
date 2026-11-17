@@ -192,6 +192,72 @@ describe("Grid", () => {
     expect(setData).toHaveBeenCalledWith("text/plain", "a\tb");
   });
 
+  describe("where the browser fires no clipboard event", () => {
+    const clip = (c: Partial<Clipboard>) => Object.defineProperty(navigator, "clipboard", { value: c, configurable: true });
+    const toast = () => document.querySelector(".link-toast")?.textContent ?? "";
+    afterEach(() => {
+      vi.useRealTimers();
+      document.querySelectorAll(".link-toast").forEach((t) => t.remove());
+      Reflect.deleteProperty(navigator, "clipboard");
+      Reflect.deleteProperty(document, "execCommand");
+    });
+    const flush = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+        await Promise.resolve();
+      });
+      await act(async () => {});
+    };
+
+    it("copy uses the Clipboard API, and not when the copy event already carried it", async () => {
+      vi.useFakeTimers();
+      const writeText = vi.fn(async () => {});
+      clip({ writeText });
+      render(<Harness init={{ "0,0": "a" }} />);
+      fireEvent.keyDown(sink(), { key: "c", metaKey: true });
+      fireEvent.copy(sink(), { clipboardData: { setData: vi.fn() } });
+      await flush();
+      expect(writeText).not.toHaveBeenCalled();
+      fireEvent.keyDown(sink(), { key: "c", metaKey: true });
+      await flush();
+      expect(writeText).toHaveBeenCalledWith("a");
+      expect(toast()).toBe("");
+    });
+
+    it("a refused copy says so, and a refused cut keeps the cells", async () => {
+      vi.useFakeTimers();
+      clip({ writeText: vi.fn(async () => Promise.reject(new DOMException("denied", "NotAllowedError"))) });
+      Object.defineProperty(document, "execCommand", { value: () => false, configurable: true });
+      const spy = vi.fn();
+      render(<Harness spy={spy} init={{ "0,0": "a" }} />);
+      fireEvent.keyDown(sink(), { key: "x", ctrlKey: true });
+      await flush();
+      expect(toast()).toMatch(/^Couldn't copy/);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it("a refused paste says so", async () => {
+      vi.useFakeTimers();
+      clip({ readText: vi.fn(async () => Promise.reject(new DOMException("denied", "NotAllowedError"))) });
+      const spy = vi.fn();
+      render(<Harness spy={spy} />);
+      fireEvent.keyDown(sink(), { key: "v", metaKey: true });
+      await flush();
+      expect(toast()).toMatch(/^Couldn't paste/);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it("paste reads the Clipboard API", async () => {
+      vi.useFakeTimers();
+      clip({ readText: vi.fn(async () => "7") });
+      const spy = vi.fn();
+      render(<Harness spy={spy} />);
+      fireEvent.keyDown(sink(), { key: "v", metaKey: true });
+      await flush();
+      expect(spy).toHaveBeenLastCalledWith([{ row: 0, col: 0, raw: "7" }]);
+    });
+  });
+
   it("a single pasted value fills the whole selection", () => {
     const spy = vi.fn();
     render(<Harness spy={spy} />);

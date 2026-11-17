@@ -7,6 +7,7 @@ import { data, type Location, type Lot, type Part, type StockLevel } from "../..
 import { hostOf } from "../../shell/osFormat";
 import { TAB_ARG, type PageTool, type ToolContext } from "../tools";
 import { encodeCsv, tableToXlsx } from "./workbook/xlsx";
+import { saveFile } from "./workbook/files";
 import {
   countLookup,
   countStatus,
@@ -275,13 +276,21 @@ const inventoryUpdate: PageTool = {
   },
 };
 
+const NO_PATH_IN_BROWSER = "In a browser Omega Star can't write to a path on this computer. Leave out path to get the CSV text; a person can download the file from Inventory › Export.";
+
+/** A person's click ran this (no agent caller, and the browser says a gesture is live): a download is fine. */
+function byPerson(ctx: ToolContext): boolean {
+  const ua = (globalThis.navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  return !ctx.caller && !!ua?.isActive;
+}
+
 const inventoryExport: PageTool = {
   name: "inventory_export",
   description:
-    "Exports Omegastar inventory (part no., name, class, trace, locations, net on hand, UoM, reorder point, status, last change; filtered like inventory_query) as CSV text, or writes an .xlsx / .csv file to `path` (an absolute path; desktop app only). Returns {csv, rows} or {path, rows}.",
+    "Exports Omegastar inventory (part no., name, class, trace, locations, net on hand, UoM, reorder point, status, last change; filtered like inventory_query) as CSV text, or writes an .xlsx / .csv file to `path`. Returns {csv, rows} or {path, rows}. Only the desktop app can write to a path; in a browser leave out `path` and use the CSV text (a person running it from a click gets the file as a download: {downloaded, rows}).",
   inputSchema: {
     type: "object",
-    properties: { ...tabArg, ...FILTER_PROPS, path: { type: "string", description: "Write to this absolute .xlsx or .csv path instead of returning CSV (desktop app only)." } },
+    properties: { ...tabArg, ...FILTER_PROPS, path: { type: "string", description: "Write to this absolute .xlsx or .csv path instead of returning CSV. Desktop app only; in a browser a person's click downloads a file of that name." } },
     additionalProperties: false,
   },
   acts: true,
@@ -289,12 +298,14 @@ const inventoryExport: PageTool = {
   async run(args, ctx) {
     const path = optString(args, "path")?.trim();
     if (path && !/\.(xlsx|csv)$/i.test(path)) throw new Error("path must end in .xlsx or .csv");
-    if (path && !omega.isDesktop) throw new Error("Writing a file needs the desktop app; leave out path to get CSV text.");
+    const download = !!path && !omega.isDesktop;
+    if (download && !byPerson(ctx)) throw new Error(NO_PATH_IN_BROWSER);
     const { tab, source, server, d } = await liveInv(ctx, args);
     const { rows, view } = rowsFor(args, d);
     const table = toTable(rows, view);
     if (!path) return { tab, source, server, csv: csvOf(table), rows: rows.length };
     const bytes = /\.csv$/i.test(path) ? encodeCsv(csvOf(table)) : tableToXlsx("Inventory", table, view === "location" ? LOC_WIDTHS : PART_WIDTHS);
+    if (download) return { tab, source, server, downloaded: await saveFile(path.split(/[\\/]/).pop()!, bytes), rows: rows.length };
     await omega.writeFile(path, bytes);
     return { tab, source, server, path, rows: rows.length };
   },

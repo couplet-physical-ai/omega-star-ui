@@ -26,6 +26,7 @@ import { omega } from "../../omega";
 import { ConfirmDialog, MoreDetails } from "../../ui/human";
 import type { PageProps } from "../types";
 import { Menu, type MenuEntry } from "../../shell/Menus";
+import { copyText } from "../../shell/share/copy";
 import { appLinkFor } from "../../shell/share/linkFor";
 import { openOutside } from "../../shell/external";
 import { Empty, FlowPage, InfoTip, PageHeader } from "../../ui/flow";
@@ -695,7 +696,7 @@ function PlanView({ plan, stale, hasProblem, onJump }: { plan: Plan | null; stal
 function ApplyView({ run, onOpen, dir }: { run: RunSummary | null; onOpen(f: string): void; dir: string }) {
   const [shown, setShown] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const copy = (f: string) => void navigator.clipboard?.writeText(join(dir, f)).then(() => setCopied(f), () => {});
+  const copy = (f: string) => void copyText(join(dir, f)).then((ok) => ok && setCopied(f));
   if (!run) return <div className="empty orb-hint">Press Apply… to update the twin and write the exports.</div>;
   return (
     <div className="orb-plan">
@@ -807,10 +808,7 @@ function InstallCard({ onGuide }: { onGuide(): void }) {
         <button
           className="btn primary orb-mini"
           onClick={() =>
-            void navigator.clipboard?.writeText(text).then(
-              () => setCopied(true),
-              () => {},
-            )
+            void copyText(text).then((ok) => ok && setCopied(true))
           }
         >
           <Copy aria-hidden /> {copied ? "Copied" : "Copy install command"}

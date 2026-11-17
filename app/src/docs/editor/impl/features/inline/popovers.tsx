@@ -7,6 +7,7 @@ import { MenuList, type MenuEntry } from "../../../ui/MenuList";
 import { useLookup, prime } from "../../../views/cache";
 import { kindGlyph } from "../../../views/inline";
 import { keyLabel } from "../../../ui/keys";
+import { COPY_FAILED, useCopyState } from "../../../clipboard";
 import type { FeatureCtx } from "../types";
 import type { EntityHit, PersonHit } from "../../../types";
 import type { StatusTone } from "../../../../schema/types";
@@ -65,18 +66,12 @@ function usePerson(ctx: FeatureCtx, id: string | null): PersonHit | null {
 const personName = (person: PersonHit | null, label: string | null): string => person?.name || label || "Unknown person";
 
 function PersonActions({ email }: { email: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
-  const copy = () => void navigator.clipboard?.writeText(email).then(() => setCopied(true), () => {});
+  const [state, copy] = useCopyState(1600);
   return (
     <div className="os-in-actions" onKeyDown={activateOnKeyDown}>
-      <button type="button" className="os-ib" onClick={copy}>
-        {copied ? <Check size={14} /> : <Copy size={14} />}
-        {copied ? "Copied" : "Copy email"}
+      <button type="button" className="os-ib" onClick={() => copy(email)}>
+        {state === "copied" ? <Check size={14} /> : <Copy size={14} />}
+        <span aria-live="polite">{state === "copied" ? "Copied" : state === "failed" ? COPY_FAILED : "Copy email"}</span>
       </button>
       <a className="os-ib" href={`mailto:${email}`}>
         <Mail size={14} />

@@ -6,6 +6,7 @@ import { CircleAlert } from "lucide-react";
 import { Popover } from "../../../ui/Popover";
 import { isMac } from "../../../ui/keys";
 import type { RecoverStore, Unplaced } from "./store";
+import { COPY_FAILED, useCopyState } from "../../../clipboard";
 import "./recover.css";
 
 const anchorOf =
@@ -20,8 +21,7 @@ const LOST = "Your text couldn\u2019t be placed after someone moved or removed i
 const DOUBT = "Someone rewrote this block while you typed. Your text may already be in it, so it wasn\u2019t added again.";
 
 function Item({ item, store, editor }: { item: Unplaced; store: RecoverStore; editor: Editor }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => void navigator.clipboard?.writeText(item.text).then(() => setCopied(true), () => {});
+  const [state, copy] = useCopyState(2400);
   const dismiss = () => {
     store.dismiss(item.id);
     if (!store.items.length && !editor.isDestroyed) editor.view.focus();
@@ -36,8 +36,8 @@ function Item({ item, store, editor }: { item: Unplaced; store: RecoverStore; ed
       <p className="os-recover-text">{item.text}</p>
       {!store.kept && <p className="os-recover-where">Not kept on this computer: copy it before you leave the page.</p>}
       <div className="os-recover-actions">
-        <button type="button" className="os-ib" onClick={copy}>
-          {copied ? "Copied" : "Copy"}
+        <button type="button" className="os-ib" onClick={() => copy(item.text)}>
+          <span aria-live="polite">{state === "copied" ? "Copied" : state === "failed" ? `${COPY_FAILED}: select the text above` : "Copy"}</span>
         </button>
         <button type="button" className="os-ib" onClick={dismiss}>
           Dismiss

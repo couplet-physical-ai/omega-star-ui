@@ -123,3 +123,4 @@ video.rec-preview { width: 100%; }
 /* The units table stacks by its own width (a narrow main column at 1024), not only on a narrow page. */
 .rec-units { container-type: inline-size; margin: 0 -16px -14px; }
 .rec-units > .ent-table-wrap { margin: 0; }
+.rec-file-trouble { flex-basis: 100%; font-size: 12px; }

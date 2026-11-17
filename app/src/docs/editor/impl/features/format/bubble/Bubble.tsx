@@ -14,6 +14,7 @@ import { MarkButton, MARK_BUTTONS } from "../ui/marks";
 import { MenuButton } from "../ui/menus";
 import { tipProps, TipLayer } from "../ui/tips";
 import { shouldShowBubble } from "./rules";
+import { COPY_FAILED, useCopyState } from "../../../../clipboard";
 
 const SETTLE_MS = 300;
 
@@ -127,21 +128,15 @@ function EditTools({ editor, storage, pickerRef, picker, setPicker }: ToolsProps
 
 /** Read-only (comment-level) readers: copy a link to the selection's block. */
 function CopyBlockLink({ editor, ctx }: { editor: Editor; ctx: FeatureCtx }) {
-  const [done, setDone] = useState(false);
+  const [state, copyLink] = useCopyState(1500);
+  const done = state === "copied";
   const id = blockIdAt(editor.state.doc, editor.state.selection.from);
-  useEffect(() => {
-    if (!done) return;
-    const t = window.setTimeout(() => setDone(false), 1500);
-    return () => window.clearTimeout(t);
-  }, [done]);
   if (!id || typeof ctx.services.linkToBlock !== "function") return null;
-  const copy = () => {
-    void navigator.clipboard?.writeText(ctx.services.linkToBlock(id)).then(() => setDone(true), () => {});
-  };
+  const copy = () => copyLink(ctx.services.linkToBlock(id));
   return (
     <button type="button" className="os-ib os-fmt-labelled" onMouseDown={(e) => e.preventDefault()} onClick={copy} {...tipProps("Copy link to block")}>
       {done ? <Check size={16} strokeWidth={2} aria-hidden="true" /> : <Link2 size={16} strokeWidth={2} aria-hidden="true" />}
-      <span aria-live="polite">{done ? "Link copied" : "Copy link"}</span>
+      <span aria-live="polite">{done ? "Link copied" : state === "failed" ? COPY_FAILED : "Copy link"}</span>
     </button>
   );
 }

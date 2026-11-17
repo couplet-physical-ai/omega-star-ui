@@ -1,9 +1,10 @@
 // Block views with content or derived output: panel, expand, decision, code, math, diagram, toc, child pages, include.
 // Editing chrome never adds DOM here (static and live must match): views ask through the live kit's `edit`.
-import { createContext, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleDashed, Copy, FileText, Info, Lightbulb, ListOrdered, Lock, NotebookPen, WrapText, XCircle } from "./icons";
 import { cls, useKit, usePageEvents, type ViewProps } from "./kit";
 import { rememberHeight, reservedHeight, sourceKey } from "./reserve";
+import { COPY_FAILED, useCopyState } from "../clipboard";
 import { useLookup } from "./cache";
 import type { NodeAttrsMap, PanelKind } from "../../schema/types";
 import type { ChildPage } from "../types";
@@ -157,16 +158,11 @@ function LineNumbers({ text, wrap }: { text: string; wrap: boolean }) {
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1200);
-    return () => clearTimeout(t);
-  }, [copied]);
-  const copy = () => void navigator.clipboard?.writeText(text).then(() => setCopied(true));
+  const [state, copy] = useCopyState(1200);
+  const failed = state === "failed";
   return (
-    <button type="button" aria-label="Copy code" title="Copy" onClick={copy}>
-      {copied ? <Check size={14} /> : <Copy size={14} />}
+    <button type="button" aria-label={failed ? `${COPY_FAILED}: select the code and copy it` : "Copy code"} title={failed ? COPY_FAILED : "Copy"} onClick={() => copy(text)}>
+      {state === "copied" ? <Check size={14} /> : failed ? <AlertTriangle size={14} /> : <Copy size={14} />}
     </button>
   );
 }

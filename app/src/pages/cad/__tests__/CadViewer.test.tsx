@@ -1,6 +1,6 @@
 // The CAD viewer opens the person's own files only: an empty tab invites "Open file…" and has no
 // built-in sample, and an old `sample=1` tab param opens nothing.
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Tab } from "../../../omega/types";
 import type { PageProps } from "../../types";
@@ -16,7 +16,18 @@ vi.mock("../viewer", () => ({
   },
 }));
 
-const { default: CadViewer, stageText, troubleFor } = await import("../CadViewer");
+// A stand-in loader: a .gltf needs its .bin from the resolver, as the real one does.
+vi.mock("../loaders", async () => {
+  const { MissingFiles } = await import("../sidecars");
+  return {
+    loadModel: async (_b: Uint8Array, name: string, opts: { resolve?(r: string): Promise<Uint8Array> }) => {
+      if (name.endsWith(".gltf") && !(await opts.resolve?.("triangle.bin").catch(() => null))) throw new MissingFiles(["triangle.bin"]);
+      return { object: {}, format: "gltf", mmPerUnit: 1000, unitsAssumed: false, stats: { meshes: 1, triangles: 1 } };
+    },
+  };
+});
+
+const { default: CadViewer, missingTrouble, stageText, troubleFor } = await import("../CadViewer");
 
 const tab = (params: Record<string, string>): Tab =>
   ({ id: "t-cad", page: { kind: "cad.viewer", params }, title: "CAD", parent: null, createdAt: "", lastSeen: "" }) as Tab;
@@ -46,6 +57,40 @@ describe("CadViewer", () => {
     const props = { tab: tab({ path: "/Users/olga/models/bracket.step" }), setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true } as unknown as PageProps;
     render(<CadViewer {...props} />);
     expect(screen.getByText("bracket.step is on someone else's computer")).toBeTruthy();
+  });
+});
+
+describe("a .gltf with separate files in a browser", () => {
+  const props = () => ({ tab: tab({}), setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true }) as unknown as PageProps & { setTitle: ReturnType<typeof vi.fn> };
+  const pick = (label: string, files: File[]) => fireEvent.change(screen.getByLabelText(label), { target: { files } });
+
+  it("opens when picked together with its .bin", async () => {
+    const p = props();
+    render(<CadViewer {...p} />);
+    expect((screen.getByLabelText("Model files") as HTMLInputElement).multiple).toBe(true);
+    pick("Model files", [new File(["{}"], "triangle.gltf"), new File(["b"], "triangle.bin")]);
+    await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("triangle.gltf"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("alone, it names the missing file and offers its folder; the folder opens it", async () => {
+    const p = props();
+    render(<CadViewer {...p} />);
+    pick("Model files", [new File(["{}"], "triangle.gltf")]);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/triangle.gltf keeps its geometry in separate files \(triangle.bin\)/);
+    expect(alert.textContent).not.toMatch(/desktop app/);
+    expect(screen.getByRole("button", { name: /Choose its folder/ })).toBeTruthy();
+    expect(screen.getByLabelText("Model folder").hasAttribute("webkitdirectory")).toBe(true);
+    const bin = new File(["b"], "triangle.bin");
+    Object.defineProperty(bin, "webkitRelativePath", { value: "pack/triangle.bin" });
+    pick("Model folder", [bin]);
+    await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("triangle.gltf"));
+  });
+
+  it("a folder without the file says so", () => {
+    expect(missingTrouble("a.gltf", ["a.bin"], true).body).toBe("a.bin wasn't found. Choose the folder that has it, or use a .glb file.");
+    expect(missingTrouble("a.gltf", ["1", "2", "3", "4"], true).body).toMatch(/^1, 2, 3 and 1 more weren't found/);
   });
 });
 

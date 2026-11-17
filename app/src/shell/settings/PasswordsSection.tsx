@@ -5,10 +5,10 @@
 // from Rust; the ones typed here go to Rust once and are cleared from the form.
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Copy, KeyRound, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Search, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import type { PasswordAgentAccess, PasswordSaveTo } from "../../omega/settings";
 import { useSettings } from "../agent/store";
-import { Callout, useCopy } from "../agent/SettingsKit";
+import { useCopy } from "../agent/SettingsKit";
 import { chooseFile, SOURCE_TITLE, vaultApi, type BwMethod, type BwOutcome, type CodePrompt, type ImportHint, type Listed, type VaultStatus } from "../vault/api";
 import { reloadLogins, setView, useVault, type VaultView } from "../vault/state";
 import { Card, Line, Seg, Switch } from "./Card";
@@ -64,9 +64,18 @@ function Field({ label, value, onChange, type = "text", placeholder, autoComplet
 function Notes({ error, note }: { error: string | null; note: string | null }) {
   return (
     <>
-      {error && <Callout>{error}</Callout>}
+      {error && <Problem>{error}</Problem>}
       {note && <p className="vault-note" role="status">{note}</p>}
     </>
+  );
+}
+
+/** An error under a card: a glyph and the words in the error colour, no box. */
+function Problem({ children }: { children: ReactNode }) {
+  return (
+    <p className="vault-note vault-problem" role="alert">
+      <TriangleAlert size={13} aria-hidden /> {children}
+    </p>
   );
 }
 
@@ -519,6 +528,25 @@ const AUTO_LOCK: [string, string][] = [["0", "Never"], ["5", "5 min"], ["15", "1
 
 export function PasswordsSection() {
   const v = useVault();
+  return v.unavailable ? <BrowserPasswords /> : <VaultPasswords v={v} />;
+}
+
+/** In a browser there is no keychain, no `bw`/`op` and no field watcher: say where logins are filled. */
+function BrowserPasswords() {
+  return (
+    <div className="set-page vault-page" aria-label="Passwords settings">
+      <Card title="In a browser" id="passwords.browser">
+        <Line title="Your browser fills passwords here" sub="Sites you open from Omega Star in a browser tab are filled by this browser's own password manager, or your Bitwarden or 1Password extension." />
+        <Line
+          title="Omega Star's saved logins are in the desktop app"
+          sub="Its keychain store, Bitwarden and 1Password sign-ins, imports, and agent sign-ins need the Omega Star desktop app on your computer. Nothing is saved or imported in a browser."
+        />
+      </Card>
+    </div>
+  );
+}
+
+function VaultPasswords({ v }: { v: VaultView }) {
   const [s, patch] = useSettings();
   const { error, act } = useAct({ ...v, faked: false });
   if (!s) return null;
@@ -528,7 +556,6 @@ export function PasswordsSection() {
   const lockedTarget = p.saveTo !== "keychain" && st.saveTarget === "keychain";
   return (
     <div className="set-page vault-page" aria-label="Passwords settings">
-      {v.unavailable && <Callout>Saved logins live in the desktop app (with this computer's keychain, Bitwarden or 1Password). In a browser this is a preview.</Callout>}
       <Card title="Saving" id="passwords.saving">
         <Line title="Omega Star's passwords" sub={st.keychain.backend === "keychain" ? `${st.keychain.count} kept in the OS keychain` : `${st.keychain.count} saved for this session only (no keychain here)`} />
         <Line title="Save new passwords to" sub={lockedTarget ? `${SOURCE_TITLE[p.saveTo]} isn't open — saves go to the keychain until it is` : "Fills always use every unlocked source"}>
@@ -546,7 +573,7 @@ export function PasswordsSection() {
         <Line title="Lock Bitwarden after" sub="Minutes without use">
           <Seg label="Lock Bitwarden after" value={String(p.autoLockMinutes)} options={AUTO_LOCK} onChange={(m) => set({ autoLockMinutes: Number(m) })} />
         </Line>
-        {error && <Callout>{error}</Callout>}
+        {error && <Problem>{error}</Problem>}
       </Card>
       <BitwardenCard v={v} />
       <OnePasswordCard v={v} />
