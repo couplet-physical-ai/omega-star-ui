@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { offerJoin } from "../../shell/deepLink";
 import type { CanvasApi, CanvasInfo, Invite, Member, Person } from "./api";
 import { JoinView, joinFlow } from "./JoinView";
-import { SharePanel } from "./SharePanel";
+import { COPY_FAILED, SharePanel } from "./SharePanel";
 import { SHIM_TAG, type CopperCanvasApi } from "./canvasHost";
 
 const mem = vi.hoisted(() => new Map<string, unknown>());
@@ -31,6 +31,19 @@ vi.mock("../../omega/connect", () => ({
 const tauri = vi.hoisted(() => ({ invoke: [] as [string, Record<string, unknown>][], emit: null as null | ((e: { payload: unknown }) => void) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string, args: Record<string, unknown>) => void tauri.invoke.push([cmd, args]) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async (_: string, fn: (e: { payload: unknown }) => void) => ((tauri.emit = fn), () => {}) }));
+
+// The desktop app relays rooms through Rust; the web app opens the browser's own WebSocket.
+const plat = vi.hoisted(() => ({ desktop: true }));
+vi.mock("../../omega", async (orig) => {
+  const real = await orig<typeof import("../../omega")>();
+  return { ...real, get isDesktop() { return plat.desktop; } };
+});
+
+const clip = vi.hoisted(() => ({ ok: true, texts: [] as string[] }));
+vi.mock("../../shell/share/copy", async (orig) => ({
+  ...(await orig<typeof import("../../shell/share/copy")>()),
+  writeClipboard: async (t: string) => (clip.texts.push(t), clip.ok),
+}));
 
 const ME = "0190a000-0000-7000-8000-000000000001";
 vi.mock("./identity", () => ({
@@ -68,6 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   mem.clear();
+  plat.desktop = true;
 });
 
 describe("the canvas list", () => {
@@ -223,35 +237,93 @@ describe("the people panel", () => {
   });
 });
 
+const BOARD_HTML = "<!doctype html><html><head></head><body></body></html>";
+
+/** CanvasPage on C1 with its board's page API stubbed; `post` is a message from the board. */
+async function openServerCanvas() {
+  server.routes.set(`GET /api/v1/canvases/${C1}`, () => canvas(C1, "Launch plan", "owner"));
+  server.routes.set(`GET /api/v1/canvases/${C1}/members`, () => ({ items: [{ user_id: ME, email: "me@x", display_name: "Me", role: "owner", added_at: "" }], next_cursor: null }));
+  server.routes.set(`GET /api/v1/canvases/${C1}/invites`, () => ({ items: [], next_cursor: null }));
+  server.routes.set("GET /api/v1/canvases/mentions", () => ({ items: [], next_cursor: null, unread: 0 }));
+  const posted: unknown[] = [];
+  server.routes.set(`POST /api/v1/canvases/${C1}/mentions`, (b) => (posted.push(b), { notified: [], skipped: [] }));
+  const { default: CanvasPage } = await import("./CanvasPage");
+  const p = props({ canvas: C1 });
+  const { container } = render(<CanvasPage {...p} />);
+  const iframe = await waitFor(() => {
+    const f = container.querySelector("iframe");
+    if (!f) throw new Error("no iframe yet");
+    return f;
+  });
+  await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("Launch plan"));
+  const win = iframe.contentWindow as Window & { copperCanvas?: CopperCanvasApi };
+  const api = {
+    init: vi.fn(), applyUpdate: vi.fn(), exportState: vi.fn(() => ""), theme: vi.fn(), setStatus: vi.fn(),
+    setShare: vi.fn(), setChat: vi.fn(), wsState: vi.fn(), wsMessage: vi.fn(),
+  };
+  win.copperCanvas = api;
+  const post = async (m: object) =>
+    act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { [SHIM_TAG]: JSON.stringify(m) }, source: win }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  return { api, post, posted };
+}
+
+/** A browser WebSocket the test drives. */
+class FakeWs {
+  static last: FakeWs | null = null;
+  readyState = 0;
+  binaryType = "blob";
+  sent: Uint8Array[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: ((e: { code: number; reason: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeWs.last = this;
+  }
+  send(f: Uint8Array) {
+    this.sent.push(f);
+  }
+  close() {
+    this.readyState = 3;
+  }
+}
+
+describe("a new share link", () => {
+  const LINK = `https://omegastar.exowatt.com/c/join/${TOKEN}`;
+  const linkApi = () => ({
+    members: vi.fn(async () => ({ items: [], next_cursor: null })),
+    invites: vi.fn(async () => ({ items: [], next_cursor: null })),
+    links: vi.fn(async () => ({ items: [], next_cursor: null })),
+    createLink: vi.fn(async () => ({ id: "l1", token: TOKEN, canvas_id: C1, role: "editor", created_at: "", app_url: LINK })),
+  });
+  const panel = (api: ReturnType<typeof linkApi>) => (
+    <SharePanel canvas={canvas(C1, "Launch plan", "owner")} api={api as unknown as CanvasApi} meId={ME} tab="people" onTab={() => {}} readBoard={() => null} zoomTo={() => {}} mentions={[]} onRevealMention={() => {}} onMarkAllRead={() => {}} onMembers={() => {}} onLeft={() => {}} onClose={() => {}} />
+  );
+
+  it("copies through the shared clipboard helper, and selects the link when no clipboard works", async () => {
+    clip.texts = [];
+    clip.ok = false;
+    render(panel(linkApi()));
+    fireEvent.click(await screen.findByRole("button", { name: /Create a link/ }));
+    const field = (await screen.findByLabelText("Share link")) as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: /^Copy$/ }));
+    await screen.findByText(COPY_FAILED);
+    expect(clip.texts).toEqual([LINK]);
+    expect(document.activeElement).toBe(field);
+    clip.ok = true;
+    fireEvent.click(screen.getByRole("button", { name: /^Copy$/ }));
+    await screen.findByRole("button", { name: /Copied/ });
+    expect(screen.queryByText(COPY_FAILED)).toBeNull();
+  });
+});
+
 describe("a server canvas", () => {
   it("opens the board online as me, wires share and chat, and relays mentions", async () => {
-    server.routes.set(`GET /api/v1/canvases/${C1}`, () => canvas(C1, "Launch plan", "owner"));
-    server.routes.set(`GET /api/v1/canvases/${C1}/members`, () => ({ items: [{ user_id: ME, email: "me@x", display_name: "Me", role: "owner", added_at: "" }], next_cursor: null }));
-    server.routes.set(`GET /api/v1/canvases/${C1}/invites`, () => ({ items: [], next_cursor: null }));
-    server.routes.set("GET /api/v1/canvases/mentions", () => ({ items: [], next_cursor: null, unread: 0 }));
-    const posted: unknown[] = [];
-    server.routes.set(`POST /api/v1/canvases/${C1}/mentions`, (b) => (posted.push(b), { notified: [], skipped: [] }));
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<!doctype html><html><head></head><body></body></html>"));
-    const { default: CanvasPage } = await import("./CanvasPage");
-    const p = props({ canvas: C1 });
-    const { container } = render(<CanvasPage {...p} />);
-    const iframe = await waitFor(() => {
-      const f = container.querySelector("iframe");
-      if (!f) throw new Error("no iframe yet");
-      return f;
-    });
-    await waitFor(() => expect(p.setTitle).toHaveBeenCalledWith("Launch plan"));
-    const win = iframe.contentWindow as Window & { copperCanvas?: CopperCanvasApi };
-    const api = {
-      init: vi.fn(), applyUpdate: vi.fn(), exportState: vi.fn(() => ""), theme: vi.fn(), setStatus: vi.fn(),
-      setShare: vi.fn(), setChat: vi.fn(), wsState: vi.fn(), wsMessage: vi.fn(),
-    };
-    win.copperCanvas = api;
-    const post = async (m: object) =>
-      act(async () => {
-        window.dispatchEvent(new MessageEvent("message", { data: { [SHIM_TAG]: JSON.stringify(m) }, source: win }));
-        await new Promise((r) => setTimeout(r, 0));
-      });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(BOARD_HTML));
+    const { api, post, posted } = await openServerCanvas();
     await post({ type: "ready" });
     await waitFor(() => expect(api.init).toHaveBeenCalled());
     expect(api.init.mock.calls[0][0]).toMatchObject({ docId: C1, kind: "shared", online: true, me: { id: ME } });
@@ -277,6 +349,41 @@ describe("a server canvas", () => {
 
     await post({ type: "share" });
     await screen.findByRole("heading", { name: "People with access 1" });
+    vi.restoreAllMocks();
+  });
+
+  it("in the web app: the room is the browser's own WebSocket on this origin, and a refused upgrade reads as the desktop's close", async () => {
+    plat.desktop = false;
+    tauri.invoke.length = 0;
+    vi.stubGlobal("WebSocket", FakeWs);
+    const probe = vi.fn(async () => new Response(JSON.stringify({ error: { code: "not_found" } }), { status: 404 }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => (String(u).endsWith("/ws") ? probe() : new Response(BOARD_HTML)));
+    const { api, post } = await openServerCanvas();
+    await post({ type: "ready" });
+    await waitFor(() => expect(api.init).toHaveBeenCalled());
+    expect(api.init.mock.calls[0][0]).toMatchObject({ docId: C1, kind: "shared", online: true, me: { id: ME } });
+
+    await post({ type: "wsOpen" });
+    const ws = FakeWs.last!;
+    expect(ws.url).toBe(`ws://${location.host}/api/v1/canvases/${C1}/ws`);
+    expect(ws.binaryType).toBe("arraybuffer");
+    expect(tauri.invoke.some(([c]) => c === "canvas_ws_open")).toBe(false);
+    act(() => ((ws.readyState = 1), ws.onopen!()));
+    expect(api.wsState).toHaveBeenCalledWith("open");
+    await post({ type: "ws", b64: "AAE=" });
+    expect([...ws.sent[0]]).toEqual([0, 1]);
+    act(() => ws.onmessage!({ data: new Uint8Array([1, 2]).buffer }));
+    expect(api.wsMessage).toHaveBeenCalledWith("AQI=");
+    act(() => ws.onclose!({ code: 1006, reason: "" }));
+    await waitFor(() => expect(api.wsState).toHaveBeenCalledWith("closed"));
+    expect(probe).not.toHaveBeenCalled();
+
+    // A reconnect the server refuses: the browser only says 1006, the room's GET says why.
+    await post({ type: "wsOpen" });
+    act(() => FakeWs.last!.onclose!({ code: 1006, reason: "" }));
+    await screen.findByText(/This canvas was deleted/);
+    expect(probe).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 });

@@ -16,7 +16,7 @@ import { stableColor, type CanvasIdentity } from "./identity";
 import { copyBoard, finishMigration, pendingMigration, serverKey, verifyUpload } from "./migrate";
 import { TERMINAL, type RoomStatus } from "./room";
 import { SharePanel, type PanelTab } from "./SharePanel";
-import { tauriSocket, type SocketFactory } from "./socket";
+import { roomSocket, type SocketFactory } from "./socket";
 
 export const metaKey = (id: string) => `canvas/meta/${id}`;
 const MENTION_POLL_MS = 60_000;
@@ -177,7 +177,7 @@ function LiveCanvas({ p, info, stale, onInfo }: { p: Props; info: CanvasInfo; st
   const [panel, setPanel] = useState<PanelTab | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const waited = useGrace();
-  const connect = useMemo(() => p.connect ?? tauriSocket(), [p.connect]);
+  const connect = useMemo(() => p.connect ?? roomSocket(), [p.connect]);
   const { mentions, reload: reloadMentions } = useMentions(api, info.id, info.kind === "shared");
   const migration = useMigration(api, info.id, !!status?.synced, board);
   const chat = useChatBridge({ api, info, board, mentions, reloadMentions, onMembers: setMembers });

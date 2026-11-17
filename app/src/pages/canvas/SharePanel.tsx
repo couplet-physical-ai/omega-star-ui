@@ -2,7 +2,8 @@
 // link"), Mentions and Checklists. Every change goes to the server; the room then tells every open
 // board. Below 700 px wide it covers the board as a sheet.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { writeClipboard } from "../../shell/share/copy";
 import { ArrowLeft, AtSign, Check, ClipboardCopy, Link2, ListChecks, UserPlus, Users, X } from "lucide-react";
 import { ConfirmDialog, InlineConfirm, relText, when, When } from "../../ui/human";
 import { all, failure, type CanvasApi, type CanvasInfo, type CreatedLink, type Invite, type Member, type Mention, type Person, type ShareLink } from "./api";
@@ -246,9 +247,11 @@ export function PeoplePicker({ api, ctx, onInvite }: { api: CanvasApi; ctx: Para
 
 // ---------- share links ----------
 
-function copy(text: string, done: () => void) {
-  void navigator.clipboard?.writeText(text).then(done, () => {});
-}
+/** Copies `text` (Clipboard API, the desktop's Rust copy, then execCommand); false when none worked. */
+export const copyLink = (text: string, write: (t: string) => Promise<boolean> = writeClipboard) => write(text).catch(() => false);
+
+/** Said when no clipboard path worked: the link is selected in its field instead. */
+export const COPY_FAILED = "Couldn't copy the link. It's selected: press ⌘C or Ctrl+C to copy it.";
 
 /** "used 3 times" / "used once" / "not used yet". */
 export const usesText = (n: number) => (n <= 0 ? "not used yet" : n === 1 ? "used once" : `used ${n} times`);
@@ -263,9 +266,17 @@ function LinkSection({ api, canvas, nameOf }: { api: CanvasApi; canvas: CanvasIn
   const owner = canvas.role === "owner";
   const [links, setLinks] = useState<ShareLink[]>([]);
   const [made, setMade] = useState<CreatedLink | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offAll, setOffAll] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const copy = async (text: string) => {
+    const ok = await copyLink(text);
+    setCopied(ok);
+    if (ok) return;
+    field.current?.focus();
+    field.current?.select();
+  };
   const reload = useCallback(async () => {
     if (!owner) return;
     try {
@@ -284,7 +295,7 @@ function LinkSection({ api, canvas, nameOf }: { api: CanvasApi; canvas: CanvasIn
       setError(failure(e));
     }
   };
-  const create = () => run(async () => (setCopied(false), setMade(await api.createLink(canvas.id))));
+  const create = () => run(async () => (setCopied(null), setMade(await api.createLink(canvas.id))));
   return (
     <section className="cv-section cv-links" aria-label="Anyone with the link">
       <SectionTitle>Anyone with the link</SectionTitle>
@@ -292,11 +303,16 @@ function LinkSection({ api, canvas, nameOf }: { api: CanvasApi; canvas: CanvasIn
       {made && (
         <>
           <div className="cv-link">
-            <input className="field mono" readOnly value={made.app_url} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-            <button className="btn primary" onClick={() => copy(made.app_url, () => setCopied(true))}>
+            <input ref={field} className="field mono" readOnly value={made.app_url} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+            <button className="btn primary" onClick={() => void copy(made.app_url)}>
               {copied ? <Check aria-hidden /> : <ClipboardCopy aria-hidden />} {copied ? "Copied" : "Copy"}
             </button>
           </div>
+          {copied === false && (
+            <p className="cv-error" role="alert">
+              {COPY_FAILED}
+            </p>
+          )}
           <p className="muted cv-note">Copy it now: you won't see this link again. Turn it off below when it shouldn't work any more.</p>
         </>
       )}

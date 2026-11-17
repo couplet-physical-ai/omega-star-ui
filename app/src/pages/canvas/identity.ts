@@ -1,7 +1,8 @@
-// Who is at the board: the Omegastar sign-in (desktop), or nobody (a plain browser, tests), in which
-// case the Canvas page keeps its local, per-tab board.
+// Who is at the board: the Omegastar sign-in (the desktop app, or the web app's SSO session), or nobody
+// (a dev browser without a server, tests), in which case the Canvas page keeps its local, per-tab board.
 
 import { isDesktop } from "../../omega";
+import { isWebDeploy } from "../../omega/platform";
 import { useOsStatus } from "../../omega/data/hooks";
 
 export interface CanvasIdentity {
@@ -21,15 +22,21 @@ export function stableColor(seed: string): string {
   return PRESENCE[h % PRESENCE.length];
 }
 
-function useDesktopIdentity(): CanvasIdentity | null {
+/** The web app's links start at this page's own origin until the status says otherwise. */
+const ownOrigin = () => (isWebDeploy && typeof location !== "undefined" ? location.origin : "");
+
+function useServerIdentity(): CanvasIdentity | null {
   const s = useOsStatus();
   const a = s.account;
   const id = a?.personId?.toLowerCase();
   const me = id ? { id, name: a?.name || a?.email || "You", color: stableColor(id) } : null;
-  return { signedIn: s.signedIn && !!me, me, serverUrl: s.serverUrl };
+  return { signedIn: s.signedIn && !!me, me, serverUrl: s.serverUrl || ownOrigin() };
 }
 
 const noIdentity = (): CanvasIdentity | null => null;
 
-/** Null where canvases can't reach the server (outside the desktop app). */
-export const useCanvasIdentity: () => CanvasIdentity | null = isDesktop ? useDesktopIdentity : noIdentity;
+/** Whether this build reaches the server's canvases: the desktop app (through Rust) or the web app (same origin). */
+export const reachesServer = (desktop = isDesktop, web = isWebDeploy) => desktop || web;
+
+/** Null where canvases can't reach the server (a dev browser without the server, tests). */
+export const useCanvasIdentity: () => CanvasIdentity | null = reachesServer() ? useServerIdentity : noIdentity;

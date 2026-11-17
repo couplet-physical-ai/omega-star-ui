@@ -4,9 +4,12 @@
 import { fromB64, readFrame, toB64 } from "./yframes";
 import type { RoomSocket, SocketFactory } from "./socket";
 
+// Not ../../omega: the board's host stays light enough for node tests (real.test.ts).
+const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
 /** Close codes after which the room stays shut: signed out, removed from the canvas, deleted. */
 export const TERMINAL: ReadonlyMap<number, string> = new Map([
-  [4401, "Omega Star didn't accept your sign-in. Sign in again under Settings › Account."],
+  [4401, isDesktop ? "Omega Star didn't accept your sign-in. Sign in again under Settings › Account." : "Your sign-in expired. Reload the page to sign in again."],
   [4403, "You were removed from this canvas."],
   [4404, "This canvas was deleted, or you were removed from it."],
 ]);
@@ -23,7 +26,7 @@ const REFUSED_WORDS: Readonly<Record<string, string>> = {
 export const refusedWords = (reason: string) =>
   `${Object.hasOwn(REFUSED_WORDS, reason) ? REFUSED_WORDS[reason] : REFUSED_WORDS.room_update_unsupported} Copy them, then reload the canvas.`;
 
-/** An upgrade the server answered 429 (the desktop relay closes with 4000 + status): after repeated refusals. */
+/** An upgrade the server answered 429 (both sockets close with 4000 + status): after repeated refusals. */
 export const TOO_MANY = 4429;
 /** The server's Retry-After ladder for those (the relay can't pass the header); each 429 in a row a rung higher. */
 export const RETRY_LADDER_MS = [5_000, 10_000, 20_000, 40_000, 60_000];

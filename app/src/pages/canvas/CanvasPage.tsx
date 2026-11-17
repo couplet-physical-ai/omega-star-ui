@@ -1,5 +1,6 @@
-// Signed in, a Canvas tab shows the list, a server canvas (params.canvas), a join link (params.join) or an
-// old local board (params.local). Elsewhere (a plain browser, signed out) it keeps its local per-tab board.
+// Signed in (the desktop app or the web app), a Canvas tab shows the list, a server canvas (params.canvas), a join
+// link (params.join) or an old local board (params.local). Signed out, or in a dev browser without the server, it
+// keeps its local per-tab board.
 
 import { useCallback, useState } from "react";
 import { ArrowLeft, LogIn, MonitorDown } from "lucide-react";
@@ -29,7 +30,7 @@ export default function CanvasPage(props: PageProps) {
   return <OnlineCanvasPage page={props} identity={identity} />;
 }
 
-/** A shared canvas this window can't open: in the browser it opens in the desktop app; signed out, after sign-in. One line each. */
+/** A shared canvas this window can't open: signed out, after sign-in; in a dev browser without the server, in the desktop app. */
 function SharedElsewhere({ page, signedOut }: { page: PageProps; signedOut: boolean }) {
   const { canvas, join } = page.tab.page.params ?? {};
   const token = join ? joinToken(join) : null;
@@ -42,7 +43,7 @@ function SharedElsewhere({ page, signedOut }: { page: PageProps; signedOut: bool
   );
   return (
     <FlowPage width="full" className="canvas-elsewhere">
-      <PageHeader title={join ? "Canvas invite" : "Shared canvas"} tip="Shared canvases need your Exowatt sign-in and the desktop app, so everyone sees the same board." />
+      <PageHeader title={join ? "Canvas invite" : "Shared canvas"} tip={signedOut ? "Shared canvases need your Exowatt sign-in, so everyone sees the same board." : "Shared canvases need your Exowatt sign-in and the server, so everyone sees the same board."} />
       {signedOut ? (
         <Empty
           icon={LogIn}
@@ -116,7 +117,7 @@ interface LocalProps {
 function LocalCanvas({ page, logKey, signedOut, server, onBack, onUploaded }: LocalProps) {
   const docId = logKey.slice("canvas/".length);
   const [error, setError] = useState<string | null>(null);
-  const name = onBack ? "Board on this computer" : page.tab.title && page.tab.title !== "Canvas" ? page.tab.title : "Canvas";
+  const name = onBack ? (isDesktop ? "Board on this computer" : "Board in this browser") : page.tab.title && page.tab.title !== "Canvas" ? page.tab.title : "Canvas";
   return (
     <div className="canvas-page">
       <div className="toolbar cv-bar">

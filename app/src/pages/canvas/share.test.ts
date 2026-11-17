@@ -6,8 +6,8 @@ import { checklistSummaries } from "./checklists";
 import { stableColor } from "./identity";
 import { finishMigration, isLocalKey, localBoards, migratingKey, pendingMigration, readIds, serverKey, startMigration, verifyUpload } from "./migrate";
 import { alreadyIn, initials, pickable, searchable, subtitle } from "./people";
-import { createSender, dispatch, tauriSocket } from "./socket";
-import { statusMode } from "./room";
+import { browserSocket, createSender, dispatch, refusal, roomUrl, tauriSocket } from "./socket";
+import { statusMode, TERMINAL, TOO_MANY } from "./room";
 import { routeLink, webCanvasLink } from "./links";
 import { joinToken } from "../../shell/deepLink";
 
@@ -224,6 +224,104 @@ describe("the Rust socket bridge", () => {
     expect(statusMode("shared", false)).toBe("shared-offline");
     expect(statusMode("personal", true)).toBe("personal-synced");
     expect(statusMode("personal", false)).toBe("local");
+  });
+});
+
+/** A browser WebSocket the test drives. */
+class FakeWs {
+  static all: FakeWs[] = [];
+  readyState = 0;
+  binaryType = "blob";
+  sent: number[][] = [];
+  closedWith: [number, string] | null = null;
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: ((e: { code: number; reason: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeWs.all.push(this);
+  }
+  send(f: Uint8Array) {
+    this.sent.push([...f]);
+  }
+  close(code: number, reason: string) {
+    this.closedWith = [code, reason];
+  }
+  opened() {
+    this.readyState = 1;
+    this.onopen!();
+  }
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const HTTPS = { protocol: "https:", host: "omegastar.exowatt.com" };
+
+describe("the browser's room socket (the web app)", () => {
+  const open = (f = vi.fn(async () => json(400, {})), id = ADA) => {
+    FakeWs.all = [];
+    const h = { open: vi.fn(), message: vi.fn(), closed: vi.fn() };
+    const sock = browserSocket(FakeWs as unknown as new (u: string) => WebSocket, f, HTTPS)(id, h);
+    return { h, sock, f, ws: FakeWs.all[0] };
+  };
+
+  it("connects to this origin's room with binary frames, in order, queued until it opens", () => {
+    expect(roomUrl(ADA, HTTPS)).toBe(`wss://omegastar.exowatt.com/api/v1/canvases/${ADA}/ws`);
+    expect(roomUrl("personal", { protocol: "http:", host: "127.0.0.1:8080" })).toBe("ws://127.0.0.1:8080/api/v1/canvases/personal/ws");
+    const { h, sock, ws } = open();
+    expect(ws.url).toBe(`wss://omegastar.exowatt.com/api/v1/canvases/${ADA}/ws`);
+    expect(ws.binaryType).toBe("arraybuffer");
+    sock.send("AAE=");
+    sock.send("AQI=");
+    expect(ws.sent).toEqual([]);
+    ws.opened();
+    expect(h.open).toHaveBeenCalled();
+    sock.send("Ag==");
+    expect(ws.sent).toEqual([[0, 1], [1, 2], [2]]);
+    ws.onmessage!({ data: new Uint8Array([0, 0, 1]).buffer });
+    ws.onmessage!({ data: "a text frame" });
+    expect(h.message.mock.calls).toEqual([["AAAB"]]);
+  });
+
+  it("closes quietly when we close it, and passes on the server's close once open", async () => {
+    const a = open();
+    a.ws.opened();
+    a.sock.close();
+    expect(a.ws.closedWith).toEqual([1000, "closed"]);
+    a.ws.onclose!({ code: 1000, reason: "closed" });
+    expect(a.h.closed).not.toHaveBeenCalled();
+    const b = open();
+    b.ws.opened();
+    b.ws.onclose!({ code: 1006, reason: "" });
+    await vi.waitFor(() => expect(b.h.closed).toHaveBeenCalledWith(1006, "the connection ended"));
+    expect(b.f).not.toHaveBeenCalled();
+    const c = open();
+    c.ws.onclose!({ code: 4403, reason: "revoked" });
+    await vi.waitFor(() => expect(c.h.closed).toHaveBeenCalledWith(4403, "revoked"));
+  });
+
+  it("reads a refused upgrade as the desktop relay does: 4000 + the status, the error code", async () => {
+    const cases: [Response, [number, string]][] = [
+      [json(404, { error: { code: "canvas_not_found" } }), [4404, "canvas_not_found"]],
+      [json(401, { error: { code: "unauthorized" } }), [4401, "unauthorized"]],
+      [json(429, { error: { code: "room_update_refused" } }), [TOO_MANY, "room_update_refused"]],
+      [new Response("busy", { status: 503 }), [4503, "the server answered 503"]],
+      [json(400, { error: { code: "bad_request" } }), [1006, "the connection ended"]],
+    ];
+    for (const [res, want] of cases) {
+      const f = vi.fn(async () => res);
+      const { h, ws } = open(f);
+      ws.onclose!({ code: 1006, reason: "" });
+      await vi.waitFor(() => expect(h.closed).toHaveBeenCalledWith(...want));
+      expect(f).toHaveBeenCalledWith(`/api/v1/canvases/${ADA}/ws`, expect.objectContaining({ method: "GET", credentials: "same-origin" }));
+    }
+    expect(TERMINAL.has(4404) && TERMINAL.has(4401)).toBe(true);
+    expect(await refusal(ADA, async () => Promise.reject(new TypeError("offline")))).toBeNull();
+  });
+
+  it("never opens anything but a canvas id or personal", async () => {
+    const { h, ws } = open(undefined, "../x");
+    expect(ws).toBeUndefined();
+    await vi.waitFor(() => expect(h.closed).toHaveBeenCalledWith(1006, "that isn't a canvas id"));
   });
 });
 

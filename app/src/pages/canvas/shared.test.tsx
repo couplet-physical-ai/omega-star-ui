@@ -1,5 +1,5 @@
-// R4b F1: the web app opening a shared canvas link (/app/c/{id}) says where it opens, never an empty
-// board of the tab's own that looks like the shared one.
+// R4b F1: a browser that can't reach canvases (a dev server without Omegastar) opening a shared canvas link says
+// where it opens, never an empty board of the tab's own that looks like the shared one. The web app opens it (web.test.tsx).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe("a shared canvas where it can't open", () => {
-  it("in a browser: opens in the desktop app (with its link), or start a board of your own", () => {
+  it("in a dev browser without the server: opens in the desktop app (with its link), or start a board of your own", () => {
     const p = props({ canvas: C1 });
     render(<CanvasPage {...p} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Shared canvas");
@@ -36,7 +36,7 @@ describe("a shared canvas where it can't open", () => {
     expect(p.setParams).toHaveBeenCalledWith({ canvas: "", join: "" });
   });
 
-  it("in the desktop app, signed out: asks to sign in", () => {
+  it("signed out (the desktop app or the web app): asks to sign in", () => {
     who.identity = { signedIn: false };
     render(<CanvasPage {...props({ canvas: C1 })} />);
     expect(screen.getByText("Sign in to open this shared canvas.")).toBeTruthy();
