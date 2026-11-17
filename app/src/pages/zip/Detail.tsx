@@ -8,7 +8,7 @@ import type { PageRef } from "../../omega/types";
 import { requestLink, poLink, zipLink, type ZipApproval, type ZipApprovalStep, type ZipComment, type ZipInvoice, type ZipLine, type ZipMatch, type ZipPurchaseOrder, type ZipReceipt, type ZipRequest, type ZipRequestDetail, type ZipState } from "./api";
 import { invalidateZip, useZipPurchaseOrder, useZipRequest } from "./hooks";
 import { OpenInZip, ZipError, ZipStatus } from "./parts";
-import { count, fmtAmount, fmtDay, invoiceWord, numberOf, receivedWord, relationWord, viaWord } from "./words";
+import { count, fmtAmount, fmtDay, invoiceWord, numberOf, receivedWord, relationWord, typeWord, viaWord } from "./words";
 
 export interface Selected {
   kind: "rq" | "po" | "ap";
@@ -223,7 +223,7 @@ function RequestDetail({ sel, lists, select, open }: Props) {
       <Sec title="Details">
         <Facts
           rows={[
-            ["Type", r.request_type],
+            ["Type", typeWord(r.request_type)],
             ["Requester", r.requester?.name],
             ["Created by", r.creator && r.creator.name !== r.requester?.name ? r.creator.name : ""],
             ["Department", r.department],
@@ -335,7 +335,7 @@ function ApprovalDetail({ sel, lists, select, open }: Props) {
           rows={[
             ["Step", a.title && a.title !== a.request.name ? a.title : ""],
             ["Requester", a.request.requester],
-            ["Type", a.request.request_type],
+            ["Type", typeWord(a.request.request_type)],
             ["Reached you", viaWord(a)],
             ["Waiting since", fmtDay(a.started_at)],
             ["Due", fmtDay(a.due_date)],

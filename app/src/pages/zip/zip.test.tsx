@@ -10,6 +10,7 @@ import { parseMatches, parsePage, parseRequest, parseRequestDetail, parseSummary
 import { summary, zipAnswers, po1 } from "./fixtures";
 import { ZipGlanceLine } from "./integrations";
 import MyZipPage, { parseSel, READ_ONLY_NOTE } from "./MyZipPage";
+import { typeWord } from "./words";
 import { fmtAmount, invoiceWord, receivedWord, relationWord } from "./words";
 
 let fake: FakeData;
@@ -267,5 +268,11 @@ describe("zip page tools", () => {
     await expect(toolByName("zip_summary")!.run({}, ctx)).rejects.toThrow(/needs a person/);
     for (const n of ["zip_summary", "zip_requests", "zip_request", "zip_approvals", "zip_purchase_orders", "zip_purchase_order", "zip_matches"]) expect(toolByName(n)!.acts, n).toBe(false);
     for (const n of ["zip_sync", "zip_open"]) expect(toolByName(n)!.acts, n).toBe(true);
+  });
+});
+
+describe("typeWord", () => {
+  it("turns Zip's enum codes into words and leaves other text alone", () => {
+    expect([typeWord("PURCHASE_REQUEST"), typeWord("Software renewal"), typeWord(null)]).toEqual(["Purchase request", "Software renewal", ""]);
   });
 });

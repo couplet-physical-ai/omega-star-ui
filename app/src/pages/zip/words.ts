@@ -103,4 +103,7 @@ export function invoiceWord(po: Pick<ZipPurchaseOrder, "invoices">): string {
 /** "Waiting on you" or "Via <queue>": how the approval reached me. */
 export const viaWord = (a: Pick<ZipApproval, "via" | "queue_name">) => (a.via === "queue" ? `Via ${a.queue_name || "a queue you're in"}` : "Assigned to you");
 
+/** Zip's enum codes (PURCHASE_REQUEST) as words (Purchase request); anything else as given. */
+export const typeWord = (t: string | null | undefined) =>
+  t && /^[A-Z0-9_]+$/.test(t) ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, " ") : t ?? "";
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
