@@ -22,11 +22,11 @@ export const docsOwner = (): string | null => who.person();
 /** Tests: the person is `f()`. */
 export const setDocsOwner = (f: () => string | null) => void (who = { ...who, person: f });
 
-/** Who the person is: the platform's answer (GET /platform/me). Only in the desktop app, and only while it is offline,
- *  the account it stays signed in with (its keychain). The web never falls back: a /me that fails (offline, 5xx, a
- *  timeout) means nobody is known. */
-export function personOf(platform: string | null | undefined, s: { signedIn: boolean; online: boolean; account: { personId: string | null } | null }, desktop: boolean): string | null {
-  return platform ?? (desktop && s.signedIn && !s.online ? (s.account?.personId ?? null) : null);
+/** Who the person is: the platform's answer (GET /platform/me). Only while offline, the account this computer stays
+ *  signed in with: the desktop app's keychain, or the web build's last verified person id (omega/data/webDisk.ts, never
+ *  a credential). A browser that keeps no account (dev:web) never falls back. */
+export function personOf(platform: string | null | undefined, s: { signedIn: boolean; online: boolean; account: { personId: string | null } | null }, keepsAccount: boolean): string | null {
+  return platform ?? (keepsAccount && s.signedIn && !s.online ? (s.account?.personId ?? null) : null);
 }
 
 /** `base` + this person's id, or null while nobody is known (nothing is read or kept then). */

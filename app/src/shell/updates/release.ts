@@ -1,4 +1,4 @@
-// The web app's "new version" signal (CONTRACT §4): the build's id is baked in and in /app/release.json (vite.config.ts);
+// The web app's "new version" signal (CONTRACT §4): the build's id is baked in and in /app/release.json (webBuild.ts);
 // an open tab checks that file on focus and every 5 min. Desktop has its signed-feed pill; a dev server never asks.
 import { useSyncExternalStore } from "react";
 import { isDesktop } from "../../omega";

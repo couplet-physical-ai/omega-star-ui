@@ -5,6 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { federation } from "@module-federation/vite";
 import { devProxy } from "./devProxy";
+import { webBuild } from "./webBuild";
 
 // The browser build's Omegastar backend (omega/data/web.ts): /os-api/* → $OMEGASTAR_URL/api/v1/*.
 // The dev key is added here, server-side, and never reaches the bundle (envPrefix excludes it).
@@ -89,39 +90,7 @@ const pluginHmrHook = (): Plugin => ({
   ],
 });
 
-const git = (...args: string[]): string | null => {
-  try {
-    return execFileSync("git", args, { encoding: "utf8", timeout: 5000 }).trim() || null;
-  } catch {
-    return null;
-  }
-};
-
-/** What a web build is: its Reload id, commit and app version (Settings › About shows them). */
-interface WebBuild {
-  id: string;
-  sha: string | null;
-  committedAt: string | null;
-  version: string;
-}
-
-// The id (OMEGA_RELEASE_ID, else commit + build time) is baked in and written to dist-web/release.json: open
-// tabs compare the two and offer Reload (src/shell/updates/release.ts). Deploys pass the client tree's hash.
-function webBuild(env: Record<string, string | undefined>): WebBuild {
-  const sha = env.OMEGA_RELEASE_SHA || git("rev-parse", "HEAD");
-  const committedAt = env.OMEGA_RELEASE_TIME || git("log", "-1", "--format=%cI");
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const id = env.OMEGA_RELEASE_ID || `${sha?.slice(0, 12) ?? "local"}-${stamp}`;
-  return { id, sha, committedAt, version: version("./package.json") };
-}
-
-const webRelease = (b: WebBuild): Plugin => ({
-  name: "omega-web-release",
-  apply: "build",
-  generateBundle() {
-    this.emitFile({ type: "asset", fileName: "release.json", source: `${JSON.stringify(b)}\n` });
-  },
-});
+const WEB_OUT = fileURLToPath(new URL("./dist-web", import.meta.url));
 
 // Tauri serves the built files; `npm run dev` is what `tauri dev` points at. `--mode web` is the
 // production web app the Omegastar server serves at /app/ (omega/platform.ts › isWebDeploy).
@@ -134,12 +103,12 @@ export default defineConfig(({ mode, command }) => {
   const host = tailnet ? tailnetHost(env) : undefined;
   // The page's own URL is omegadev://localhost/ (no port), so the client is told the port too.
   const port = Number(env.OMEGA_DEV_PORT || 5288);
-  const release = web && command === "build" ? webBuild(env) : null;
+  const { release, plugins: webPlugins } = webBuild(mode, command, env, WEB_OUT);
   return {
     base: web ? "/app/" : "/",
     define: release ? { __OMEGA_RELEASE__: JSON.stringify(release.id), __OMEGA_BUILD__: JSON.stringify(release) } : {},
     // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
-    plugins: [pluginHmrHook(), react(), ...pluginHost(), omegastarDevProxy(url, key), devProxy(), ...(release ? [webRelease(release)] : [])],
+    plugins: [pluginHmrHook(), react(), ...pluginHost(), omegastarDevProxy(url, key), devProxy(), ...webPlugins],
     clearScreen: false,
     // dedupe: the packages' sources sit outside this root, and must still get this app's React.
     resolve: { alias: PACKAGE_ALIASES, dedupe: ["react", "react-dom"] },

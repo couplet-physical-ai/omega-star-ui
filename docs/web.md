@@ -39,12 +39,33 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
 | File | What it does for the web build |
 |---|---|
 | `src/omega/platform.ts` | Defines `isWebDeploy` (`import.meta.env.MODE === "web"`), `WEB_HIDDEN_KINDS`, `webCatalog()` and `asset()` (public files under the `/app/` base). **Start here.** |
-| `vite.config.ts` | In `--mode web` only: base `/app/`, output `dist-web/`. The desktop build is unchanged (base `/`, `dist/`). |
+| `vite.config.ts`, `webBuild.ts` | In `--mode web` only: base `/app/`, output `dist-web/`, plus `release.json`, `manifest.webmanifest` and `sw.js` (see [Offline and the installed window](#offline-and-the-installed-window)). The desktop build is unchanged (base `/`, `dist/`). |
 | `src/omega/data/web.ts`, `client.ts` | In the web build, the data backend uses same-origin `/api/v1`. At boot it reads `GET /api/v1/auth/me`; a 401 means signed out. Sign-in goes to `/auth/login?next=<page>`, sign-out to `POST /auth/logout` then a reload. The `/sync/changes` long-poll loop is the same as on desktop. |
 | `src/omega/connect.ts` | `request("omegastar", …)` is a same-origin fetch. `"site-ems"` still answers `needs_desktop`. |
 | `src/shell/AppGate.tsx` | The required sign-in. `SSO_VIAS` includes `"session"`, which is what `/auth/me` reports for the web build's cookie. **Removing it locks every web user out.** |
 | `src/pages/registry.ts`, `pages/tools.ts`, `pages/home/*` | Hidden page kinds are not registered, so a stored tab of one shows "Can't open". Their page tools and links are gone too. |
 | `src/shell/settings/*`, `WebAccountSection.tsx` | Settings sections that only make sense on desktop are hidden. Account shows the Omegastar person. |
+
+## Offline and the installed window
+
+The web build works offline the way the desktop app does, within what a browser allows.
+
+| | Desktop app | Web build |
+|---|---|---|
+| Data mirror | `omega-data` `mirror.bin.zst`, per server + person | IndexedDB `omega-star-mirror`, per origin + person (`src/omega/data/webDisk.ts`) |
+| At start | The person's copy, then the sync feed | The same: the last verified account (`omega-star.os-web.account.v1`, who it is, never a credential) opens its copy before `/auth/me` answers, so pages render at once and offline |
+| Writes | Debounced (2 s), atomic | Debounced (2 s), one IndexedDB transaction, one writing tab (Web Locks), flushed on `pagehide`; over 500k rows the copy is dropped, not written |
+| Sign-out, another person, Clear cache | The copy is wiped | The same, plus the offline plugin files |
+| Session refused (401) | Signed out, copy kept | The same |
+| GET cache (`os_query`) | Memory, the last body offline | Memory, the last body offline |
+| App shell | On disk | Service worker `/app/sw.js` (`src/shell/offline/`): `/app/assets/*` cache first, page loads network first with the cached `index.html` offline (or when the gateway answers 502/503/504), one cache per build id. `/api/*`, `/auth/*`, `/app/release.json` and writes are never cached, and the SSO redirect passes through untouched. |
+| Plugins | Verified bundle cache | Cache first for `/api/v1/platform/plugins/{id}/files/{sha256}/{path}` only (digest-addressed, immutable) |
+| Window and Dock icon | The app | Install from the browser (Chrome/Edge: the install icon in the address bar; Safari: File › Add to Dock). `manifest.webmanifest`: "Omega Star", standalone, scope `/app/`, the app icon. |
+
+The offline banner ("Offline — showing data from 10:42") and the account's "synced" time come from the copy's last
+sync. A reload after a deploy still loads the new `index.html` (network first), so "New version · Reload" works as
+before. To check it: load `/app/`, wait for "Live", go offline in DevTools, reload; the shell and the mirrored pages
+render with the offline banner.
 
 `npm run dev:web` is a different thing and still works as before. It is the local UI-only dev
 server on :5288, which reaches Omegastar through the Vite proxy `/os-api` with a dev key. It is not

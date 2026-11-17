@@ -25,7 +25,7 @@ vi.mock("y-indexeddb", () => ({
 const status = (signedIn: boolean, online: boolean, personId: string | null = "p-alice") => ({ signedIn, online, account: signedIn ? { personId } : null });
 
 describe("who the person is", () => {
-  it("the platform's answer; only the desktop app, offline, falls back to the account it stays signed in with", () => {
+  it("the platform's answer; offline, the desktop app and the web build fall back to the account they keep", () => {
     for (const desktop of [true, false]) {
       expect(personOf("p-bob", status(true, true), desktop)).toBe("p-bob");
       expect(personOf("p-bob", status(true, false), desktop)).toBe("p-bob");
@@ -35,8 +35,10 @@ describe("who the person is", () => {
       expect(personOf(null, status(true, false, null), desktop)).toBeNull();
     }
     expect(personOf(undefined, status(true, false), true)).toBe("p-alice");
-    // The web: a /me that failed (offline, a 5xx or a timeout all read offline there) means nobody.
+    // A browser that keeps no account (dev:web): a /me that failed means nobody.
     expect(personOf(undefined, status(true, false), false)).toBeNull();
+    // Signed out (the session ended) is nobody even with a kept account.
+    expect(personOf(undefined, status(false, false), true)).toBeNull();
   });
 });
 

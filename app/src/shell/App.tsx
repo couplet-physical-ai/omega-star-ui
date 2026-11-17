@@ -37,6 +37,7 @@ import { currentLayout } from "../platform/layout/hooks";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
 import { agentApi } from "./agent/api";
 import { currentCatalog, isDesktop, omega } from "../omega";
+import { isWebDeploy } from "../omega/platform";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 
@@ -69,7 +70,8 @@ function LearnRecordCodes() {
 type Dialog = { kind: "settings"; section?: string } | null;
 
 setDocsWho({
-  person: () => personOf(currentMe()?.person.id, mirror.status, isDesktop),
+  // The web build keeps the last verified person id too (omega/data/webDisk.ts), so Docs knows them offline.
+  person: () => personOf(currentMe()?.person.id, mirror.status, isDesktop || isWebDeploy),
   signedIn: () => (mirror.meta.statusKnown ? mirror.status.signedIn : null),
   watch: (fn) => {
     const offMe = subscribeMe(fn);
