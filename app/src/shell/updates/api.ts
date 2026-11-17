@@ -5,6 +5,7 @@
 // forced for screenshots, see ./state.ts).
 
 import { isDesktop } from "../../omega";
+import { WEB_BUILD, WEB_VERSION, webCommitTime } from "./webBuild";
 
 export type UpdatePhase = "idle" | "checking" | "installing" | "ready" | "restarting" | "failed";
 
@@ -89,7 +90,7 @@ export const WEB_STATUS: UpdateStatus = {
   staged: null,
   signedOut: false,
   pubDate: null,
-  current: "dev",
+  current: WEB_VERSION,
   source: "unsupported",
   installed: null,
   brew: null,
@@ -111,7 +112,7 @@ export const WEB_STATUS: UpdateStatus = {
   outcome: null,
   // A browser runs whatever the server serves; nothing here updates, so the channel doesn't matter.
   channel: "release",
-  build: { channel: "release", sha: null, commitTime: null, committedAt: null, branch: null, run: null },
+  build: { channel: "release", sha: WEB_BUILD?.sha ?? null, commitTime: webCommitTime(), committedAt: WEB_BUILD?.committedAt ?? null, branch: null, run: null },
   lineage: null,
   latestCommit: null,
   overridden: false,

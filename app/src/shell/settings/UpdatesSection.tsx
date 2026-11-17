@@ -15,6 +15,7 @@ import { useSettings } from "../agent/store";
 import { CopyBox } from "../agent/SettingsKit";
 import { updatesApi, type BuildInfo, type LatestInfo, type Lineage, type SavedInstaller, type UpdateStatus } from "../updates/api";
 import { cueOf, failReason, press, setStatus, unsnooze, useUpdates } from "../updates/state";
+import { reloadForRelease, useNewerRelease } from "../updates/release";
 import { WhatsNew } from "../updates/UpdatePill";
 import { Card, Line, Switch } from "./Card";
 
@@ -70,9 +71,9 @@ export function latestLine(s: UpdateStatus): string {
 }
 
 /** "Test build from Oct 14, 2026" or "Release build from …"; the commit and CI run are in buildTip. */
-export function buildLabel(b: BuildInfo): string {
+export function buildLabel(b: BuildInfo, web = false): string {
   const when = day(b.committedAt);
-  return `${b.channel === "dev" ? "Test build" : "Release build"}${when ? ` from ${when}` : ""}`;
+  return `${web ? "Web build" : b.channel === "dev" ? "Test build" : "Release build"}${when ? ` from ${when}` : ""}`;
 }
 
 /** The tooltip for a build: "Commit 9d3e7b1 · branch mvp · CI run 42". */
@@ -180,15 +181,7 @@ export function UpdatesSection() {
     </Card>
   );
 
-  if (s.platform === "web") {
-    return (
-      <div className="set-page" aria-label="Updates settings">
-        <Card title="This Omega Star">
-          <Line title="Updates are for the desktop app" sub="In a browser, Omega Star is whatever this server serves." />
-        </Card>
-      </div>
-    );
-  }
+  if (s.platform === "web") return <WebUpdates s={s} />;
 
   if (dev && !s.overridden) {
     const rel = devRelease(s, info);
@@ -493,4 +486,32 @@ export function firstNote(notes: string): string {
     .map((l) => l.trim())
     .find((l) => l && !/^#/.test(l) && !/^\*\*Full Changelog/.test(l));
   return (line ?? "").replace(/^[*-]\s*/, "").replace(/\s+by @\S+ in https?:\/\/\S+$/, "");
+}
+
+/** Settings › Updates in a browser: the web build this server serves, and Reload once a newer one is there. */
+function WebUpdates({ s }: { s: UpdateStatus }) {
+  const newer = useNewerRelease();
+  const tip = buildTip(s.build);
+  return (
+    <div className="set-page" aria-label="Updates settings">
+      <Card title="This Omega Star">
+        <Line
+          title={`You have Omega Star ${s.current}`}
+          sub={
+            <>
+              <span title={tip || undefined}>{buildLabel(s.build, true)}</span>. A browser runs the build this server serves: every
+              deploy updates it, and open tabs offer Reload.
+            </>
+          }
+        />
+        {newer && (
+          <Line title="A new version of Omega Star is ready" sub="Reload this tab to use it.">
+            <button type="button" className="btn primary" onClick={reloadForRelease}>
+              Reload
+            </button>
+          </Line>
+        )}
+      </Card>
+    </div>
+  );
 }

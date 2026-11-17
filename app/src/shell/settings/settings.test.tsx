@@ -77,7 +77,7 @@ describe("the dialog", () => {
     expect(within(rail).getByText("Advanced")).toBeTruthy();
     fireEvent.click(within(rail).getByRole("tab", { name: "Updates" }));
     expect(screen.getByRole("heading", { level: 2, name: "Updates" })).toBeTruthy();
-    expect(screen.getByText("Updates are for the desktop app")).toBeTruthy();
+    expect(screen.getByText(/^You have Omega Star \d/)).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "theme" } });
     expect(within(rail).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Appearance"]);
     expect(screen.getByRole("heading", { level: 2, name: "Appearance" })).toBeTruthy();

@@ -10,7 +10,7 @@ different mode. It is not a fork or a rewrite, so every page change ships to bot
 | Who can open it | Office network only (the security group's `omegastar-office` prefix list), then Google SSO with an `@exowatt.com` account |
 | Backend | The Omegastar server on the same origin: `/api/v1/*` with the SSO session cookie (`os_session`). No API keys in the browser, no CORS. |
 | First shipped | 2026-10-15. Server `main` f136ecd; client `mvp` 9da545d; first bundle `9da545df737f` |
-| Deploy | By hand: `client/scripts/deploy-web.sh` (see [Deploy](#deploy)). CI does not deploy the web app. |
+| Deploy | With the server: every Roadrunner deploy of `main` builds and installs the web app of the same commit (see [Deploy](#deploy)). |
 
 ## How it works
 
@@ -169,26 +169,15 @@ hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.te
 
 ## Deploy
 
-Run this from a checkout of the branch you want live (normally `mvp`), with a clean tree:
+Every green push to `main` deploys the web app with the server: Roadrunner's deploy pipeline
+(`scripts/rr-deploy.sh`) builds `client/app` with `scripts/web-build.sh` (`npm ci`, `npm run build:web`, Node 22),
+uploads `releases/<sha>/app.tar.gz` beside the binary, and the box's `deploy.sh` installs it into
+`/opt/omegastar/app/releases/<sha>` and swaps `current` once the server is ready. The GitHub `deploy.yml`
+fallback does the same. The build's Reload id is the hash of the `client/` tree, so a deploy that changes only
+the server never asks open tabs to reload.
 
-```sh
-AWS_PROFILE=exowatt-sso bash client/scripts/deploy-web.sh            # build, upload, swap
-AWS_PROFILE=exowatt-sso bash client/scripts/deploy-web.sh --dry-run  # print what it would do
-```
-
-What the script does:
-
-1. Runs `npm ci` if needed, then `npm run build:web`, which writes `client/app/dist-web/`.
-2. Uploads `s3://omegastar-artifacts-000000000000/app/<sha12>/app.tar.gz`. A dirty tree gets a
-   `-dirty` suffix.
-3. Uses SSM `AWS-RunShellScript` on the Omegastar box `i-00000000000000000` (us-east-1) to:
-   - unpack into `/opt/omegastar/app/releases/<sha>`;
-   - atomically swap `/opt/omegastar/app/current`;
-   - keep the newest 5 releases.
-
-Credentials: you need SSO admin on account 000000000000 (`exowatt-sso`). The GitHub deploy role can
-only write `releases/*` and `infra/*` in that bucket, not `app/*`. That is why the web deploy is
-manual and not a CI job.
+`client/scripts/deploy-web.sh` (SSO admin on 000000000000, S3 `app/*` + SSM) still works for an
+out-of-band push of one checkout; the next `main` deploy replaces it.
 
 **Verify:**
 

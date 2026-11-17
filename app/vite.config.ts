@@ -89,24 +89,37 @@ const pluginHmrHook = (): Plugin => ({
   ],
 });
 
-// A web build's id (commit + build time, or OMEGA_RELEASE_ID), baked into the bundle and written to
-// dist-web/release.json: open tabs compare the two and offer Reload (src/shell/updates/release.ts).
-function releaseId(env: Record<string, string | undefined>): string {
-  if (env.OMEGA_RELEASE_ID) return env.OMEGA_RELEASE_ID;
-  let sha = "local";
+const git = (...args: string[]): string | null => {
   try {
-    sha = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8", timeout: 5000 }).trim() || sha;
+    return execFileSync("git", args, { encoding: "utf8", timeout: 5000 }).trim() || null;
   } catch {
-    /* not a checkout: the build time alone tells builds apart */
+    return null;
   }
-  return `${sha}-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}`;
+};
+
+/** What a web build is: its Reload id, commit and app version (Settings › About shows them). */
+interface WebBuild {
+  id: string;
+  sha: string | null;
+  committedAt: string | null;
+  version: string;
 }
 
-const webRelease = (id: string): Plugin => ({
+// The id (OMEGA_RELEASE_ID, else commit + build time) is baked in and written to dist-web/release.json: open
+// tabs compare the two and offer Reload (src/shell/updates/release.ts). Deploys pass the client tree's hash.
+function webBuild(env: Record<string, string | undefined>): WebBuild {
+  const sha = env.OMEGA_RELEASE_SHA || git("rev-parse", "HEAD");
+  const committedAt = env.OMEGA_RELEASE_TIME || git("log", "-1", "--format=%cI");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
+  const id = env.OMEGA_RELEASE_ID || `${sha?.slice(0, 12) ?? "local"}-${stamp}`;
+  return { id, sha, committedAt, version: version("./package.json") };
+}
+
+const webRelease = (b: WebBuild): Plugin => ({
   name: "omega-web-release",
   apply: "build",
   generateBundle() {
-    this.emitFile({ type: "asset", fileName: "release.json", source: `${JSON.stringify({ id })}\n` });
+    this.emitFile({ type: "asset", fileName: "release.json", source: `${JSON.stringify(b)}\n` });
   },
 });
 
@@ -121,10 +134,10 @@ export default defineConfig(({ mode, command }) => {
   const host = tailnet ? tailnetHost(env) : undefined;
   // The page's own URL is omegadev://localhost/ (no port), so the client is told the port too.
   const port = Number(env.OMEGA_DEV_PORT || 5288);
-  const release = web && command === "build" ? releaseId(env) : null;
+  const release = web && command === "build" ? webBuild(env) : null;
   return {
     base: web ? "/app/" : "/",
-    define: release ? { __OMEGA_RELEASE__: JSON.stringify(release) } : {},
+    define: release ? { __OMEGA_RELEASE__: JSON.stringify(release.id), __OMEGA_BUILD__: JSON.stringify(release) } : {},
     // devProxy is inert unless OMEGA_DEV_PROXY=1 (dev server only; see devProxy.ts and the README).
     plugins: [pluginHmrHook(), react(), ...pluginHost(), omegastarDevProxy(url, key), devProxy(), ...(release ? [webRelease(release)] : [])],
     clearScreen: false,

@@ -14,14 +14,15 @@ const openSection = (section: string) => dispatchEvent(new CustomEvent("omega:op
 
 export function AboutSection() {
   const { status } = useUpdates();
-  const version = status && status.platform !== "web" ? status.current : null;
+  const version = status ? status.current : null;
+  const web = status?.platform === "web";
   const [reset, setReset] = useState(false);
   const dev = status?.channel === "dev" && !status.overridden;
   // Only when there is something to do: a new version, or one waiting for the relaunch.
   const upd = !dev && status?.available && status.latest ? `Omega Star ${status.latest} is out` : !dev && status?.phase === "ready" ? "An update is ready — relaunch to use it" : null;
   // What this build is (src-tauri/build.rs): "Test build from Oct 14, 2026", the commit and CI run in the tooltip.
   const b = version ? status?.build : null;
-  const built = b && (b.sha || b.committedAt) ? buildLabel(b) : null;
+  const built = b && (b.sha || b.committedAt) ? buildLabel(b, web) : null;
   return (
     <div className="set-page" aria-label="About Omega Star">
       <div className="about-brand">

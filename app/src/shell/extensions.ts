@@ -84,7 +84,7 @@ export const registerCommand = (c: ExtCommand) => upsert(reg.commands, c);
 export const registerPanel = (p: ExtPanel) => upsert(reg.panels, p);
 export const registerOverlay = (o: ExtOverlay) => upsert(reg.overlays, o);
 /** Sections that set up the desktop app's own side (Rust, the keychain, Homebrew): not in the web build. */
-const DESKTOP_ONLY_SECTIONS = new Set(["connections", "intelligence", "agents", "jev", "cloud", "updates"]);
+const DESKTOP_ONLY_SECTIONS = new Set(["connections", "intelligence", "agents", "jev", "cloud"]);
 export const registerSettingsSection = (s: ExtSettingsSection) => {
   if (!(isWebDeploy && DESKTOP_ONLY_SECTIONS.has(s.id))) upsert(reg.sections, s);
 };
