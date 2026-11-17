@@ -9,8 +9,10 @@ import type { PageProps } from "../types";
 import SpaceHome from "./SpaceHome";
 
 let fake: FakeData;
-const now = new Date().toISOString();
-const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+// Every test reads the clock at this instant, however long a loaded CI runner takes to get to it ("just now").
+const NOW = Date.now();
+const now = new Date(NOW).toISOString();
+const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 const entities = {
   faults: [
     { id: "f1", title: "Cracked Fresnel lens", severity: "major", status: "open", site_id: "s1", code: "LENS", occurred_at: now },
@@ -54,6 +56,7 @@ async function shown(spaceId: string) {
 const ops = () => props({ id: "operations", name: "Operations", color: "green", icon: "activity", lifecycle: "04" });
 
 beforeEach(() => {
+  vi.setSystemTime(NOW);
   mirror.dispose();
   localStorage.clear();
   clearQueries();
@@ -63,6 +66,7 @@ afterEach(() => {
   mirror.dispose();
   setDataBackend(null);
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("the Dashboard", () => {

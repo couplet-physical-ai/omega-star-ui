@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:packages": "vitest run --dir ../packages",
+    "test:ci": "vitest run --testTimeout=30000 --exclude '**/bigTable.test.tsx' && vitest run --testTimeout=30000 --maxWorkers=1 src/docs/editor/impl/bigTable.test.tsx",
     "tauri": "tauri",
     "predev:web": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
     "predev:tailnet": "node ../scripts/build-layout.mjs && node scripts/copy-occt.mjs && node scripts/build-webtab.mjs",
