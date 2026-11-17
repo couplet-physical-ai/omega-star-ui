@@ -121,6 +121,8 @@ TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(printf '%s' "$pb" | base64 -d)
 unset kb pb
 exec </dev/null
 export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+# A release builds with plain rustc/cc: the build Mac's cargo config routes them through kache, whose daemon hung 0.8.1.
+export RUSTC_WRAPPER= CARGO_BUILD_RUSTC_WRAPPER= HOST_CC=cc HOST_CXX=c++ CC_KNOWN_WRAPPER_CUSTOM=
 [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "mac build: no signing key on stdin" >&2; exit 1; }
 node="node-v$node_version-darwin-arm64"
 curl -fsSL --retry 3 --connect-timeout 20 -o "$d/$node.tar.gz" "https://nodejs.org/dist/v$node_version/$node.tar.gz"

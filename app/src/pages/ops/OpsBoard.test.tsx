@@ -210,7 +210,8 @@ describe("Faults & work", () => {
     await screen.findByText("Lens cleaning");
     expect(within(row(/Lens cleaning/)).queryByRole("button", { name: "Start" })).toBeNull();
     fireEvent.pointerEnter(screen.getByRole("button", { name: "About this page" }), { pointerType: "mouse" });
-    expect((await screen.findByRole("tooltip")).textContent).toMatch(/Read-only here: change them in Tuesday/);
+    // The tooltip opens after its hover delay; a loaded CI runner took longer than findBy's 1 s (#231).
+    expect((await screen.findByRole("tooltip", undefined, { timeout: 5000 })).textContent).toMatch(/Read-only here: change them in Tuesday/);
     cleanup();
     clearQueries();
     tuesday = { enabled: true, identity: "delegated", tuesday_web_url: "https://tuesday.test" };
