@@ -235,3 +235,13 @@ describe("the wire shape", () => {
     ]);
   });
 });
+
+describe("the gateway out of reach in a browser", () => {
+  it("says the server is on the work network, and how to allow it once the browser refused", async () => {
+    const { unreachable } = await import("./model");
+    const url = "https://llm.dev.example.internal/v1/chat/completions";
+    expect(unreachable(url, "prompt")).toMatch(/llm\.dev\.exowatt\.com.*work network.*choose Allow/);
+    expect(unreachable(url, "unknown")).toMatch(/connect to it or the VPN/);
+    expect(unreachable(url, "denied")).toMatch(/blocks Omega Star.*Local network access.*Site settings/);
+  });
+});

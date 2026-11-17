@@ -5,6 +5,7 @@
 // is the same bytes every turn. The Anthropic lane is desktop-only: its key never enters a browser.
 
 import { family, gatewayReady, modelName, setupHint, type Effective } from "./intelligence";
+import { localAccess, type LocalAccess } from "../../../pages/embed/embed";
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 export type Obj = { [k: string]: Json };
@@ -180,6 +181,17 @@ export interface Net {
   fetch: typeof fetch;
 }
 
+/**
+ * Why a browser page could not reach the gateway: it is on the work network, so Chrome's Local Network Access
+ * asks once (Allow) or, once refused, blocks it without a word; the desktop app never meets this.
+ */
+export function unreachable(url: string, access: LocalAccess): string {
+  const host = URL.canParse(url) ? new URL(url).host : url;
+  if (access === "denied")
+    return `This browser blocks Omega Star from reaching Exowatt's model server (${host}, on the work network). Allow "Local network access" for this site (the icon left of the address, then Site settings) and try again.`;
+  return `Couldn't reach Exowatt's model server (${host}). It is on the work network: connect to it or the VPN, and choose Allow if the browser asks to reach your local network.`;
+}
+
 /** POST JSON; returns status and body text. Transport failures as a sentence. */
 async function post(net: Net, url: string, headers: Record<string, string>, body: string, timeoutMs: number, signal?: AbortSignal): Promise<[number, string]> {
   const ctl = new AbortController();
@@ -192,7 +204,7 @@ async function post(net: Net, url: string, headers: Record<string, string>, body
   } catch (e) {
     if (signal?.aborted) throw new Error("Stopped");
     if (ctl.signal.aborted) throw new Error(`The model took more than ${Math.round(timeoutMs / 60_000)} minutes to answer, so the request was given up. Try a smaller piece of the job.`);
-    throw new Error(`Couldn't reach the model server: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(unreachable(url, await localAccess()));
   } finally {
     clearTimeout(t);
     signal?.removeEventListener("abort", off);
