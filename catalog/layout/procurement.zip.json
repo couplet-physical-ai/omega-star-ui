@@ -1,0 +1,15 @@
+{
+  "page": "procurement.zip",
+  "sections": [
+    { "id": "strip" },
+    {
+      "id": "lists",
+      "children": [
+        { "id": "approvals", "kind": "section", "title": "Waiting on you" },
+        { "id": "requests", "kind": "section", "title": "My requests" },
+        { "id": "orders", "kind": "section", "title": "Purchase orders" }
+      ]
+    },
+    { "id": "detail", "title": "Detail" }
+  ]
+}

@@ -57,6 +57,10 @@
         {
           "id": "procurement.orders",
           "page": "procurement.orders"
+        },
+        {
+          "id": "procurement.zip",
+          "page": "procurement.zip"
         }
       ],
       "manufacturing": [
@@ -815,6 +819,11 @@
               "title": "Received lots"
             },
             {
+              "id": "zip",
+              "kind": "section",
+              "title": "Zip"
+            },
+            {
               "id": "details",
               "kind": "section",
               "title": "Details"
@@ -835,6 +844,37 @@
               "title": "Notes"
             }
           ]
+        }
+      ]
+    },
+    "procurement.zip": {
+      "sections": [
+        {
+          "id": "strip"
+        },
+        {
+          "id": "lists",
+          "children": [
+            {
+              "id": "approvals",
+              "kind": "section",
+              "title": "Waiting on you"
+            },
+            {
+              "id": "requests",
+              "kind": "section",
+              "title": "My requests"
+            },
+            {
+              "id": "orders",
+              "kind": "section",
+              "title": "Purchase orders"
+            }
+          ]
+        },
+        {
+          "id": "detail",
+          "title": "Detail"
         }
       ]
     },

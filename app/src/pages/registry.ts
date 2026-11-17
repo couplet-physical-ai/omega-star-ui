@@ -19,6 +19,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   "inventory.sheet": () => import("./sheets/InventoryPage"),
   "procurement.orders": () => import("./sheets/OrdersPage"),
   "procurement.inbound": () => import("./sheets/InboundPage"),
+  "procurement.zip": () => import("./zip/MyZipPage"),
   "mfg.sheet": () => import("./sheets/ManufacturingSheet"),
   "mfg.journey": () => import("./entity/JourneyPage"),
   "cad.viewer": () => import("./cad/CadViewer"),

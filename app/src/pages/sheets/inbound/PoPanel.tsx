@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import type { Part } from "../../../omega/data";
 import { count, num, quantity, When } from "../../../ui/human";
 import { StagePill } from "./LotPanel";
+import { ZipPoReceipts, type ZipPoIndex } from "../../zip/integrations";
 import { lotWords, NEEDS_ACTION, poTitle, STAGE_LABEL, STAGES, type PoGroup } from "./model";
 
 const FIRST = 10;
@@ -19,9 +20,11 @@ interface Props {
   /** Show this PO's lots that need action in the table. */
   onShowAll(): void;
   sheet?: boolean;
+  /** My Zip POs: the panel shows this PO's Zip receipts and invoice status when it is one of mine. */
+  zip?: ZipPoIndex;
 }
 
-export function PoPanel({ g, parts, onPick, onClose, onShowAll, sheet }: Props) {
+export function PoPanel({ g, parts, onPick, onClose, onShowAll, sheet, zip }: Props) {
   const open = g.lots.filter((l) => NEEDS_ACTION.includes(l.status));
   const stages = STAGES.filter((s) => g.counts[s]);
   return (
@@ -49,6 +52,7 @@ export function PoPanel({ g, parts, onPick, onClose, onShowAll, sheet }: Props) 
         ))}
       </div>
       <p className="ord-po-counts">{stages.map((s) => `${num(g.counts[s])} ${STAGE_LABEL[s].toLowerCase()}`).join(" · ")}</p>
+      {zip && <ZipPoReceipts poNumber={g.po} index={zip} />}
       <section className="lt-sec">
         <span className="eyebrow">Needs action</span>
         {open.length === 0 ? (

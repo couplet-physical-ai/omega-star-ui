@@ -51,6 +51,7 @@ import { errorWords } from "./orders/errors";
 import { noneStocked, StockLine, useWarehouses } from "./live/Warehouse";
 import { OutsideLink } from "./live/OutsideLink";
 import { useColumns, useSections } from "../../platform/layout/hooks";
+import { useZipPoIndex, zipWaiting, ZipHeaderLink, ZipMark, ZipOrderSection, type ZipPoIndex } from "../zip/integrations";
 import { SectionList } from "../../platform/sections/SectionList";
 import "./InventoryPage.css";
 import "./OrdersPage.css";
@@ -154,6 +155,8 @@ export default function OrdersPage({ tab, setParams, open }: PageProps) {
   const startNew = () => setParams({ new: "1", selected: "" });
   const closeNew = () => setParams({ new: "", part: "", qty: "", desc: "", title: "" });
   const late = useMemo(() => orders.filter((o) => isLate(o)).length, [orders]);
+  const zip = useZipPoIndex(mirrored);
+  const zipLink = zipWaiting(zip.summary) ? <ZipHeaderLink key="zip" index={zip} open={open} /> : null;
 
   return (
     <FlowPage width="wide" className="po">
@@ -174,8 +177,9 @@ export default function OrdersPage({ tab, setParams, open }: PageProps) {
                 <button key="new" type="button" className="btn primary" disabled={!mirrored} title={mirrored ? "A purchase request, written to Omega Star" : "Sign in to an Omega Star server that keeps purchase orders"} onClick={startNew}>
                   <Plus aria-hidden /> New request
                 </button>,
+                zipLink,
               ]
-            : undefined
+            : zipLink ?? undefined
         }
       />
       <div className="po-body">
@@ -198,6 +202,7 @@ export default function OrdersPage({ tab, setParams, open }: PageProps) {
               startNew={startNew}
               closeNew={closeNew}
               open={open}
+              zip={zip}
             />
           ) : (
             <div className="po-pad">
@@ -231,6 +236,7 @@ interface BodyProps {
   startNew(): void;
   closeNew(): void;
   open(p: PageRef): void;
+  zip: ZipPoIndex;
 }
 
 /** The order's one badge: its status, unless the stage already says it (then only "Partly received" / "Rejected" / "Cancelled"). */
@@ -282,7 +288,7 @@ const STATUS_ORDER: PoStatus[] = [...STAGES, ...ENDED];
 const OPEN_ALL_UNDER = 30;
 const byStage = (xs: readonly Order[]) => [...xs].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || (a.id < b.id ? 1 : -1));
 
-function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus, sort, sorted, selected, select, creating, prefill, startNew, closeNew, open }: BodyProps) {
+function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus, sort, sorted, selected, select, creating, prefill, startNew, closeNew, open, zip }: BodyProps) {
   const searched = useMemo(() => orders.filter((o) => matchesQuery(o, query)), [orders, query]);
   // In a group: by stage (what's waiting first), newest first; an explicit sort= from an older tab still applies.
   const visible = useMemo(() => {
@@ -320,7 +326,12 @@ function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus,
       const t = poTitle(o);
       return {
         key: o.id,
-        title: <span className={t.derived ? "po-derived" : undefined}>{t.text}</span>,
+        title: (
+          <>
+            <span className={t.derived ? "po-derived" : undefined}>{t.text}</span>
+            <ZipMark rec={zip.on ? zip.find(o) : undefined} />
+          </>
+        ),
         badge: shown.has("status") ? orderBadge(o, stage, byStatus) : null,
         fact: shown.has("total") && o.total !== null ? fmtMoney(o.total, o.currency) : undefined,
         hint: orderHint(o),
@@ -401,7 +412,7 @@ function Body({ orders, query, setQuery, stage, setStage, byStatus, setByStatus,
             detail: () =>
               !creating && current ? (
                 <aside className="po-panel" aria-label="Request detail">
-                  <Detail key={current.id} order={current} onClose={closePanel} open={open} />
+                  <Detail key={current.id} order={current} onClose={closePanel} open={open} zip={zip} />
                 </aside>
               ) : null,
           }}
@@ -458,7 +469,7 @@ interface HistoryEntry {
 
 const entityPart = (id: string): PageRef => ({ kind: "os.entity", params: { type: "part", id } });
 
-function Detail({ order: o, onClose, open }: { order: Order; onClose(): void; open(p: PageRef): void }) {
+function Detail({ order: o, onClose, open, zip }: { order: Order; onClose(): void; open(p: PageRef): void; zip: ZipPoIndex }) {
   const row = useRow("purchase_orders", o.id);
   // A request still on its way to the server (no PO number yet) has no history to read.
   const onServer = !!row && (row.po_number !== null || row.source !== "omegastar");
@@ -500,6 +511,7 @@ function Detail({ order: o, onClose, open }: { order: Order; onClose(): void; op
           render={{
             receipt: () => (r && (ordered || r.received > 0) ? <ReceiptFact r={r} /> : null),
             lots: () => <ReceivedLots o={o} open={open} />,
+            zip: (n) => <ZipOrderSection order={o} index={zip} title={n.title} open={open} />,
             details: () => <OrderFacts o={o} />,
             lines: (n) => <Lines o={o} open={open} title={n.title} />,
             status: (n) => <StatusHistory o={o} steps={steps} title={n.title} />,

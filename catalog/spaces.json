@@ -24,7 +24,8 @@
         { "kind": "space.home", "label": "Dashboard" },
         { "kind": "inventory.sheet", "label": "Inventory" },
         { "kind": "procurement.inbound", "label": "Inbound" },
-        { "kind": "procurement.orders", "label": "Purchase orders" }
+        { "kind": "procurement.orders", "label": "Purchase orders" },
+        { "kind": "procurement.zip", "label": "My Zip" }
       ]
     },
     {

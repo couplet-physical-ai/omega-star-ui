@@ -339,6 +339,24 @@ agent (`X-Agent`) with an Idempotency-Key; orders imported from Ramp or InvenTre
 | `inbound_expect {po, part, qty, supplier?, supplierLot?, lotCode?}` | yes | registers an expected lot against a PO |
 | `inbound_set_status {id, status: receive \| release \| quarantine, qty?, location?, note?}` | yes | receives (a receive move, then the lot's status), releases or quarantines a lot |
 
+### My Zip tools
+
+From `app/src/pages/zip/tools.ts`, reading `/api/v1/zip/me/*` as the page does: only the signed-in
+person's own Zip records (a service key gets `requires_person`). Zip is read-only through Omegastar:
+approving, commenting and changing a request happen in Zip (every record has its `zip_url`).
+
+| Tool | Acts | Does |
+|---|---|---|
+| `zip_summary {}` | no | who I am in Zip, when it last synced, and counts (requests, open requests, approvals waiting on me, POs, receipts); `status` says no_zip_user / not_configured / requires_person |
+| `zip_requests {state?, q?, limit?, cursor?}` | no | my Zip requests (requester or creator) with vendor, amount, state and how each is mine |
+| `zip_request {id}` | no | one request with its approval chain, comments, line items and purchase orders |
+| `zip_approvals {limit?, cursor?}` | no | approvals waiting on me, direct or through a queue (`queue_name`) |
+| `zip_purchase_orders {state?, limit?, cursor?}` | no | my Zip POs: received share, receipts, invoice status, the Omegastar PO they match |
+| `zip_purchase_order {id}` | no | one PO with line items, item receipts and invoices (refreshed from Zip on read) |
+| `zip_matches {order}` | no | my Zip records linked to an Omegastar purchase order |
+| `zip_sync {}` | yes | refreshes my records from Zip now (≤ 1 per 30 s); changes nothing in Zip |
+| `zip_open {kind?, id?, tab?, space?}` | yes | shows My Zip on a request, PO or approval, or its lists |
+
 ## Drivers (who is driving)
 
 Rust tracks drivers in the registry wrapper (`omega_mcp::DriverTracker`) and emits the `driver` event:
@@ -482,6 +500,7 @@ agent.
 | Pages | Inventory (inventory.sheet): query, count (adjust moves), reorder points, export | `inventory_query`, `inventory_update`, `inventory_export` | covered |
 | Pages | Purchase orders (procurement.orders) | `orders_list`, `orders_get`, `orders_create`, `orders_set_status` | covered |
 | Pages | Inbound & receiving (procurement.inbound) | `inbound_list`, `inbound_get`, `inbound_expect`, `inbound_set_status` | covered |
+| Pages | My Zip (procurement.zip): my Zip summary, requests, approvals waiting on me, POs with receipts and invoices, matches to an Omegastar PO, refresh, show a record (read-only: actions open in Zip) | `zip_summary`, `zip_requests`, `zip_request`, `zip_approvals`, `zip_purchase_orders`, `zip_purchase_order`, `zip_matches`, `zip_sync`, `zip_open` | covered |
 | Pages | Deployment timeline (deploy.timeline) | `timeline_list`, `timeline_add`, `timeline_update`, `timeline_delete` | covered |
 | Pages | Commission (deploy.commission): scan a QR, continue, status | `commission_scan_qr`, `commission_continue`, `commission_status` | covered |
 | Pages | Sites (deploy.sites): sites, units, commission a unit | `sites_list`, `sites_list_provisionings`, `sites_commission_unit` | covered |

@@ -377,6 +377,17 @@ Both show each part line's **InvenTree (warehouse)** group, read-only (`live/inv
   `integration_upstream` shows "InvenTree unavailable" and asks again after a minute. Neither
   blocks the page.
 
+**`procurement.zip`** (My Zip, `app/src/pages/zip/`) is the signed-in person's own Zip, read
+through Omegastar (`/api/v1/zip/me/*`, `zip/api.ts`): a summary strip with Sync now (a spinner only
+while the `POST /zip/me/sync` is in flight), approvals waiting on me (direct or through a queue),
+my requests and my POs, and a detail pane (approval chain, comments, lines, receipts, invoice status).
+It never writes to Zip: every action is "Open in Zip" (`openOutside`). No Zip account, Zip not
+configured, a service key (`requires_person`) and an older server without the routes each get one
+line. The same reads add a little Zip elsewhere (`zip/integrations.tsx`), each failing quiet so the
+page renders as before: a Zip dot on a matching Purchase orders row and a Zip section in its panel
+(`GET /zip/me/matches`, else a join on PO number / NetSuite PO), my Zip receipts on Inbound's PO
+panel, and one line on Home when approvals or open requests wait.
+
 ### Home (`app/src/pages/glance/`)
 
 **`exodyne.glance`** is Home, a global row at the top of the sidebar (it opens in the space you're in). It reads Omegastar live only (`omegastarReady`

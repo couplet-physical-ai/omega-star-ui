@@ -249,6 +249,22 @@
     },
     {
       "area": "Pages",
+      "capability": "My Zip (procurement.zip): my Zip summary, requests, approvals waiting on me, purchase orders with receipts and invoices, matches to an Omegastar PO, refresh, show a record (read-only: actions open in Zip)",
+      "tools": [
+        "zip_summary",
+        "zip_requests",
+        "zip_request",
+        "zip_approvals",
+        "zip_purchase_orders",
+        "zip_purchase_order",
+        "zip_matches",
+        "zip_sync",
+        "zip_open"
+      ],
+      "status": "covered"
+    },
+    {
+      "area": "Pages",
       "capability": "Deployment timeline (deploy.timeline)",
       "tools": [
         "timeline_list",
@@ -885,7 +901,18 @@
       "orders_list",
       "orders_get",
       "orders_create",
-      "orders_set_status"
+      "orders_set_status",
+      "zip_matches"
+    ],
+    "procurement.zip": [
+      "zip_summary",
+      "zip_requests",
+      "zip_request",
+      "zip_approvals",
+      "zip_purchase_orders",
+      "zip_purchase_order",
+      "zip_sync",
+      "zip_open"
     ],
     "procurement.inbound": [
       "inbound_list",

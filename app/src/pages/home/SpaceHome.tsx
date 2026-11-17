@@ -28,6 +28,7 @@ const BLURB: Record<string, string> = {
   "inventory.sheet": "Stock on hand",
   "procurement.inbound": "Arriving and received",
   "procurement.orders": "Orders and their status",
+  "procurement.zip": "Your Zip requests",
   "mfg.sheet": "Every build, by stage",
   "build-check": "Inspections and results",
   "mfg.journey": "One unit, end to end",

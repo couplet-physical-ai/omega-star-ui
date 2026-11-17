@@ -195,6 +195,7 @@ const SUGGESTIONS: Record<string, string[]> = {
     "Sum up the open POs by vendor",
   ],
   "procurement.inbound": ["What's expected this week?", "Which lots are quarantined, and why?", "How much of this PO's part is in the warehouse?"],
+  "procurement.zip": ["What's waiting on my approval in Zip?", "Which of my Zip requests are still open?", "Has my last Zip PO been received?"],
   "inventory.": ["Which items are below reorder?", "Summarise this sheet", "What did we use most this month?"],
   "mfg.sheet": ["Summarise this sheet", "Which rows are missing a value?", "Which items are below reorder?"],
   "ops.board": ["What's in progress this week?", "Which cards are overdue?", "Sum up the board by site"],

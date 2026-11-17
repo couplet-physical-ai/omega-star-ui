@@ -21,6 +21,7 @@ import { canvasServerTools } from "./canvas/serverTools";
 import { embedTools } from "./embed/tools";
 import { recordTools } from "./entity/tools";
 import { tuesdayTools } from "./tuesday/tools";
+import { zipTools } from "./zip/tools";
 import { webTools } from "./web/tools";
 import { glanceTools } from "./glance/tools";
 import { changewatchTools } from "./changewatch/tools";
@@ -52,6 +53,7 @@ export const pageTools: PageTool[] = [
   ...canvasServerTools,
   ...recordTools,
   ...tuesdayTools,
+  ...zipTools,
   ...webTools,
   ...embedTools,
   ...glanceTools,

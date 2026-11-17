@@ -22,6 +22,7 @@ const EXPECTED = [
   "record_search", "record_get", "record_open",
   "tuesday_my_items", "tuesday_inbox", "tuesday_search", "tuesday_item", "tuesday_links",
   "tuesday_update", "tuesday_comment", "tuesday_mark_read", "tuesday_link", "tuesday_create_item", "tuesday_unlink",
+  "zip_summary", "zip_requests", "zip_request", "zip_approvals", "zip_purchase_orders", "zip_purchase_order", "zip_matches", "zip_sync", "zip_open",
   "web_info", "web_navigate",
   "embed_info", "embed_navigate",
   "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
@@ -53,6 +54,7 @@ describe("page tools", () => {
       "inbound_get", "inbound_list", "inventory_query", "journey_get", "layout_get", "ops_list", "orb_plan", "orders_get", "orders_list", "plugins_list", "record_get", "record_search", "scenes_evidence",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "survey_evidence", "timeline_list",
       "transit_get", "transit_list", "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "unit_get", "web_info",
+      "zip_approvals", "zip_matches", "zip_purchase_order", "zip_purchase_orders", "zip_request", "zip_requests", "zip_summary",
     ]);
   });
 });

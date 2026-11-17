@@ -16,6 +16,7 @@ import { ExportMenu } from "./live/ExportMenu";
 import { csvOf } from "./live/format";
 import { LotPanel } from "./inbound/LotPanel";
 import { PoPanel } from "./inbound/PoPanel";
+import { useZipPoIndex } from "../zip/integrations";
 import {
   ACTION_VERB,
   ACTIONS,
@@ -206,6 +207,7 @@ export default function InboundPage({ tab, setParams, open }: PageProps) {
   const flat = useMemo(() => v.groups.flatMap((g) => g.lots), [v.groups]);
   const next = selLot ? nextNeeding(flat, selLot.id) : null;
   const canWrite = gate.signedIn;
+  const zip = useZipPoIndex(gate.signedIn);
 
   const pickStage = (k: string | null) => {
     const raw = k ?? "all";
@@ -293,7 +295,7 @@ export default function InboundPage({ tab, setParams, open }: PageProps) {
     <LotPanel lot={selLot} action={s.action} setAction={s.setAction} open={open} onClose={() => select(null)} canWrite={canWrite} onNext={next ? () => select(next) : undefined} sheet={sheet} mixedSim={v.mixedSim} />
   ) : null;
   const poPanel = !selLot && selPo ? (
-    <PoPanel g={selPo} parts={v.parts} onPick={(id) => select(id)} onClose={() => select(null)} onShowAll={() => (setFilter({ ...filter, q: selPo.po ?? "" }), pickStage(null), select(null))} sheet={sheet} />
+    <PoPanel g={selPo} parts={v.parts} onPick={(id) => select(id)} onClose={() => select(null)} onShowAll={() => (setFilter({ ...filter, q: selPo.po ?? "" }), pickStage(null), select(null))} sheet={sheet} zip={zip} />
   ) : null;
   const side = lotShown ? lotPanel : poShown ? poPanel : null;
 

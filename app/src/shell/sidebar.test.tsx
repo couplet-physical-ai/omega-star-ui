@@ -72,7 +72,7 @@ describe("Sidebar", () => {
 
   it("each space, open, lists its fixed pages from the catalog, Dashboard first", () => {
     const want: Record<string, string[]> = {
-      procurement: ["Dashboard", "Inventory", "Inbound", "Purchase orders"],
+      procurement: ["Dashboard", "Inventory", "Inbound", "Purchase orders", "My Zip"],
       manufacturing: ["Dashboard", "Work orders", "CAD viewer"],
       deployment: ["Dashboard", "Transit", "Commission", "Sites", "Wiring & cables", "Timeline"],
       operations: ["Dashboard", "Faults & work", "Fleet in 3D", "Site in 3D"],

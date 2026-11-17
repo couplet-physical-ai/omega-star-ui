@@ -27,6 +27,7 @@ import { columnsBand, SectionList, titleOf } from "../../platform/sections";
 import { emsSiteName, unitName } from "../home/words";
 import { emsCall, siteLive, type SiteLive } from "../unit/data";
 import type { PageProps } from "../types";
+import { MY_ZIP, ZipGlanceLine } from "../zip/integrations";
 import { feedStats, loadGlance, omegastarCall, STAGES, units, unreachableLinks, type GlanceSnapshot, type GlanceUnits } from "./data";
 import {
   homeAttention, homeFacts, homeKpis, homeStrip, NO_MIRROR, sourceRows, SPACE_BLURB, spaceBadges, stageGroups, stageOf, stagePage,
@@ -179,6 +180,7 @@ export default function GlancePage({ tab, setParams, setTitle, open, visible }: 
           tip={TIP}
         />
         {ready ? errorLine : signIn}
+        {viaData && <ZipGlanceLine enabled={viaData} onOpen={() => go({ kind: MY_ZIP }, "procurement")} />}
       </>
     ),
     life: () => (

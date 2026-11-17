@@ -115,7 +115,7 @@ describe("palette sections and words", () => {
     expect(headers()).toEqual(["Go to"]);
     const titles = screen.getAllByRole("option").map((o) => o.querySelector(".pal-title")!.textContent);
     expect(titles).toEqual([
-      `${sp.name} › Dashboard`, `${sp.name} › Inventory`, `${sp.name} › Inbound`, `${sp.name} › Purchase orders`,
+      `${sp.name} › Dashboard`, `${sp.name} › Inventory`, `${sp.name} › Inbound`, `${sp.name} › Purchase orders`, `${sp.name} › My Zip`,
       "Home", "Activity", "My Tuesday", "Docs",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Every page and other apps/ }));

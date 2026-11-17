@@ -16,6 +16,7 @@
       "children": [
         { "id": "receipt", "kind": "section", "title": "Received" },
         { "id": "lots", "kind": "section", "title": "Received lots" },
+        { "id": "zip", "kind": "section", "title": "Zip" },
         { "id": "details", "kind": "section", "title": "Details" },
         { "id": "lines", "kind": "section", "title": "Line items" },
         { "id": "status", "kind": "section", "title": "Status" },

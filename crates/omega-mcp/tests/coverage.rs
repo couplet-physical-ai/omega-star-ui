@@ -54,6 +54,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "record_search", "record_get", "record_open",
     "tuesday_my_items", "tuesday_inbox", "tuesday_search", "tuesday_item", "tuesday_links",
     "tuesday_update", "tuesday_comment", "tuesday_mark_read", "tuesday_link", "tuesday_create_item", "tuesday_unlink",
+    "zip_summary", "zip_requests", "zip_request", "zip_approvals", "zip_purchase_orders", "zip_purchase_order", "zip_matches", "zip_sync", "zip_open",
     "web_info", "web_navigate",
     "embed_info", "embed_navigate",
     "glance_summary", "changewatch_list", "journey_get", "journey_open", "unit_get", "scenes_evidence", "survey_evidence",
