@@ -1,5 +1,5 @@
 // The sidebar's two modes, Apps and Docs. The mode is never stored: it is Docs exactly when the page in
-// front is one of Docs' views (a docs.* kind). Docs remembers its last view, so clicking Docs goes back there.
+// front is one of Docs' views (a docs.* kind). Picking Docs goes back to its latest tab, else your personal space.
 
 import type { Op, OpArgs, PageRef, Session, Tab } from "../omega";
 import { activeSpace } from "./session";
@@ -50,8 +50,8 @@ export async function openDocs(session: Session, call: Call, personal: () => Pro
 /** Remember the Docs view in front (called whenever one is); nothing while nobody is known. */
 export const rememberDocsView = (page: PageRef): void => void last().then((m) => m.rememberDocsView(lastKey(), page));
 
-/** The kind of the Docs view a pick of Docs opens (to warm its code). */
-export const lastDocsKind = (): Promise<string> => last().then((m) => m.lastDocsView(lastKey())?.kind ?? DOCS_ROW);
+/** The kind of the Docs view a pick of Docs opens with no Docs tab: your personal space (to warm its code). */
+export const lastDocsKind = (): Promise<string> => Promise.resolve("docs.space");
 
 const seen = (t: Tab | undefined) => (t ? Date.parse(t.lastSeen) || 0 : 0);
 
