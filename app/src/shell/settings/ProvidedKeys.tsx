@@ -1,5 +1,5 @@
 // Whether model access is ready (Exowatt provides it with your sign-in): a read-only line, never
-// the keys, and Check now. Settings › Intelligence and Jev.
+// the keys, and Check now. Settings › Intelligence and Jev, in the desktop app and the browser.
 
 import { useEffect, useState } from "react";
 import { agentApi } from "../agent/api";
@@ -44,13 +44,11 @@ export function ProvidedKeys({ label = "Keys" }: { label?: string }) {
       <div className="row">
         <label>{label}</label>
         <span className="ag-set-provided" role="status">
-          {agentApi.isDesktop ? keysLine(k) : "Ready in the desktop app"}
+          {keysLine(k)}
         </span>
-        {agentApi.isDesktop && (
-          <button type="button" className="btn ghost" disabled={busy} onClick={() => void check()}>
-            {busy ? "Checking…" : "Check now"}
-          </button>
-        )}
+        <button type="button" className="btn ghost" disabled={busy} onClick={() => void check()}>
+          {busy ? "Checking…" : "Check now"}
+        </button>
       </div>
       {error && <Callout>{error}</Callout>}
     </>

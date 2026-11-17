@@ -1,11 +1,11 @@
 // Settings › Intelligence: model access (Exowatt's, with your sign-in; your own Anthropic key is the
-// fallback), the model by what it's good for, and a Test. The exact model names each lane sends are
-// under "Advanced: model names", for developers.
+// fallback, desktop only), the model by what it's good for, and a Test. The exact model names each
+// lane sends are under "Advanced: model names", for developers.
 
 import { useState } from "react";
 import type { ModelTier } from "../../omega/settings";
 import { agentApi } from "../agent/api";
-import { LANES, SPEED, TIERS, sendsLine } from "../agent/format";
+import { LANES, OWN_KEY_DESKTOP_ONLY, SPEED, TIERS, sendsLine } from "../agent/format";
 import { useSettings } from "../agent/store";
 import { Callout, SecretField, Segmented } from "../agent/SettingsKit";
 import { ProvidedKeys } from "./ProvidedKeys";
@@ -37,8 +37,18 @@ export function IntelligenceSection() {
   return (
     <div className="ag-set" aria-label="Intelligence settings">
       <ProvidedKeys label="Access" />
-      <Segmented label="Model access" value={a.lane} options={LANES} onChange={(lane) => patch({ agent: { lane } })} />
-      {a.lane === "anthropic" && (
+      {agentApi.isDesktop ? (
+        <Segmented label="Model access" value={a.lane} options={LANES} onChange={(lane) => patch({ agent: { lane } })} />
+      ) : (
+        <>
+          <div className="row">
+            <label>Model access</label>
+            <span className="ag-set-provided">{LANES[0].title}</span>
+          </div>
+          <p className="ag-set-hint">{OWN_KEY_DESKTOP_ONLY}</p>
+        </>
+      )}
+      {agentApi.isDesktop && a.lane === "anthropic" && (
         <>
           <SecretField label="Anthropic key" name="anthropicKey" saved={s.secrets.anthropicKey} />
           <p className="ag-set-hint">Used only when Exowatt's access isn't ready; Exowatt's comes first.</p>

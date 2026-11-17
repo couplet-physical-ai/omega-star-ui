@@ -1,10 +1,11 @@
-// How the pane reaches Rust: the Tauri commands in app/src-tauri/src/agent.rs and the `agent`
-// and `driver` events. In a plain browser (npm run dev:web) nothing is configured, so the pane
-// shows its setup state and the settings sections keep edits in memory.
+// How the pane reaches its brain. Desktop: the Tauri commands in app/src-tauri/src/agent.rs and the
+// `agent` and `driver` events. Web (the production build and npm run dev:web): the same loop,
+// tools, driver tracker, Jev and keys ported to TypeScript in ./web, loaded on first use.
+// Settings are omega.settings on web (localStorage; secrets in memory only).
 
-import { isDesktop } from "../../omega";
+import { isDesktop, omega } from "../../omega";
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch, type SecretName } from "../../omega/settings";
-import { EMPTY_STATE, NO_KEYS, type AgentState, type DriverEvent, type KeysStatus } from "./types";
+import { NO_KEYS, type AgentState, type DriverEvent, type KeysStatus } from "./types";
 
 type Unlisten = () => void;
 
@@ -30,18 +31,21 @@ function subscribe<T>(name: string, fn: (payload: T) => void): Unlisten {
   };
 }
 
-// Browser fallback state (memory only).
-let webSettings: Settings = structuredClone(DEFAULT_SETTINGS);
-const webListeners = new Set<(s: Settings) => void>();
-const deepMerge = (a: Record<string, unknown>, b: Record<string, unknown>) => {
-  const out: Record<string, unknown> = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    if (v && typeof v === "object" && !Array.isArray(v) && typeof out[k] === "object" && out[k])
-      out[k] = deepMerge(out[k] as Record<string, unknown>, v as Record<string, unknown>);
-    else out[k] = v;
-  }
-  return out;
-};
+/** The web runtime (./web), made on first use. */
+const web = () => import("./web").then((m) => m.webRuntime());
+
+/** Subscribe to the web runtime; returns an unsubscribe that is safe before it loaded. */
+function webSubscribe(on: (rt: Awaited<ReturnType<typeof web>>) => Unlisten): Unlisten {
+  let off: Unlisten | null = null;
+  let dead = false;
+  void web().then((rt) => {
+    if (!dead) off = on(rt);
+  });
+  return () => {
+    dead = true;
+    off?.();
+  };
+}
 
 const iso = (t: unknown): string => (typeof t === "number" ? new Date(t).toISOString() : typeof t === "string" ? t : new Date().toISOString());
 
@@ -61,25 +65,28 @@ export function normalizeDrivers(e: DriverEvent & { stopped?: { id: string }[] }
 export const agentApi = {
   isDesktop,
 
-  /** The transcript and state as Rust has it (empty in a browser). */
-  chat: (): Promise<AgentState> => (isDesktop ? invoke<AgentState>("agent_chat_get") : Promise.resolve(EMPTY_STATE)),
-  ask: (text: string, withPage: boolean): Promise<void> =>
-    isDesktop ? invoke("agent_ask", { args: { text, withPage } }) : Promise.reject(new Error("The agent runs in the desktop app.")),
-  stop: (): Promise<void> => (isDesktop ? invoke("agent_stop") : Promise.resolve()),
-  newChat: (): Promise<void> => (isDesktop ? invoke("agent_new_chat") : Promise.resolve()),
+  /** The transcript and state (desktop: Rust's; web: ./web's). */
+  chat: (): Promise<AgentState> => (isDesktop ? invoke<AgentState>("agent_chat_get") : web().then((rt) => rt.chat())),
+  ask: (text: string, withPage: boolean): Promise<void> => (isDesktop ? invoke("agent_ask", { args: { text, withPage } }) : web().then((rt) => rt.ask(text, withPage))),
+  stop: (): Promise<void> => (isDesktop ? invoke("agent_stop") : web().then((rt) => rt.stop())),
+  newChat: (): Promise<void> => (isDesktop ? invoke("agent_new_chat") : web().then((rt) => rt.newChat())),
+  /** mcp.json servers run in the desktop app; there are none in a browser. */
   reloadServers: (): Promise<void> => (isDesktop ? invoke("agent_servers_reload") : Promise.resolve()),
   /** Settings › Intelligence › Test: one short ask on the lane in force; returns the model's own name or throws. */
-  test: (): Promise<string> => (isDesktop ? invoke<string>("agent_test") : Promise.reject(new Error("Needs the desktop app."))),
-  onState: (fn: (s: AgentState) => void): Unlisten => subscribe<AgentState>("agent", fn),
+  test: (): Promise<string> => (isDesktop ? invoke<string>("agent_test") : web().then((rt) => rt.test())),
+  onState: (fn: (s: AgentState) => void): Unlisten => (isDesktop ? subscribe<AgentState>("agent", fn) : webSubscribe((rt) => rt.onState(fn))),
 
-  // Drivers. Rust's tracker (omega-mcp) puts Unix milliseconds in `since` / `at`; the pane
-  // keeps ISO strings, so both are accepted here.
-  onDrivers: (fn: (e: DriverEvent) => void): Unlisten => subscribe<DriverEvent>("driver", (e) => fn(normalizeDrivers(e))),
+  // Drivers. The tracker (omega-mcp on desktop, ./web/drivers.ts on web) puts Unix milliseconds in
+  // `since` / `at`; the pane keeps ISO strings, so both are accepted here.
+  onDrivers: (fn: (e: DriverEvent) => void): Unlisten =>
+    isDesktop ? subscribe<DriverEvent>("driver", (e) => fn(normalizeDrivers(e))) : webSubscribe((rt) => rt.onDrivers((e) => fn(normalizeDrivers(e as unknown as DriverEvent)))),
   drivers: (): Promise<DriverEvent> =>
-    isDesktop ? invoke<DriverEvent>("driver_list").then(normalizeDrivers, () => ({ drivers: [] })) : Promise.resolve({ drivers: [] }),
+    isDesktop
+      ? invoke<DriverEvent>("driver_list").then(normalizeDrivers, () => ({ drivers: [] }))
+      : web().then((rt) => normalizeDrivers(rt.drivers() as unknown as DriverEvent)),
   /** Stop a driver: a Jev run ends before its next action; an MCP client or the pane is refused for 30 s. */
   driverStop: async (id: string): Promise<void> => {
-    if (!isDesktop) return;
+    if (!isDesktop) return web().then((rt) => rt.driverStop(id));
     try {
       await invoke("driver_stop", { args: { id } });
     } catch {
@@ -87,32 +94,23 @@ export const agentApi = {
       await invoke("agent_stop");
     }
   },
-  driverResume: (id: string): Promise<void> => (isDesktop ? invoke<void>("driver_resume", { args: { id } }).catch(() => undefined) : Promise.resolve()),
+  driverResume: (id: string): Promise<void> => (isDesktop ? invoke<void>("driver_resume", { args: { id } }).catch(() => undefined) : web().then((rt) => rt.driverResume(id))),
 
   // Omegastar's model and Jev keys: what is provided and when, never a key.
-  intelligenceStatus: (): Promise<KeysStatus> => (isDesktop ? invoke<KeysStatus>("intelligence_status").catch(() => NO_KEYS) : Promise.resolve(NO_KEYS)),
+  intelligenceStatus: (): Promise<KeysStatus> =>
+    isDesktop ? invoke<KeysStatus>("intelligence_status").catch(() => NO_KEYS) : web().then((rt) => rt.keysStatus(), () => NO_KEYS),
   /** Settings › Intelligence › Check now. */
-  intelligenceRefresh: (): Promise<KeysStatus> => (isDesktop ? invoke<KeysStatus>("intelligence_refresh") : Promise.resolve(NO_KEYS)),
-  onIntelligence: (fn: (s: KeysStatus) => void): Unlisten => subscribe<KeysStatus>("intelligence", fn),
+  intelligenceRefresh: (): Promise<KeysStatus> => (isDesktop ? invoke<KeysStatus>("intelligence_refresh") : web().then((rt) => rt.keysRefresh())),
+  onIntelligence: (fn: (s: KeysStatus) => void): Unlisten => (isDesktop ? subscribe<KeysStatus>("intelligence", fn) : webSubscribe((rt) => rt.onKeys(fn))),
 
   // Settings (the MCP workstream owns settings_get / settings_set / secret_set; same shape as settings.ts).
-  settings: (): Promise<Settings> => (isDesktop ? invoke<Settings>("settings_get").catch(() => structuredClone(DEFAULT_SETTINGS)) : Promise.resolve(webSettings)),
-  setSettings: async (patch: SettingsPatch): Promise<Settings> => {
-    if (isDesktop) return invoke<Settings>("settings_set", { args: { patch } });
-    webSettings = deepMerge(webSettings as unknown as Record<string, unknown>, patch as Record<string, unknown>) as unknown as Settings;
-    webListeners.forEach((l) => l(webSettings));
-    return webSettings;
-  },
+  settings: (): Promise<Settings> => (isDesktop ? invoke<Settings>("settings_get").catch(() => structuredClone(DEFAULT_SETTINGS)) : omega.settings.get()),
+  setSettings: async (patch: SettingsPatch): Promise<Settings> => (isDesktop ? invoke<Settings>("settings_set", { args: { patch } }) : omega.settings.set(patch)),
   setSecret: async (name: SecretName, value: string | null): Promise<void> => {
     if (isDesktop) return invoke("secret_set", { args: { name, value } });
-    webSettings = { ...webSettings, secrets: { ...webSettings.secrets, [name]: !!value } };
-    webListeners.forEach((l) => l(webSettings));
+    await omega.settings.setSecret(name, value);
   },
-  onSettings: (fn: (s: Settings) => void): Unlisten => {
-    if (isDesktop) return subscribe<Settings>("settings", fn);
-    webListeners.add(fn);
-    return () => void webListeners.delete(fn);
-  },
+  onSettings: (fn: (s: Settings) => void): Unlisten => (isDesktop ? subscribe<Settings>("settings", fn) : omega.settings.onChange(fn)),
   mcpInfo: (): Promise<{ url: string; token: string } | null> => (isDesktop ? invoke<{ url: string; token: string }>("mcp_info").catch(() => null) : Promise.resolve(null)),
   /** Opens mcp.json in the system editor (writes an empty one first if needed). */
   openMcpJson: (): Promise<string> => (isDesktop ? invoke<string>("agent_open_mcp_json") : Promise.reject(new Error("Needs the desktop app."))),

@@ -175,9 +175,14 @@ follow `/sync/changes` while on screen, so every scan and enrollment shows up wi
 |---|---|
 | EMU twin (`emu.twin`), EMU Global (`emu.global`) | Part of the EMS stack, kept out with it |
 | Orb (`orb.studio`) | Runs the local `orb` CLI on folders on disk |
-| Agent pane, Jev, MCP server, driver overlay | The agent loop and the MCP server live in Rust on the desktop |
+| The local MCP server, `mcp.json` servers | They run on the desktop; outside agents use Omegastar's `/mcp` (Settings › Agents) |
+| Your own Anthropic key | It would have to live in the page's storage; the pane uses Exowatt's access |
 | In-app updates, macOS glass, window controls | Desktop-only by nature |
-| Connections, Intelligence and other key/desktop settings | Nothing to configure: the browser uses the SSO session |
+| Connections and other key/desktop settings | Nothing to configure: the browser uses the SSO session |
+
+The agent pane (⌘E / Ctrl+E), Ask about this page (⌘⇧E), the driver pill and Jev work on the web:
+see [agents.md › In the web app](agents.md#in-the-web-app). ⌥⌘J opens Chrome's DevTools console
+instead, so Agent activity is in the ⌘K palette.
 
 To hide another page kind on the web, add it to `WEB_HIDDEN_KINDS` in `src/omega/platform.ts`. To
 hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.test.ts`.
@@ -243,7 +248,6 @@ To do it remotely, send the same `ln` through SSM.
 
 - Deploy the web bundle from CI by giving the deploy role `s3:PutObject` on `app/*` and adding a
   job to the client workflow.
-- Offer the agent pane on the web by running `omega-agent` on the server and streaming it to the tab.
 - For outside agents driving the web UI, route the server's MCP to the open tab.
 - A direct route from the web to the site EMS (CORS plus real certs on site-controller, or a cloud-EMS
   tunnel) would let the web run the enroll step itself instead of waiting for the site relay.

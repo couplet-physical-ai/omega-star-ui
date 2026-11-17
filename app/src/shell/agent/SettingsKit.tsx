@@ -5,6 +5,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import type { SecretName } from "../../omega/settings";
 import { agentApi } from "./api";
+import { copyText } from "../share/copy";
 import "./agent.css";
 
 /** A write-only key field: never shows the key; "Saved · replace" and Clear once one is stored. */
@@ -156,7 +157,8 @@ export function Callout({ children }: { children: ReactNode }) {
 export function useCopy(): [boolean, (text: string) => void] {
   const [done, setDone] = useState(false);
   const copy = (text: string) =>
-    void navigator.clipboard?.writeText(text).then(() => {
+    void copyText(text).then((ok) => {
+      if (!ok) return;
       setDone(true);
       setTimeout(() => setDone(false), 1200);
     });

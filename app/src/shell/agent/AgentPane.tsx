@@ -9,12 +9,13 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, Puzzle, Sparkles, Squar
 import type { ShellContext } from "../extensions";
 import { activeTab } from "../session";
 import { TabGlyph } from "../Favicon";
+import { openOutside } from "../external";
 import { agentApi } from "./api";
 import type { AgentItem, AgentState, DriverRun, ModelTier } from "./types";
 import { Activity, Thinking, blockKey, buildBlocks, type Block } from "./Activity";
 import { DriverCard } from "./DriverCard";
 import { renderMarkdown } from "./markdown";
-import { TIERS, accessLine, sentName, suggestionsFor, tierTitle } from "./format";
+import { TIERS, WEB_PANE_NOTE, accessLine, sentName, suggestionsFor, tierTitle } from "./format";
 import { keys as shortcut } from "../../ui/human";
 import {
   FOCUS_EVENT, REVEAL_EVENT, driverStore, findRun, openSettings, pending, useAgentState, useDrivers, useSettings,
@@ -42,7 +43,9 @@ function openLink(e: ReactMouseEvent) {
   if (!a) return;
   e.preventDefault();
   const href = a.getAttribute("href");
-  if (href) window.open(href, "_blank", "noopener,noreferrer");
+  if (!href) return;
+  if (/^https?:\/\//i.test(href)) openOutside(href);
+  else window.open(href, "_blank", "noopener,noreferrer");
 }
 
 const Answer = memo(function Answer({ text }: { text: string }) {
@@ -75,7 +78,7 @@ function CheckAgain() {
   const check = async () => {
     setBusy(true);
     try {
-      if (agentApi.isDesktop) await agentApi.intelligenceRefresh();
+      await agentApi.intelligenceRefresh();
     } catch {
       /* the line in Settings says why */
     } finally {
@@ -368,6 +371,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
                 ? "It reads the page in front, works with its data, and does what you ask, step by step."
                 : "This takes a few seconds after you sign in."}
             </p>
+            {ready && !agentApi.isDesktop && <p className="ag-web-note">{WEB_PANE_NOTE}</p>}
             {!ready && (
               <div className="ag-setup" role="group" aria-label="Set up a model">
                 <CheckAgain />

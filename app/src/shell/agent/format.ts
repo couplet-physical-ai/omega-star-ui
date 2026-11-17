@@ -130,6 +130,17 @@ export const LANES: { id: Lane; title: string }[] = [
 /** The tiers by what they're good for; the model's own name is the small print. */
 export const SPEED: Record<ModelTier, string> = { haiku: "Fast", sonnet: "Balanced", opus: "Most capable" };
 
+/** What the agent can't do in a browser (Settings › Agents, the web system prompt's companion). */
+export const NATIVE_ONLY_NOTE =
+  "In a browser the agent has every Omega Star tool except the ones that need your computer: local files and the orb CLI, app updates, saved passwords, and your own MCP servers from mcp.json. Those are in the desktop app.";
+
+/** The empty pane in a browser: what it can't reach from here. */
+export const WEB_PANE_NOTE = "In a browser it can't use local files, the orb CLI or your own MCP servers; the desktop app can.";
+
+/** Why the own-key lane is desktop-only. */
+export const OWN_KEY_DESKTOP_ONLY =
+  "Your own Anthropic key works in the desktop app only: in a browser it would have to be kept in the page's storage, where any script on the page could read it.";
+
 /** Whose access the agent uses, in words: "Using Exowatt's access", "Using your Anthropic key". */
 export const accessLine = (lane: Lane) => (lane === "anthropic" ? "Using your Anthropic key" : "Using Exowatt's access");
 

@@ -44,13 +44,13 @@ registerSettingsSection({
 });
 registerSettingsSection({
   id: "intelligence", aliases: ["model"], title: "Intelligence", group: "Advanced", order: 30, icon: Sparkles, component: IntelligenceSection,
-  blurb: "The model behind the agent pane: Exowatt's access, or your own Anthropic key.",
+  blurb: isWebDeploy ? "The model behind the agent pane: Exowatt's access, with your sign-in." : "The model behind the agent pane: Exowatt's access, or your own Anthropic key.",
   keywords: ["ai", "model", "llm", "claude", "anthropic", "gateway", "litellm", "keys", "omegastar", "opus", "sonnet", "haiku"],
 });
 registerSettingsSection({
   id: "agents", aliases: ["mcp"], title: "Agents", group: "Advanced", order: 40, icon: Bot, component: AgentsSection,
-  blurb: "Let coding agents on this computer use Omega Star over MCP, and add your own MCP servers.",
-  lede: "For developers: let coding agents (like Claude Code) use Omega Star on this computer.",
+  blurb: isWebDeploy ? "Connect coding agents to Omegastar's MCP server, and the agent pane's step limit." : "Let coding agents on this computer use Omega Star over MCP, and add your own MCP servers.",
+  lede: isWebDeploy ? "For developers: connect coding agents (like Claude Code) to Omegastar." : "For developers: let coding agents (like Claude Code) use Omega Star on this computer.",
   keywords: ["mcp", "server", "port", "claude code", "token", "pill", "ring", "mcp.json", "automation"],
 });
 registerSettingsSection({

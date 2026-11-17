@@ -255,12 +255,24 @@ export async function handleRequest(req: PageRequest): Promise<PageResponse> {
 
 // ---------- start ----------
 
-let started = false;
+let started: Promise<void> | null = null;
 
-/** Register the DOM ops, answer Rust's page requests, and report the page tools. Once. */
-export async function startBridge() {
-  if (started) return;
-  started = true;
+/** Register the DOM ops, answer Rust's page requests, and report the page tools. Once; later calls wait for it. */
+export function startBridge(): Promise<void> {
+  started ??= start();
+  return started;
+}
+
+/**
+ * Run a page op or page tool in this window, as Rust's page_request would, saying who asks
+ * (the web build's agent pane and Jev: shell/agent/web). Starts the bridge first.
+ */
+export async function pageRequest(op: string, args: Record<string, unknown>, tab: string | null, caller?: ToolCaller): Promise<unknown> {
+  await startBridge();
+  return runOp(op, args, tab, caller);
+}
+
+async function start() {
   const dom = await import("./dom");
   dom.registerDomOps(registerPageOp);
   window.omega.page = (op: string, args: Record<string, unknown> = {}, tab?: string) => runOp(op, args, tab ?? null);
