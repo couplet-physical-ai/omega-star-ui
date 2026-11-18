@@ -31,8 +31,8 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
   - `assets/` are cached for a year (`immutable`). HTML is cached `no-cache`.
 - The server operations doc covers this in full: `docs/operations/aws.md` → "Web client (`/app/`)" on
   `main`, also at omega-star.docs.exowatt.com.
-- The server binary deploys as usual: CI on push to `main`, then `deploy.yml` over SSM. The web
-  bundle deploys separately and needs no server restart, because files are read per request.
+- The server binary deploys as usual: Roadrunner CI on push to `main`, then its deploy (`.woodpecker/deploy.yaml`)
+  over SSM. The web bundle ships in the same deploy and needs no server restart, because files are read per request.
 
 **Client** (`client/app`, `mvp`):
 
@@ -235,8 +235,8 @@ hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.te
 Every green push to `main` deploys the web app with the server: Roadrunner's deploy pipeline
 (`scripts/rr-deploy.sh`) builds `client/app` with `scripts/web-build.sh` (`npm ci`, `npm run build:web`, Node 22),
 uploads `releases/<sha>/app.tar.gz` beside the binary, and the box's `deploy.sh` installs it into
-`/opt/omegastar/app/releases/<sha>` and swaps `current` once the server is ready. The GitHub `deploy.yml`
-fallback does the same. The build's Reload id is the hash of the `client/` tree, so a deploy that changes only
+`/opt/omegastar/app/releases/<sha>` and swaps `current` once the server is ready. There is no GitHub Actions
+deploy. The build's Reload id is the hash of the `client/` tree, so a deploy that changes only
 the server never asks open tabs to reload.
 
 `client/scripts/deploy-web.sh` (SSO admin on 000000000000, S3 `app/*` + SSM) still works for an
