@@ -3,7 +3,7 @@
 // with two views of one page when one closes.
 import "../../editor/testing/setup";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import { pmSchema } from "../../schema/pm";
@@ -70,9 +70,10 @@ async function peerAt() {
 
 const caret = () => document.querySelector<HTMLElement>(".os-doc-host .os-caret");
 const label = () => document.querySelector<HTMLElement>(".os-doc-host .os-caret-label");
-const editable = () => document.querySelector('.os-doc-host [contenteditable="true"]');
+const editable = () => document.querySelector<HTMLElement & { editor?: Editor }>('.os-doc-host [contenteditable="true"]');
 
 describe("docs.page: others' carets and name labels across a host remount", () => {
+  afterEach(() => void vi.useRealTimers());
   it("shows the peer's caret and label; after leaving the page and coming back on the same awareness, both still show", async () => {
     const view = render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId })} />);
     await waitFor(() => expect(editable()).toBeTruthy(), { timeout: 10_000 });
@@ -105,17 +106,19 @@ describe("docs.page: others' carets and name labels across a host remount", () =
     const two = render(<DocsPage {...viewProps("docs.page", { ds: "ENG", pg: pageId })} />);
     await waitFor(() => expect(document.querySelectorAll('.os-doc-host [contenteditable="true"]')).toHaveLength(2), { timeout: 10_000 });
     const { peer, move } = await peerAt();
+    // A label goes idle on a 3 s timer (carets.ts): the clock runs as usual, then jumps past that instead of sleeping.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
     await move(3);
     await waitFor(() => expect(two.container.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(true));
     one.unmount();
     await settle();
-    await act(async () => new Promise((r) => setTimeout(r, 3300)));
+    await act(() => vi.advanceTimersByTimeAsync(3300));
     expect(two.container.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(false);
     await move(8);
     await waitFor(() => expect(two.container.querySelector(".os-caret")?.hasAttribute("data-active")).toBe(true));
     expect(two.container.querySelector(".os-caret-label")?.textContent).toContain("Ada (laptop)");
     peer.destroy();
-  }, 20_000);
+  });
 });
 
 describe("docs.page: a person whose editor lost focus is still seen", () => {
@@ -145,8 +148,9 @@ describe("docs.page: a person whose editor lost focus is still seen", () => {
     const other = document.createElement("div");
     document.body.append(other);
     render(<LiveStatic Static={DocStatic} ydoc={peer.doc} synced visible initial={null} base={{ width: "narrow" }} awareness={peer.awareness} />, { container: other });
-    // This window's caret: the editor focused, after "pump " (offset 5).
-    const ed = (document.querySelector(".os-doc-host .ProseMirror") as HTMLElement & { editor: Editor }).editor;
+    // This window's caret: the editor focused, after "pump " (offset 5). Found by its editable root: until the editor
+    // has painted, DocStatic's look-alike body (no editor) is the host's first .ProseMirror.
+    const ed = editable()!.editor!;
     act(() => ed.view.focus());
     act(() => void ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, 1 + 5))));
     await settle();
@@ -165,5 +169,5 @@ describe("docs.page: a person whose editor lost focus is still seen", () => {
     expect(placed()).toBe(where);
     peer.destroy();
     other.remove();
-  }, 20_000);
+  });
 });

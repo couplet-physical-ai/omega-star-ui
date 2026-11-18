@@ -1,0 +1,155 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "off"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**"
+  ],
+  "jsPlugins": [
+    {
+      "name": "landmines-testing",
+      "specifier": "@interfere/landmines/testing"
+    },
+    {
+      "name": "landmines-structure",
+      "specifier": "@interfere/landmines/structure"
+    }
+  ],
+  "rules": {
+    "landmines-testing/no-flake-masking": [
+      "error",
+      {
+        "allow": {
+          "client/app/src/docs/data/contract.stack.test.ts": 3,
+          "client/app/src/docs/data/data.test.ts": 1,
+          "client/app/src/docs/data/failstore.live.test.ts": 1,
+          "client/app/src/docs/data/stack.live.test.ts": 6,
+          "client/app/src/docs/editor/impl/bigTable.test.tsx": 7,
+          "client/app/src/docs/editor/impl/caretKeep.matrix.test.tsx": 4,
+          "client/app/src/docs/editor/impl/caretKeep.perf.test.tsx": 1,
+          "client/app/src/docs/editor/impl/features/blocks/handle.touch.test.tsx": 1,
+          "client/app/src/docs/editor/impl/features/format/bubble/pointer.test.tsx": 1,
+          "client/app/src/docs/editor/impl/features/format/bubble/readonly.test.tsx": 1,
+          "client/app/src/docs/editor/impl/features/recover/recover.random.test.tsx": 2,
+          "client/app/src/docs/editor/impl/features/rich/codeColour.test.tsx": 1,
+          "client/app/src/docs/editor/impl/features/tables/cap.test.tsx": 4,
+          "client/app/src/docs/editor/impl/features/tables/noMap.many.test.tsx": 1,
+          "client/app/src/docs/editor/impl/features/tables/noMap.test.tsx": 4,
+          "client/app/src/docs/editor/impl/features/tables/pageRows.test.tsx": 7,
+          "client/app/src/docs/editor/impl/features/tables/slots.test.tsx": 3,
+          "client/app/src/docs/editor/impl/hostile.live.test.tsx": 1,
+          "client/app/src/docs/editor/impl/presence.test.tsx": 2,
+          "client/app/src/docs/editor/impl/uploadsPending.test.tsx": 1,
+          "client/app/src/docs/editor/schemaLock.test.tsx": 2,
+          "client/app/src/docs/editor/static/tableCells.test.tsx": 5,
+          "client/app/src/docs/editor/static/tableWidths.test.tsx": 1,
+          "client/app/src/docs/editor/testing/setup.ts": 2,
+          "client/app/src/docs/pages/page/keystroke.perf.test.tsx": 1,
+          "client/app/src/docs/pages/page/lock.host.test.tsx": 2,
+          "client/app/src/docs/pages/search/rateLimit.test.tsx": 3,
+          "client/app/src/docs/shell/sidebar/tree/PageTree.test.tsx": 1,
+          "client/app/src/omega/data/mirror.test.ts": 1,
+          "client/app/src/pages/canvas/real.test.ts": 3,
+          "client/app/src/pages/canvas/realBundle.test.ts": 4,
+          "client/app/src/pages/entity/records/records.test.ts": 1,
+          "client/app/src/pages/home/dash.test.ts": 1,
+          "client/app/src/pages/sheets/inventory/inventory.test.tsx": 1,
+          "client/app/src/pages/sheets/mfg/mfg.test.tsx": 1,
+          "client/app/src/platform/nocode/nocode.test.tsx": 1,
+          "client/app/src/platform/plugins/restore.test.tsx": 1
+        }
+      }
+    ],
+    "landmines-testing/no-fixed-sleep": [
+      "error",
+      {
+        "allow": {
+          "client/app/src/docs/data/data.test.ts": 7,
+          "client/app/src/docs/data/signOut.test.ts": 2,
+          "client/app/src/docs/editor/impl/features/blocks/find.test.ts": 2,
+          "client/app/src/docs/editor/impl/features/media/media.test.ts": 1,
+          "client/app/src/docs/editor/impl/features/rich/logic.test.ts": 1,
+          "client/app/src/docs/editor/impl/paste/drop.test.ts": 1,
+          "client/app/src/docs/pages/page/DocsPage.test.tsx": 2,
+          "client/app/src/docs/pages/page/comments/comments.test.tsx": 2,
+          "client/app/src/docs/pages/page/rail/rail.test.tsx": 1,
+          "client/app/src/docs/shell/personal.test.tsx": 2,
+          "client/app/src/docs/shell/sidebar/tree/PageTree.test.tsx": 4,
+          "client/app/src/omega/bridge/jev.test.ts": 2,
+          "client/app/src/omega/data/web.test.ts": 1,
+          "client/app/src/pages/canvas/real.test.ts": 1,
+          "client/app/src/pages/canvas/realBundle.test.ts": 2,
+          "client/app/src/pages/deploy/TimelinePage.test.tsx": 1,
+          "client/app/src/pages/entity/JourneyPage.test.tsx": 1,
+          "client/app/src/pages/entity/serial/SerialPage.test.tsx": 1,
+          "client/app/src/pages/wiring/operations.test.ts": 2,
+          "client/app/src/pages/zip/integrations.test.tsx": 2,
+          "client/app/src/pages/zip/zip.test.tsx": 1,
+          "client/app/src/platform/layout/store.test.ts": 1,
+          "client/app/src/shell/favicons.test.tsx": 2,
+          "client/app/src/shell/palette.test.ts": 3
+        }
+      }
+    ],
+    "landmines-testing/no-unsignaled-poll": [
+      "error",
+      {
+        "allow": {
+          "client/app/src/omega/changewatch/stream.test.ts": 3,
+          "client/app/src/omega/data/webDisk.test.ts": 1,
+          "client/app/src/pages/canvas/share.test.ts": 8,
+          "client/app/src/shell/deepLink.test.ts": 3
+        }
+      }
+    ],
+    "landmines-testing/strict-msw": "error",
+    "landmines-structure/test-file-names": "error",
+    "landmines-structure/colocated-tests": "error",
+    "landmines-structure/package-exports": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/docs/editor/static/golden.test.tsx",
+        "src/docs/editor/static/keyed.test.tsx",
+        "src/docs/editor/static/unknown.test.tsx",
+        "src/docs/editor/styles/static-css.test.tsx",
+        "src/docs/editor/styles/ui-rules.test.ts",
+        "src/docs/editor/views/cache.test.tsx"
+      ],
+      "rules": {
+        "landmines-structure/colocated-tests": "off"
+      }
+    },
+    {
+      "files": [
+        "src/omega/changewatch/__tests__/mockServer.ts",
+        "src/pages/cad/__tests__/CadViewer.test.tsx",
+        "src/pages/cad/__tests__/formats.test.ts",
+        "src/pages/cad/__tests__/measure.test.ts",
+        "src/pages/cad/__tests__/occt.test.ts",
+        "src/pages/cad/__tests__/sidecars.test.ts",
+        "src/pages/cad/__tests__/tree.test.ts",
+        "src/pages/glance/__tests__/fakeOmegastar.ts",
+        "src/pages/orb/__tests__/OrbPage.test.tsx",
+        "src/pages/orb/__tests__/events.test.ts",
+        "src/pages/orb/__tests__/highlight.test.ts",
+        "src/pages/orb/__tests__/human.test.ts",
+        "src/pages/orb/__tests__/world.test.ts",
+        "src/pages/sheets/live/fixtures.ts",
+        "src/pages/sheets/orders/fixtures.ts",
+        "src/pages/sheets/workbook/fixtures.ts",
+        "src/pages/wiring/__tests__/designedFixture.ts",
+        "src/pages/wiring/__tests__/evidenceFixture.ts",
+        "src/pages/wiring/__tests__/evidenceId.ts",
+        "src/pages/wiring/__tests__/fakeOmegastar.ts",
+        "src/pages/zip/fixtures.ts"
+      ],
+      "rules": {
+        "landmines-structure/test-file-names": "off"
+      }
+    }
+  ]
+}

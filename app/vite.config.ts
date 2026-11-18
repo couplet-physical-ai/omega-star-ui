@@ -142,6 +142,7 @@ export default defineConfig(({ mode, command }) => {
       rolldownOptions: { output: { codeSplitting: { groups: [{ name: "Page", test: /packages[\\/]omegastar-ui[\\/]src[\\/](flow|human)[\\/]/ }] } } },
     },
     optimizeDeps: { entries: ["index.html"], exclude: ["occt-import-js"] },
-    test: { environment: "jsdom" },
+    // Dates in tests format in UTC on every machine, as on CI: each forked test worker starts with this TZ.
+    test: { environment: "jsdom", env: { TZ: "UTC" } },
   };
 }) as never;
