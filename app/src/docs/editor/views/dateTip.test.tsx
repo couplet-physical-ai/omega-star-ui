@@ -1,7 +1,7 @@
 // A date's full form never needs a mouse: the visible text is the date with its year (and `datetime`), and the
 // tooltip (weekday + day relative to today, lazy) is set on hover, on focus and on keyboard selection in the editor.
 import "../testing/setup";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
@@ -17,7 +17,10 @@ const services = { openLink: () => {} } as unknown as DocServices;
 const DOC = { type: "doc", content: [{ type: "paragraph", attrs: { blockId: "p1aaaaaaaa" }, content: [{ type: "text", text: "Due " }, { type: "date", attrs: { date: "2026-11-17" } }] }] };
 const FULL = "Tuesday, November 17, 2026";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("date tooltip", () => {
   it("static: the visible text is the full date with its year; markup carries no time-dependent title", () => {
@@ -29,11 +32,14 @@ describe("date tooltip", () => {
   });
 
   it("focus sets the full form, as hover does", async () => {
+    // The relative day depends on today: pin it to the day after the date (only Date is faked; timers stay real).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 18, 12));
     const r = render(<DocStatic doc={DOC} width="narrow" services={services} />);
     const time = r.container.querySelector<HTMLElement>(".os-date time")!;
     fireEvent.focusIn(time);
     await waitFor(() => expect(time.title).toContain(FULL));
-    expect(time.title).toMatch(/^[A-Z].* · Tuesday/);
+    expect(time.title).toBe(`Yesterday · ${FULL}`);
   });
 
   it("in the editor, selecting the date from the keyboard (a node selection, as the arrow keys make) sets it", async () => {
