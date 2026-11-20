@@ -57,7 +57,7 @@ function entityRow(type: string, id: string | undefined): Row | null {
   return table ? (mirror.row(table, id) as Row | null) : null;
 }
 
-/** "github.com/Exowatt-ExoDyne/omega-star" → "omega-star · GitHub"; an internal app's catalog title for its host. */
+/** "github.com/Exowatt-PhysicalAI/omega-star" → "omega-star · GitHub"; an internal app's catalog title for its host. */
 const SITES: Record<string, string> = {
   "github.com": "GitHub", "docs.google.com": "Google Docs", "drive.google.com": "Google Drive", "mail.google.com": "Gmail",
   "calendar.google.com": "Google Calendar", "app.slack.com": "Slack", "linear.app": "Linear", "www.notion.so": "Notion", "notion.so": "Notion", "figma.com": "Figma",

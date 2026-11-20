@@ -21,10 +21,13 @@ use tokio::sync::mpsc;
 use crate::version::Version;
 
 pub const CASK: &str = "omega-star";
-pub const TAP: &str = "exowatt-exodyne/omega-star";
-pub const TAP_REPO: &str = "Exowatt-ExoDyne/omega-star";
+pub const TAP: &str = "exowatt-physicalai/omega-star";
+pub const TAP_REPO: &str = "Exowatt-PhysicalAI/omega-star";
+/// Existing installs may still be tied to the tap's former owner after the org rename.
+pub const LEGACY_TAP: &str = "exowatt-exodyne/omega-star";
 /// The cask's full token, which never resolves to another tap's cask.
-pub const FULL_TOKEN: &str = "exowatt-exodyne/omega-star/omega-star";
+pub const FULL_TOKEN: &str = "exowatt-physicalai/omega-star/omega-star";
+pub const LEGACY_FULL_TOKEN: &str = "exowatt-exodyne/omega-star/omega-star";
 
 /// The variables we forward so brew (and gh) can read the private release.
 pub const TOKEN_VARS: [&str; 3] = ["HOMEBREW_GITHUB_API_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"];
@@ -52,7 +55,7 @@ const SYSTEM_PATH: [&str; 4] = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 /// What to run in a terminal to switch to (or set up) the cask. `--force` because a
 /// manually installed "/Applications/Omega Star.app" otherwise makes `brew install` refuse.
 pub fn setup_command() -> String {
-    format!("brew tap {TAP_REPO} && brew install --cask --force {CASK}")
+    format!("brew tap {TAP_REPO} && brew install --cask --force {FULL_TOKEN}")
 }
 
 /// Where brew lives on Apple silicon and on Intel Macs.
@@ -108,9 +111,14 @@ pub fn caskroom_version(prefix: &Path) -> Option<String> {
 }
 
 /// Whether the tap's checkout is there. Intel Macs keep the repository at `/usr/local/Homebrew`.
+fn tap_dir_exists_for(prefix: &Path, tap: &str) -> bool {
+    let owner = tap.split('/').next().expect("tap owner");
+    let rel = Path::new("Library/Taps").join(owner).join("homebrew-omega-star");
+    [prefix.join(&rel), prefix.join("Homebrew").join(rel)].iter().any(|p| p.is_dir())
+}
+
 pub fn tap_dir_exists(prefix: &Path) -> bool {
-    let rel = Path::new("Library/Taps/exowatt-exodyne/homebrew-omega-star");
-    [prefix.join(rel), prefix.join("Homebrew").join(rel)].iter().any(|p| p.is_dir())
+    tap_dir_exists_for(prefix, TAP) || tap_dir_exists_for(prefix, LEGACY_TAP)
 }
 
 fn strip_comma(s: &str) -> String {
@@ -523,7 +531,7 @@ pub fn parse_list_versions(stdout: &str) -> Option<String> {
     stdout.lines().find_map(|l| {
         let mut words = l.split_whitespace();
         let name = words.next()?;
-        if name != CASK && name != FULL_TOKEN {
+        if name != CASK && name != FULL_TOKEN && name != LEGACY_FULL_TOKEN {
             return None;
         }
         words.last().map(strip_comma).filter(|v| !v.is_empty())
@@ -532,7 +540,7 @@ pub fn parse_list_versions(stdout: &str) -> Option<String> {
 
 /// Whether `brew tap` output lists our tap.
 pub fn parse_tap_list(stdout: &str) -> bool {
-    stdout.lines().any(|l| l.trim().eq_ignore_ascii_case(TAP))
+    stdout.lines().any(|l| [TAP, LEGACY_TAP].iter().any(|tap| l.trim().eq_ignore_ascii_case(tap)))
 }
 
 /// 0..1 from the last `NN.N%` on a line (curl's progress bar).
@@ -622,13 +630,24 @@ impl BrewRunner {
         }
     }
 
-    /// The tap's checkout exists, or `brew tap` lists it.
+    /// The current or legacy tap's checkout exists, or `brew tap` lists either one.
     pub async fn tapped(&self) -> bool {
         if self.prefix().is_some_and(|p| tap_dir_exists(&p)) {
             return true;
         }
         match self.run(&["tap"], Duration::from_secs(60)).await {
             Ok(out) => out.success() && parse_tap_list(&out.stdout),
+            Err(_) => false,
+        }
+    }
+
+    /// Whether the new-owner tap is available (the old tap is accepted for detection only).
+    pub async fn current_tap_present(&self) -> bool {
+        if self.prefix().is_some_and(|p| tap_dir_exists_for(&p, TAP)) {
+            return true;
+        }
+        match self.run(&["tap"], Duration::from_secs(60)).await {
+            Ok(out) => out.success() && out.stdout.lines().any(|l| l.trim().eq_ignore_ascii_case(TAP)),
             Err(_) => false,
         }
     }
@@ -643,7 +662,7 @@ mod tests {
 
     #[test]
     fn setup_command_taps_and_forces() {
-        assert_eq!(setup_command(), "brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star");
+        assert_eq!(setup_command(), "brew tap Exowatt-PhysicalAI/omega-star && brew install --cask --force exowatt-physicalai/omega-star/omega-star");
     }
 
     #[test]
@@ -683,6 +702,7 @@ mod tests {
         assert_eq!(parse_list_versions("omega-star 0.1.0\n").as_deref(), Some("0.1.0"));
         assert_eq!(parse_list_versions("omega-star 0.1.0 0.2.0").as_deref(), Some("0.2.0"));
         assert_eq!(parse_list_versions("omega-star 0.2.0,77").as_deref(), Some("0.2.0"));
+        assert_eq!(parse_list_versions("exowatt-exodyne/omega-star/omega-star 0.1.0").as_deref(), Some("0.1.0"));
         assert_eq!(parse_list_versions(""), None);
         assert_eq!(parse_list_versions("omega-star\n"), None);
         assert_eq!(parse_list_versions("omega-starter 1.0.0"), None);
@@ -690,8 +710,9 @@ mod tests {
 
     #[test]
     fn tap_list() {
-        assert!(parse_tap_list("homebrew/cask\nexowatt-exodyne/omega-star\n"));
+        assert!(parse_tap_list("homebrew/cask\nexowatt-physicalai/omega-star\n"));
         assert!(parse_tap_list("Exowatt-ExoDyne/omega-star"));
+        assert!(parse_tap_list("exowatt-physicalai/omega-star"));
         assert!(!parse_tap_list("homebrew/core\nexowatt-exodyne/other\n"));
     }
 
@@ -856,6 +877,9 @@ mod tests {
             assert_eq!(caskroom_version(&prefix).as_deref(), Some("0.10.0"));
             assert!(!tap_dir_exists(&prefix));
             std::fs::create_dir_all(prefix.join("Homebrew/Library/Taps/exowatt-exodyne/homebrew-omega-star")).unwrap();
+            assert!(tap_dir_exists(&prefix));
+            std::fs::remove_dir_all(prefix.join("Homebrew/Library/Taps/exowatt-exodyne")).unwrap();
+            std::fs::create_dir_all(prefix.join("Homebrew/Library/Taps/exowatt-physicalai/homebrew-omega-star")).unwrap();
             assert!(tap_dir_exists(&prefix));
         }
 

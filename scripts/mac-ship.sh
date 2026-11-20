@@ -22,7 +22,7 @@
 set -euo pipefail
 
 MAC="${OMEGA_MAC:-collinrijock@collins-macbook-exowatt-2}"
-REPO="${OMEGA_REPO:-Exowatt-ExoDyne/omega-star}"
+REPO="${OMEGA_REPO:-Exowatt-PhysicalAI/omega-star}"
 BRANCH="${OMEGA_BRANCH:-mvp}"
 PR="${OMEGA_PR:-1}"
 WAIT_MIN="${OMEGA_WAIT_MIN:-30}"

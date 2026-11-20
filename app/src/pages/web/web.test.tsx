@@ -82,11 +82,11 @@ describe("site words", () => {
 describe("web tabs and the session", () => {
   it("the tab's title and favicon follow tab_update (what Rust writes as the page loads)", () => {
     let s = initialSession(catalog);
-    s = apply(catalog, s, "tab_open", { page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne" } } });
+    s = apply(catalog, s, "tab_open", { page: { kind: "web", params: { url: "https://github.com/Exowatt-PhysicalAI" } } });
     const id = s.spaces[0].activeTab!;
     expect(s.tabsById[id].title).toBe("github.com");
-    s = apply(catalog, s, "tab_update", { id, title: "Exowatt-ExoDyne", params: { url: "https://github.com/Exowatt-ExoDyne/omega-star", favicon: "https://github.com/favicon.ico" } });
-    expect(s.tabsById[id]).toMatchObject({ title: "Exowatt-ExoDyne", page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne/omega-star", favicon: "https://github.com/favicon.ico" } } });
+    s = apply(catalog, s, "tab_update", { id, title: "Exowatt-PhysicalAI", params: { url: "https://github.com/Exowatt-PhysicalAI/omega-star", favicon: "https://github.com/favicon.ico" } });
+    expect(s.tabsById[id]).toMatchObject({ title: "Exowatt-PhysicalAI", page: { kind: "web", params: { url: "https://github.com/Exowatt-PhysicalAI/omega-star", favicon: "https://github.com/favicon.ico" } } });
   });
 });
 

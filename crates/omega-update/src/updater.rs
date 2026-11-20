@@ -33,7 +33,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::brew::{self, BrewRunner, Source, CASK, FULL_TOKEN, TAP_REPO};
+use crate::brew::{self, BrewRunner, Source, FULL_TOKEN, TAP_REPO};
 use crate::feed::{Feed, FeedCheck, Offer};
 use crate::provenance::{self, may_offer, Ancestry, BuildInfo, Channel, Lineage, ReleaseProvenance};
 use crate::version::{is_newer, Version};
@@ -41,7 +41,7 @@ use crate::version::{is_newer, Version};
 /// The default restart target.
 pub const DEFAULT_APP_BUNDLE: &str = "/Applications/Omega Star.app";
 pub const STATE_FILE: &str = "updates.json";
-pub const RELEASE_URL_PREFIX: &str = "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v";
+pub const RELEASE_URL_PREFIX: &str = "https://github.com/Exowatt-PhysicalAI/omega-star/releases/tag/v";
 
 pub const UNSUPPORTED: &str =
     "This build doesn't update itself (a development build): download the newest installer in Settings › Updates.";
@@ -1017,6 +1017,9 @@ impl Updater {
         if !tapped {
             return Err(NOT_TAPPED.into());
         }
+        // The old tap remains recognized so existing installs are found, but migrate to the
+        // current-owner tap before looking up or installing the cask.
+        self.ensure_current_tap(&runner).await?;
         let warning = match self.run_logged(&runner, &["update", "--quiet"], UPDATE_TIMEOUT).await {
             Ok(_) => None,
             Err(e) => Some(format!("Couldn't refresh the tap (brew update): {e} — showing what the tap last knew")),
@@ -1152,17 +1155,18 @@ impl Updater {
 
     async fn upgrade(&self) -> Result<(), String> {
         let runner = self.runner().await.ok_or(NO_BREW)?;
-        self.stream_logged(&runner, &["upgrade", "--cask", CASK], INSTALL_TIMEOUT).await?;
+        self.ensure_current_tap(&runner).await?;
+        self.stream_logged(&runner, &["install", "--cask", "--force", FULL_TOKEN], INSTALL_TIMEOUT).await?;
         self.finish_install(&runner, true).await
     }
 
     async fn setup_steps(&self, need_newer: bool) -> Result<(), String> {
         let runner = self.runner().await.ok_or(NO_BREW)?;
-        if !runner.tapped().await {
+        if !runner.current_tap_present().await {
             self.stream_logged(&runner, &["tap", TAP_REPO], TAP_TIMEOUT).await?;
         }
         self.change(|s| s.tapped = true);
-        self.stream_logged(&runner, &["install", "--cask", "--force", CASK], INSTALL_TIMEOUT).await?;
+        self.stream_logged(&runner, &["install", "--cask", "--force", FULL_TOKEN], INSTALL_TIMEOUT).await?;
         self.finish_install(&runner, need_newer).await
     }
 
@@ -1186,6 +1190,17 @@ impl Updater {
     }
 
     /// `brew <args>`; Err is a short reason (the full output goes to the log).
+    /// Adds the current-owner tap when only the legacy one is present, then trusts it like the
+    /// documented install (`brew trust … || true`): the tap ships a private-download helper that
+    /// Homebrew skips in untrusted taps. Homebrew without `trust` fails that step, which is ignored.
+    async fn ensure_current_tap(&self, runner: &BrewRunner) -> Result<(), String> {
+        if !runner.current_tap_present().await {
+            self.stream_logged(runner, &["tap", brew::TAP_REPO], TAP_TIMEOUT).await?;
+            let _ = self.run_logged(runner, &["trust", brew::TAP], TAP_TIMEOUT).await;
+        }
+        Ok(())
+    }
+
     async fn run_logged(
         &self,
         runner: &BrewRunner,
@@ -1492,6 +1507,6 @@ mod tests {
         assert_eq!(v["build"]["sha"], "abcdef1234567890");
         assert_eq!(v["build"]["committedAt"], "2026-10-14T00:00:00Z");
         assert_eq!(v["build"]["branch"], "mvp");
-        assert_eq!(release_url("v0.2.0"), "https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.2.0");
+        assert_eq!(release_url("v0.2.0"), "https://github.com/Exowatt-PhysicalAI/omega-star/releases/tag/v0.2.0");
     }
 }

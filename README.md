@@ -220,17 +220,17 @@ relaunches only when you click Relaunch to Update. Settings › Updates also has
 for the newest installer. See [docs/agents.md](docs/agents.md#updates-omegastars-signed-feed-homebrew-on-macos).
 
 macOS (Apple silicon) installs through the private tap
-[Exowatt-ExoDyne/homebrew-omega-star](https://github.com/Exowatt-ExoDyne/homebrew-omega-star):
+[Exowatt-PhysicalAI/homebrew-omega-star](https://github.com/Exowatt-PhysicalAI/homebrew-omega-star):
 
 ```sh
 export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # the releases are private; keep this in ~/.zshrc
-brew tap exowatt-exodyne/omega-star https://github.com/Exowatt-ExoDyne/homebrew-omega-star.git
-brew trust exowatt-exodyne/omega-star || true
+brew tap exowatt-physicalai/omega-star https://github.com/Exowatt-PhysicalAI/homebrew-omega-star.git
+brew trust exowatt-physicalai/omega-star || true
 brew install --cask omega-star
 brew upgrade --cask omega-star                        # only if you want to; the app updates itself
 ```
 
-The Linux `.deb` is on the same [releases](https://github.com/Exowatt-ExoDyne/omega-star/releases).
+The Linux `.deb` is on the same [releases](https://github.com/Exowatt-PhysicalAI/omega-star/releases).
 Builds are unsigned; the cask clears the macOS quarantine flag for you.
 
 Windows is not part of the release yet. For now, take the `.msi` or setup `.exe` from a

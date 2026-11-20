@@ -57,7 +57,7 @@ describe("favicons", () => {
     __setFaviconResolverForTest(resolver);
     const { container } = render(
       <>
-        <SiteIcon url="https://github.com/Exowatt-ExoDyne" />
+        <SiteIcon url="https://github.com/Exowatt-PhysicalAI" />
         <SiteIcon url="https://www.github.com/orgs/x" />
         <SiteIcon url="https://exowatt2023.monday.com/boards/1" />
       </>,
@@ -229,7 +229,7 @@ describe("site rows", () => {
 
   it("search rows for an open website carry its address for the site icon; pages don't", () => {
     const s0 = initialSession(catalog);
-    const s = apply(catalog, s0, "tab_open", { page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne" } }, title: "GitHub" });
+    const s = apply(catalog, s0, "tab_open", { page: { kind: "web", params: { url: "https://github.com/Exowatt-PhysicalAI" } }, title: "GitHub" });
     const cmds = sessionCommands(s, vi.fn());
     const gh = cmds.find((c) => c.group === "Recent" && c.title === "GitHub")!;
     expect(siteKey(gh.site)).toBe("https://github.com");

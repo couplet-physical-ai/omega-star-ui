@@ -75,19 +75,24 @@ case "$1" in
   update)
     if [ -f "$S/fail-update" ]; then
       echo "fatal: could not read Username for 'https://github.com': terminal prompts disabled" >&2
-      echo "Error: Failed to update tap: exowatt-exodyne/omega-star" >&2
+      echo "Error: Failed to update tap: exowatt-physicalai/omega-star" >&2
       exit 1
     fi
     exit 0 ;;
   tap)
     if [ -n "$2" ]; then
       rm -f "$S/untapped"
-      echo "==> Tapping exowatt-exodyne/omega-star"
+      touch "$S/migrated"
+      echo "==> Tapping exowatt-physicalai/omega-star"
       echo "Tapped 1 cask (14 files, 20.1KB)."
       exit 0
     fi
     echo "homebrew/cask"
-    [ -f "$S/untapped" ] || echo "exowatt-exodyne/omega-star"
+    if [ -f "$S/legacy-only" ] && [ ! -f "$S/migrated" ]; then
+      echo "exowatt-exodyne/omega-star"
+    else
+      [ -f "$S/untapped" ] || echo "exowatt-physicalai/omega-star"
+    fi
     exit 0 ;;
   info)
     if [ -f "$S/fail-info" ]; then echo "Error: Cask 'omega-star' is unreadable: boom" >&2; exit 1; fi
@@ -106,11 +111,11 @@ case "$1" in
       echo "==> Upgrading 1 outdated package:"
       echo "omega-star $old -> $latest"
     fi
-    echo "==> Downloading https://github.com/Exowatt-ExoDyne/omega-star/releases/download/v$latest/Omega.Star_${latest}_aarch64.dmg"
+    echo "==> Downloading https://github.com/Exowatt-PhysicalAI/omega-star/releases/download/v$latest/Omega.Star_${latest}_aarch64.dmg"
     if [ -f "$S/fail-$1" ]; then
       printf '#####                     12.0%%\r' >&2
       echo "curl: (22) The requested URL returned error: 404" >&2
-      echo "Error: Download failed on Cask 'omega-star' with message: Download failed: https://github.com/Exowatt-ExoDyne/omega-star/releases/download/v$latest/Omega.Star_${latest}_aarch64.dmg" >&2
+      echo "Error: Download failed on Cask 'omega-star' with message: Download failed: https://github.com/Exowatt-PhysicalAI/omega-star/releases/download/v$latest/Omega.Star_${latest}_aarch64.dmg" >&2
       exit 1
     fi
     printf '#######                   21.4%%\r##############            42.3%%\r######################### 100.0%%\n' >&2
@@ -239,18 +244,36 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(s.phase, Phase::Idle);
         assert_eq!((s.error.as_deref(), s.warning.as_deref()), (None, None));
         assert!(s.checked_at.is_some());
-        assert_eq!(s.release_url.as_deref(), Some("https://github.com/Exowatt-ExoDyne/omega-star/releases/tag/v0.2.0"));
+        assert_eq!(s.release_url.as_deref(), Some("https://github.com/Exowatt-PhysicalAI/omega-star/releases/tag/v0.2.0"));
         assert_eq!(s.notes, None);
         assert!(seen.lock().unwrap().iter().any(|x| x.phase == Phase::Checking));
 
         let calls = f.brew_calls();
         assert!(calls.contains(&"tap".to_string()), "{calls:?}");
         assert!(calls.contains(&"update --quiet".to_string()));
-        assert!(calls.contains(&"info --json=v2 --cask exowatt-exodyne/omega-star/omega-star".to_string()));
+        assert!(calls.contains(&"info --json=v2 --cask exowatt-physicalai/omega-star/omega-star".to_string()));
         assert!(f.log().contains("$ brew update --quiet"));
         let saved = f.saved();
         assert_eq!(saved["latest"], "0.2.0");
         assert_eq!(saved["checkedAt"], json!(s.checked_at));
+    }
+
+    #[tokio::test]
+    async fn check_migrates_a_legacy_tap_and_keeps_finding_the_installed_cask() {
+        let f = Fake::new(Some("0.1.0"), "0.2.0");
+        f.flag("legacy-only");
+        let u = f.updater("0.1.0");
+        let s = u.check().await;
+
+        assert!(s.tapped);
+        assert_eq!(s.installed.as_deref(), Some("0.1.0"));
+        assert_eq!(s.latest.as_deref(), Some("0.2.0"));
+        let calls = f.brew_calls();
+        let tap = calls.iter().position(|c| c == "tap Exowatt-PhysicalAI/omega-star").expect("adds the new tap");
+        let trust = calls.iter().position(|c| c == "trust exowatt-physicalai/omega-star").expect("trusts the new tap");
+        let info = calls.iter().position(|c| c.starts_with("info --json=v2")).expect("reads the cask");
+        assert!(tap < trust && trust < info, "tap, then trust, then info: {calls:?}");
+        assert!(f.brew_calls().contains(&"info --json=v2 --cask exowatt-physicalai/omega-star/omega-star".to_string()));
     }
 
     /// A feed that always says the same thing (the app's is tauri-plugin-updater).
@@ -305,7 +328,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let w = s.warning.unwrap();
         assert!(
             w.starts_with(
-                "Couldn't refresh the tap (brew update): Error: Failed to update tap: exowatt-exodyne/omega-star"
+                "Couldn't refresh the tap (brew update): Error: Failed to update tap: exowatt-physicalai/omega-star"
             ),
             "{w}"
         );
@@ -365,7 +388,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(s.installed.as_deref(), Some("0.2.0"));
         assert_eq!(s.source, Source::Cask { version: "0.2.0".into() });
         assert_eq!((s.error.as_deref(), s.progress, s.step.as_deref()), (None, None, None));
-        assert!(f.brew_calls().contains(&"upgrade --cask omega-star".to_string()));
+        assert!(f.brew_calls().contains(&"install --cask --force exowatt-physicalai/omega-star/omega-star".to_string()));
 
         let seen = seen.lock().unwrap();
         let progress: Vec<f64> = seen.iter().filter_map(|x| x.progress).collect();
@@ -385,7 +408,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
     #[tokio::test]
     async fn install_failure_gives_brews_reason() {
         let f = Fake::new(Some("0.1.0"), "0.2.0");
-        f.flag("fail-upgrade");
+        f.flag("fail-install");
         let u = f.updater("0.1.0");
         u.check().await;
         let s = u.install().await;
@@ -399,7 +422,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(f.saved()["failedStep"], "install");
 
         // Retry works once the download does.
-        f.unflag("fail-upgrade");
+        f.unflag("fail-install");
         assert_eq!(u.install().await.phase, Phase::Ready);
     }
 
@@ -424,7 +447,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let s = u.install().await;
         assert_eq!(s.phase, Phase::Ready);
         assert_eq!(s.source, Source::Cask { version: "0.2.0".into() });
-        assert!(f.brew_calls().contains(&"install --cask --force omega-star".to_string()));
+        assert!(f.brew_calls().contains(&"install --cask --force exowatt-physicalai/omega-star/omega-star".to_string()));
     }
 
     #[tokio::test]
@@ -438,8 +461,8 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert!(s.tapped);
         assert_eq!(s.source, Source::Cask { version: "0.1.0".into() });
         let calls = f.brew_calls();
-        let tap = calls.iter().position(|c| c == "tap Exowatt-ExoDyne/omega-star").expect("tapped");
-        let install = calls.iter().position(|c| c == "install --cask --force omega-star").expect("installed");
+        let tap = calls.iter().position(|c| c == "tap Exowatt-PhysicalAI/omega-star").expect("tapped");
+        let install = calls.iter().position(|c| c == "install --cask --force exowatt-physicalai/omega-star/omega-star").expect("installed");
         assert!(tap < install);
     }
 
@@ -469,7 +492,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let s = u.check().await;
         assert_eq!(s.error.as_deref(), Some(NO_BREW));
         assert_eq!(s.failed_step, Some(FailedStep::Check));
-        assert_eq!(s.setup_command, "brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star");
+        assert_eq!(s.setup_command, "brew tap Exowatt-PhysicalAI/omega-star && brew install --cask --force exowatt-physicalai/omega-star/omega-star");
     }
 
     #[tokio::test]
@@ -495,10 +518,10 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(
             f.calls("gh.log"),
             [
-                "api repos/Exowatt-ExoDyne/omega-star/commits/v0.2.0 --jq .sha + \" \" + .commit.committer.date"
+                "api repos/Exowatt-PhysicalAI/omega-star/commits/v0.2.0 --jq .sha + \" \" + .commit.committer.date"
                     .to_string(),
-                format!("api repos/Exowatt-ExoDyne/omega-star/compare/{BUILD_SHA}...v0.2.0 --jq .status"),
-                "release view v0.2.0 -R Exowatt-ExoDyne/omega-star --json body".to_string(),
+                format!("api repos/Exowatt-PhysicalAI/omega-star/compare/{BUILD_SHA}...v0.2.0 --jq .status"),
+                "release view v0.2.0 -R Exowatt-PhysicalAI/omega-star --json body".to_string(),
             ]
         );
         assert_eq!(s.lineage, Some(omega_update::Lineage::Newer));
@@ -561,7 +584,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         let s = u.install_anyway().await;
         assert!(s.overridden);
         assert_eq!((s.phase, s.installed.as_deref()), (Phase::Ready, Some("0.2.0")), "{s:?}");
-        assert!(f.brew_calls().contains(&"install --cask --force omega-star".to_string()));
+        assert!(f.brew_calls().contains(&"install --cask --force exowatt-physicalai/omega-star/omega-star".to_string()));
         assert!(f.log().contains("install anyway: replacing this build (dev 1111111"), "{}", f.log());
     }
 

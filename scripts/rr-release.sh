@@ -6,7 +6,7 @@ set -euo pipefail
 NODE_VERSION=22.23.5
 GH_VERSION=2.103.3
 RUST_IMAGE=public.ecr.aws/docker/library/rust:1-bookworm
-REPO=Exowatt-ExoDyne/omega-star
+REPO=Exowatt-PhysicalAI/omega-star
 TAURI_APT="libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential curl wget file patchelf"
 
 usage() {

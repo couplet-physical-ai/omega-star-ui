@@ -352,7 +352,7 @@ export function UpdatesSection() {
             )}
           </Line>
           <Line title="Homebrew" sub={s.brew ?? "Not found in /opt/homebrew or /usr/local — install it from brew.sh"} />
-          <Line title="Tap" sub={s.tapped ? "exowatt-exodyne/omega-star (private: Homebrew uses your GitHub access)" : "Not tapped yet"} />
+          <Line title="Tap" sub={s.tapped ? "Omega Star tap (private: Homebrew uses your GitHub access)" : "Not tapped yet"} />
         </Card>
       )}
       {mac && !viaCask && !s.feed && (

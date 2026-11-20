@@ -132,7 +132,7 @@ describe("SpaceHome: the Dashboard's plan and links", () => {
   });
 
   it("draws the space's goals, owner, where it stands and links from Omegastar, behind Plan", async () => {
-    const link = { label: "IS-Deployment", url: "https://github.com/Exowatt-ExoDyne/IS-Deployment", note: "Isaac model" };
+    const link = { label: "IS-Deployment", url: "https://github.com/Exowatt-PhysicalAI/IS-Deployment", note: "Isaac model" };
     signedIn({
       people: [person("p1", "Ada Lovelace", "ada@exowatt.com")],
       space_goals: [goal("g2", "deployment", "Timeline", 2, { status: "done" }), goal("g1", "deployment", "Crane plan", 1, { owner_person_id: "p1", due_on: "2026-11-01" })],

@@ -2,7 +2,7 @@
 
 Open **Deployment → Wiring & cables** (`deploy.connections`). Select a site to see its
 recorded cable lifecycle and materials next to evidence from
-[the wiring repository](https://github.com/Exowatt-ExoDyne/wiring).
+[the wiring repository](https://github.com/Exowatt-PhysicalAI/wiring).
 
 ## One page, two sources of truth
 

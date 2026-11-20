@@ -128,7 +128,7 @@ describe("palette sections and words", () => {
   it("⌘T and ⌘K are the same search: one placeholder, no addresses, no web search, no tab words", async () => {
     const { input } = await setup("open");
     expect(input.placeholder).toBe("Search pages and records…");
-    for (const q of ["https://github.com/Exowatt-ExoDyne", "github.com", "weather today", "tab"]) {
+    for (const q of ["https://github.com/Exowatt-PhysicalAI", "github.com", "weather today", "tab"]) {
       fireEvent.change(input, { target: { value: q } });
       await waitFor(() => expect(screen.queryByText("Searching records…")).toBeNull());
       const words = document.querySelector(".pal")!.textContent!;

@@ -49,8 +49,8 @@ that run (nothing is deleted); signing in again replaces the item with one the n
 
 ```sh
 cd ~/.config/omega-star-signing          # where the .p12 and its password were made (0700)
-base64 -w0 omega-star-signing.p12 | gh secret set OMEGA_SIGNING_P12_BASE64 -R Exowatt-ExoDyne/omega-star
-gh secret set OMEGA_SIGNING_P12_PASSWORD -R Exowatt-ExoDyne/omega-star < p12-password
+base64 -w0 omega-star-signing.p12 | gh secret set OMEGA_SIGNING_P12_BASE64 -R Exowatt-PhysicalAI/omega-star
+gh secret set OMEGA_SIGNING_P12_PASSWORD -R Exowatt-PhysicalAI/omega-star < p12-password
 ```
 
 Then keep the `.p12` and `p12-password` together offline (a password manager entry) and empty the

@@ -146,7 +146,7 @@ describe("Settings › Updates", () => {
     // Homebrew's details are folded under "How updates are installed".
     expect(screen.getByRole("button", { name: "Set up Homebrew updates" }).closest("details")!.querySelector("summary")!.textContent).toBe("How updates are installed");
     expect(screen.getByRole("button", { name: "Set up Homebrew updates" })).toBeTruthy();
-    expect(screen.getByText("brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star")).toBeTruthy();
+    expect(screen.getByText("brew tap Exowatt-PhysicalAI/omega-star && brew install --cask --force exowatt-physicalai/omega-star/omega-star")).toBeTruthy();
   });
 
   it("the feed: downloads in the background (with progress here), then Restart to update", () => {

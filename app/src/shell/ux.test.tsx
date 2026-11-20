@@ -226,7 +226,7 @@ describe("words", () => {
   });
 
   it("tab titles: a site by its path, the unit tail never cut, the code in the tooltip", () => {
-    expect(webTitle("https://github.com/Exowatt-ExoDyne/omega-star/pulls")).toBe("Exowatt-ExoDyne/omega-star · GitHub");
+    expect(webTitle("https://github.com/Exowatt-PhysicalAI/omega-star/pulls")).toBe("Exowatt-PhysicalAI/omega-star · GitHub");
     expect(webTitle("https://example.com/pricing")).toBe("pricing · example.com");
     expect(webTitle("https://example.com/d/1a2b3c")).toBe("example.com");
     expect(splitTail("Frame + brackets kit for P3 #0088")).toEqual({ lead: "Frame + brackets kit", tail: " for P3 #0088" });
@@ -235,7 +235,7 @@ describe("words", () => {
     expect(record.title).not.toBe("Record");
     expect(record.title).toMatch(/…$/);
     expect(tabTitleFor({ title: "", page: { kind: "os.entity", params: {} } } as unknown as Tab).title).toBe("Find a record");
-    expect(tabTitleFor({ title: "github.com", page: { kind: "web", params: { url: "https://github.com/Exowatt-ExoDyne/omega-star" } } } as unknown as Tab).title).toBe("Exowatt-ExoDyne/omega-star · GitHub");
+    expect(tabTitleFor({ title: "github.com", page: { kind: "web", params: { url: "https://github.com/Exowatt-PhysicalAI/omega-star" } } } as unknown as Tab).title).toBe("Exowatt-PhysicalAI/omega-star · GitHub");
     expect(tabTip({ title: "Frame kit · P3 #0088", lead: "Frame kit", tail: " · P3 #0088", code: "X04R1-E280" }, { from: "P3 #0088", space: "Manufacturing" })).toBe(
       "Frame kit · P3 #0088\nX04R1-E280\nOpened from P3 #0088\nManufacturing",
     );

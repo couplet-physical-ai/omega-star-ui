@@ -27,8 +27,8 @@ EOF
   exit 2
 }
 
-REPO="${OMEGA_REPO:-Exowatt-ExoDyne/omega-star}"
-TAP_REPO="${OMEGA_TAP_REPO:-Exowatt-ExoDyne/homebrew-omega-star}"
+REPO="${OMEGA_REPO:-Exowatt-PhysicalAI/omega-star}"
+TAP_REPO="${OMEGA_TAP_REPO:-Exowatt-PhysicalAI/homebrew-omega-star}"
 BUCKET="${OMEGA_ARTIFACTS_BUCKET:-omegastar-artifacts-000000000000}"
 AWS_ACCOUNT=000000000000
 BRANCHES="${OMEGA_RELEASE_BRANCHES:-main}"

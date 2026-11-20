@@ -57,8 +57,8 @@ export function AboutSection() {
             Show
           </button>
         </Line>
-        <Line title="Source and issues" sub="github.com/Exowatt-ExoDyne/omega-star">
-          <a className="btn ghost" href="https://github.com/Exowatt-ExoDyne/omega-star" target="_blank" rel="noreferrer">
+        <Line title="Source and issues" sub="github.com/Exowatt-PhysicalAI/omega-star">
+          <a className="btn ghost" href="https://github.com/Exowatt-PhysicalAI/omega-star" target="_blank" rel="noreferrer">
             Open
           </a>
         </Line>

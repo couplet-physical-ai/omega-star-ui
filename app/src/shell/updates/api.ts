@@ -79,7 +79,7 @@ export interface UpdateStatus {
   overridden: boolean;
 }
 
-export const SETUP_COMMAND = "brew tap Exowatt-ExoDyne/omega-star && brew install --cask --force omega-star";
+export const SETUP_COMMAND = "brew tap Exowatt-PhysicalAI/omega-star && brew install --cask --force exowatt-physicalai/omega-star/omega-star";
 
 /** The browser's stand-in: nothing to update here. */
 export const WEB_STATUS: UpdateStatus = {
