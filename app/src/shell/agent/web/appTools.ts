@@ -49,7 +49,7 @@ export const APP_TOOLS: WebTool[] = [
   tool("omega_agent_new_chat", "Clear the agent pane's conversation and start a new chat.", {}, [], true),
   tool(
     "omegastar_query",
-    "Read Omegastar, Exowatt's shared hardware records (parts, BOMs, inventory, lots, serials and genealogy, work orders, faults, NCRs, sites, people), as the person signed in to Omega Star. GET any /api/v1 path, e.g. /parts?q=hive&limit=20, /lots/{id}/serials, /serials/{id}/genealogy, /search?q=…. Read-only; returns the server's JSON (from the app's cache when fresh).",
+    "Read Omegastar, Exowatt's shared hardware records (parts, BOMs, inventory, lots, serials and genealogy, work orders, faults, NCRs, sites, people), as the person signed in to Omega Star. GET any /api/v1 path, e.g. /parts?part_number=HIVE-LENS, /search?q=hive&kinds=part, /lots/{id}/where-used, /serials/{id}/trace. Read-only; returns the server's JSON (from the app's cache when fresh).",
     {
       path: { type: "string", description: "An /api/v1 path, with or without the /api/v1 prefix; may carry ?query." },
       query: { type: "object", description: 'More query parameters, e.g. {"limit": 50, "status": "open"} (arrays join with commas).' },
