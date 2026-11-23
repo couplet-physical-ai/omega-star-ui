@@ -41,7 +41,9 @@ use crate::version::{is_newer, Version};
 /// The default restart target.
 pub const DEFAULT_APP_BUNDLE: &str = "/Applications/Omega Star.app";
 pub const STATE_FILE: &str = "updates.json";
-pub const RELEASE_URL_PREFIX: &str = "https://github.com/Exowatt-PhysicalAI/omega-star/releases/tag/v";
+/// The repository the release tags, notes and assets live in (since 0.8.2); TAP_REPO is only the Homebrew tap's name.
+pub const RELEASE_REPO: &str = "Exowatt-PhysicalAI/omega-star-ui";
+pub const RELEASE_URL_PREFIX: &str = "https://github.com/Exowatt-PhysicalAI/omega-star-ui/releases/tag/v";
 
 pub const UNSUPPORTED: &str =
     "This build doesn't update itself (a development build): download the newest installer in Settings › Updates.";
@@ -1041,7 +1043,7 @@ impl Updater {
         }
         let Some(gh) = runner.find_program("gh") else { return none };
         let tag = format!("v{}", version.trim_start_matches('v'));
-        let commit = format!("repos/{TAP_REPO}/commits/{tag}");
+        let commit = format!("repos/{RELEASE_REPO}/commits/{tag}");
         let args = ["api", commit.as_str(), "--jq", ".sha + \" \" + .commit.committer.date"];
         let mut release = ReleaseProvenance::default();
         match runner.run_program(&gh, &args, NOTES_TIMEOUT).await {
@@ -1054,7 +1056,7 @@ impl Updater {
             Err(e) => self.log(format!("provenance: {e}")),
         }
         let Some(sha) = self.build.sha.as_deref() else { return (release, None) };
-        let compare = format!("repos/{TAP_REPO}/compare/{sha}...{tag}");
+        let compare = format!("repos/{RELEASE_REPO}/compare/{sha}...{tag}");
         let ancestry = match runner.run_program(&gh, &["api", compare.as_str(), "--jq", ".status"], NOTES_TIMEOUT).await
         {
             Ok(out) if out.success() => Ancestry::from_github(&out.stdout),
@@ -1132,7 +1134,7 @@ impl Updater {
             return;
         };
         let tag = format!("v{latest}");
-        let args = ["release", "view", tag.as_str(), "-R", TAP_REPO, "--json", "body"];
+        let args = ["release", "view", tag.as_str(), "-R", RELEASE_REPO, "--json", "body"];
         let body = match runner.run_program(&gh, &args, NOTES_TIMEOUT).await {
             Ok(out) if out.success() => serde_json::from_str::<Value>(&out.stdout)
                 .ok()
@@ -1507,6 +1509,6 @@ mod tests {
         assert_eq!(v["build"]["sha"], "abcdef1234567890");
         assert_eq!(v["build"]["committedAt"], "2026-10-14T00:00:00Z");
         assert_eq!(v["build"]["branch"], "mvp");
-        assert_eq!(release_url("v0.2.0"), "https://github.com/Exowatt-PhysicalAI/omega-star/releases/tag/v0.2.0");
+        assert_eq!(release_url("v0.2.0"), "https://github.com/Exowatt-PhysicalAI/omega-star-ui/releases/tag/v0.2.0");
     }
 }

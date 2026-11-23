@@ -244,7 +244,7 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(s.phase, Phase::Idle);
         assert_eq!((s.error.as_deref(), s.warning.as_deref()), (None, None));
         assert!(s.checked_at.is_some());
-        assert_eq!(s.release_url.as_deref(), Some("https://github.com/Exowatt-PhysicalAI/omega-star/releases/tag/v0.2.0"));
+        assert_eq!(s.release_url.as_deref(), Some("https://github.com/Exowatt-PhysicalAI/omega-star-ui/releases/tag/v0.2.0"));
         assert_eq!(s.notes, None);
         assert!(seen.lock().unwrap().iter().any(|x| x.phase == Phase::Checking));
 
@@ -518,10 +518,10 @@ printf '%s\n' '{"body":"## What'"'"'s Changed\n* Faster sync by @someone in #42\
         assert_eq!(
             f.calls("gh.log"),
             [
-                "api repos/Exowatt-PhysicalAI/omega-star/commits/v0.2.0 --jq .sha + \" \" + .commit.committer.date"
+                "api repos/Exowatt-PhysicalAI/omega-star-ui/commits/v0.2.0 --jq .sha + \" \" + .commit.committer.date"
                     .to_string(),
-                format!("api repos/Exowatt-PhysicalAI/omega-star/compare/{BUILD_SHA}...v0.2.0 --jq .status"),
-                "release view v0.2.0 -R Exowatt-PhysicalAI/omega-star --json body".to_string(),
+                format!("api repos/Exowatt-PhysicalAI/omega-star-ui/compare/{BUILD_SHA}...v0.2.0 --jq .status"),
+                "release view v0.2.0 -R Exowatt-PhysicalAI/omega-star-ui --json body".to_string(),
             ]
         );
         assert_eq!(s.lineage, Some(omega_update::Lineage::Newer));
