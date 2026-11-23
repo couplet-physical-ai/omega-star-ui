@@ -1,0 +1,40 @@
+# Roadrunner deploy of the /app/ web client to omegastar.exowatt.com (scripts/rr-deploy-web.sh; IAM user woodpecker-omegastar-deploy):
+# every push to main, and a manual pipeline on main, after a green ci. Not active yet: moves to .woodpecker/deploy.yaml at cutover.
+# The server deploys from omega-star-core; the box's deploy-web.sh takes the same lock as its deploy.sh.
+labels:
+  tier: "0"
+when:
+  - event: push
+    branch: main
+  - event: manual
+    branch: main
+    evaluate: 'RELEASE_BUILD == nil || RELEASE_BUILD != "1"'
+depends_on:
+  - ci
+steps:
+  - name: build
+    image: bash
+    environment:
+      _EXPERIMENTAL_DAGGER_RUNNER_HOST: unix:///run/dagger-engine/engine.sock
+      DO_NOT_TRACK: "1"
+      GH_FAILSAFE_APP_KEY:
+        from_secret: gh_failsafe_app_key
+    commands:
+      - '[ "$$CI_COMMIT_BRANCH" = "main" ] || { echo "refusing: not main"; exit 1; }'
+      - bash scripts/rr-deploy-web.sh build
+  # One ship at a time per agent; the box's compare-and-swap (OMEGASTAR_EXPECT_WEB_CURRENT) keeps /app/ from moving backwards.
+  - name: ship
+    image: bash
+    environment:
+      _EXPERIMENTAL_DAGGER_RUNNER_HOST: unix:///run/dagger-engine/engine.sock
+      DO_NOT_TRACK: "1"
+      GH_FAILSAFE_APP_KEY:
+        from_secret: gh_failsafe_app_key
+      AWS_ACCESS_KEY_ID:
+        from_secret: aws_deploy_key_id
+      AWS_SECRET_ACCESS_KEY:
+        from_secret: aws_deploy_secret
+      OMEGASTAR_ARTIFACTS_BUCKET: omegastar-artifacts-000000000000
+      OMEGASTAR_INSTANCE_ID: i-00000000000000000
+    commands:
+      - flock -w 1800 /tmp/omega-star-web-deploy.lock bash scripts/rr-deploy-web.sh ship
