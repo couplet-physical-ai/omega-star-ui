@@ -1,0 +1,40 @@
+# Checks (check-web + check-rust): every PR and every main push (deploy.yaml waits on it).
+# lint = landmines flake guard (scripts/lint.sh); test:ci = vitest (30 s timeout), then the 100,001-cell table.
+# Roadrunner (Woodpecker + Dagger): https://cicd.docs.exowatt.com/roadrunner/ — check builds with `gh rr status`.
+labels:
+  tier: "0"
+when:
+  - event: pull_request
+  - event: push
+    branch: main
+  - event: manual
+    branch: main
+    evaluate: 'RELEASE_BUILD == nil || RELEASE_BUILD != "1"'
+steps:
+  - name: check-web
+    image: bash
+    depends_on: []
+    environment:
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://10.0.0.43:4318/v1/logs
+      OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: http/protobuf
+    commands:
+      - >-
+        ci-dagger v0.10.1 npm --src=. --repo=omega-star-ui --dir=app --node=22
+        --scripts=typecheck,lint
+        --run='npm run pretest && npm run test:ci && npm run test:packages && node ../scripts/build-packages.mjs && cd ../plugins/purchase-requests && npm ci && npx vitest run && npx tsc --noEmit && npx omegastar-plugin build'
+        --npm-registry=https://npm.dev.example.internal/ --dep-cache=registry.dev.example.internal/cache
+        --dep-cache-password=file:///etc/woodpecker/zot-ci-cache --test-workers=2
+  - name: check-rust
+    image: bash
+    depends_on: []
+    environment:
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://10.0.0.43:4318/v1/logs
+      OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: http/protobuf
+    commands:
+      - >-
+        ci-dagger v0.16.0 rust --src=. --repo=omega-star-ui-rust --dir=. --toolchain-channel=stable
+        --apt=nodejs,libwebkit2gtk-4.1-dev,libgtk-3-dev,libayatana-appindicator3-dev,librsvg2-dev,libssl-dev,libxdo-dev,build-essential,file,patchelf,jq
+        --run='cargo test --workspace --no-fail-fast'
+        --dep-cache=registry.dev.example.internal/cache
+        --dep-cache-password=file:///etc/woodpecker/zot-ci-cache --test-workers=4
+        --kache=file:///etc/woodpecker/kache.env
