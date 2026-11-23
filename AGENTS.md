@@ -22,9 +22,11 @@ Roadrunner runs the same on every PR and `main` push (`.woodpecker/ci.yaml`): **
 Builds run on **Roadrunner** (Exowatt's Woodpecker + Dagger CI, `.woodpecker/`; console https://cicd.apps.exowatt.com,
 Woodpecker repo 441). Check them with `gh rr status`, `gh rr watch`, `gh rr logs`, `gh rr rerun`
 (`-R Exowatt-PhysicalAI/omega-star-ui`; install: `gh extension install Exowatt-Labs/gh-roadrunner && gh alias set rr
-roadrunner --clobber`) — never `gh run`, which cannot see them. The one exception is the macOS per-push build,
-GitHub Actions `.github/workflows/client.yml` (artifact `omega-star-macos-aarch64`, installed by
-`scripts/mac-ship.sh`): check that one with `gh run`. Never add a GitHub Actions deploy or release job.
+roadrunner --clobber`) — never `gh run`, which cannot see them. The exceptions are the two macOS workflows on
+GitHub Actions, checked with `gh run`: the per-push build `.github/workflows/client.yml` (artifact
+`omega-star-macos-aarch64`, installed by `scripts/mac-ship.sh`) and `.github/workflows/brew-proof.yml`, a manual
+(`workflow_dispatch`) check of the Homebrew channel that builds and publishes nothing. Never add a GitHub Actions
+deploy or release job.
 
 | Workflow | When | What |
 |---|---|---|
@@ -32,6 +34,7 @@ GitHub Actions `.github/workflows/client.yml` (artifact `omega-star-macos-aarch6
 | `.woodpecker/release.yaml` | tag `v*`; manual with `RELEASE_BUILD=1` (build only) | signed Linux `.deb` + the GitHub release (`scripts/rr-release.sh`) |
 | `scripts/cutover/deploy.yaml` | becomes `.woodpecker/deploy.yaml` at cutover: `main` pushes after green `ci` | the `/app/` web deploy (`scripts/rr-deploy-web.sh`) |
 | `.github/workflows/client.yml` | every push (installers on `main` / on demand) | the macOS app; Windows and Linux installers |
+| `.github/workflows/brew-proof.yml` | manual only | tap, install an older cask, `brew upgrade --cask omega-star` on a clean Mac |
 
 **Desktop releases** are `scripts/release.sh vX.Y.Z` from a laptop (`--dry-run` first): it bumps `Cargo.toml` and
 `app/package.json`, tags and pushes; Roadrunner (`release.yaml`) builds the `.deb` and creates the GitHub release of
