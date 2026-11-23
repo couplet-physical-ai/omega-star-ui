@@ -24,6 +24,8 @@ export interface UseQueryOpts {
   maxAgeMs?: number;
   /** false: do nothing (e.g. until an id is known). */
   enabled?: boolean;
+  /** Re-fetch every this many ms while mounted (a live read no delta follows); 0 or unset: never. */
+  refreshMs?: number;
 }
 
 type Fn = () => void;
@@ -114,6 +116,16 @@ export function useQuery<T = unknown>(path: string | null, q?: QueryParams, opts
     // q is captured by its string form (qs).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry, token, qs]);
+
+  const every = opts.refreshMs ?? 0;
+  useEffect(() => {
+    if (!entry || !every) return;
+    // Turning on again (a tab shown again) fetches at once when the answer is older than one period.
+    if (needsFetch(entry, token, every)) revalidate(entry, path!, q, token);
+    const t = setInterval(() => revalidate(entry, path!, q, token), every);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry, token, qs, every]);
 
   if (entry && entry.at && entry.token !== token && !state.stale) return { ...(state as QueryState<T>), stale: true };
   return state as QueryState<T>;

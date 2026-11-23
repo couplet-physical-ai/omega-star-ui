@@ -34,6 +34,7 @@ const loaders: Record<string, () => Promise<Module>> = {
   "emu.twin": () => import("./embed/EmbedPage"),
   "emu.global": () => import("./embed/EmbedPage"),
   "ops.board": () => import("./ops/OpsBoard"),
+  "ops.ems": () => import("./ems/EmsPage"),
   "os.entity": () => import("./entity/EntityPage"),
   "tuesday.mine": () => import("./tuesday/MyTuesdayPage"),
   "docs.home": () => docsView("docs.home"),

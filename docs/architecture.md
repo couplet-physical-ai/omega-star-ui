@@ -483,6 +483,31 @@ state; `commission.mode` does not apply). It opens on the site of the newest run
 - Tests read a fake Omegastar (`__tests__/fakeOmegastar.ts` over `__tests__/fixtures/`, a devbox
   capture); no app code imports it, so the bundle has no sample data.
 
+### EMS (`app/src/pages/ems/`)
+
+**`ops.ems`** (Operations) is an overview of the EMS fleet, read through Omegastar's EMS gateway, which reads
+cloud-EMS (`src/integrations/ems/`). It is read-only: no button acts on a site. The site's cloud-EMS console is a
+plain link out, and Fleet in 3D (`emu.global`) is one click away.
+
+| Read (`omega/data` `useQuery`, asked again every 30 s while shown) | Used for |
+|---|---|
+| `GET /api/v1/ems/sites` | the fleet: counts by health, SLA period, freshness of each source, one row per site, worst health first |
+| `GET /api/v1/ems/sites/{site_id}` | one site (`params.site`): standing and reasons, last hour, fault codes, systems, SLA, last 24 hours |
+
+- State is a dot and the word's text colour (`parts.tsx` `State`); there are no pills, tinted boxes or coloured
+  borders. Nothing moves unless data changed. A refresh that returns the same values redraws nothing.
+- SOC is two numbers: thermal (`soc_thermal_pct`, the P3s' TES beds) and electrical (`soc_electrical_pct`, BESS).
+  They are never averaged. Power and SOC are hourly means of the latest metered hour, labelled with that hour.
+  A heartbeat-only site (`power: null`) shows "—", never 0. Heartbeat age is liveness, not telemetry.
+- The header says when the fleet was fetched ("Fetched 20 s ago from cloud-EMS"). It names each stale or
+  failed source in words, and says so when the last refresh failed and older data is shown.
+- A 503 `integration_not_configured` (the gateway has no cloud-EMS client secret) shows a calm "EMS gateway
+  not configured". A 404 on `/ems/sites` means a server without the gateway.
+- The last 24 hours are two small static plots, each with one axis: delivered kW, and SOC % with thermal
+  and electrical as separate series. A missing hour breaks the line. "Hourly values" shows every hour as a table.
+- Pure words and geometry are in `model.ts`, tested in `model.test.ts`. The page test uses `model.fixture.ts`,
+  and the page tools (`ems_fleet`, `ems_site`, `ems_open`) read the same routes.
+
 ## The sidebar's foot: Activity, My Tuesday and the account row
 
 The sidebar's foot (`app/src/shell/Sidebar.tsx`), under the spaces: **Activity** and **My Tuesday**

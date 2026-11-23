@@ -70,6 +70,7 @@
       "nav": [
         { "kind": "space.home", "label": "Dashboard" },
         { "kind": "ops.board", "label": "Faults & work" },
+        { "kind": "ops.ems", "label": "EMS" },
         { "kind": "emu.global", "label": "Fleet in 3D" },
         { "kind": "emu.twin", "label": "Site in 3D" }
       ]

@@ -39,6 +39,7 @@ const BLURB: Record<string, string> = {
   "deploy.connections": "Cables and materials",
   "deploy.timeline": "Installs and go-lives",
   "ops.board": "Faults, NCRs, planned work",
+  "ops.ems": "Site health, SOC, SLA",
   "emu.global": "Every site in 3D",
   "emu.twin": "One site in 3D",
   "orb.studio": "The world graph",

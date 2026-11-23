@@ -133,6 +133,24 @@ describe("useQuery", () => {
     expect(result.current.data).toEqual({ q: { serial: "S-1", depth: 3 } });
   });
 
+  it("asks again every refreshMs while mounted, and not after", async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      fake.onQuery = async () => ({ n: ++n });
+      const { result, unmount } = renderHook(() => useQuery<{ n: number }>("/ems/refresh-check", undefined, { refreshMs: 30_000 }));
+      await act(async () => {});
+      expect(result.current.data).toEqual({ n: 1 });
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(result.current.data).toEqual({ n: 2 });
+      unmount();
+      await act(() => vi.advanceTimersByTimeAsync(90_000));
+      expect(n).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("waits while disabled", async () => {
     const { result } = renderHook(() => useQuery("/serials", undefined, { enabled: false }));
     await act(async () => {});

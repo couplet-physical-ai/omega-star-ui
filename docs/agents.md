@@ -317,6 +317,20 @@ From `app/src/pages/transit/tools.ts`, from the same reads as the page (`GET /tr
 | `transit_get {shipment, trail?}` | no | one shipment's tracking with its trail (newest `trail` fixes, oldest first) and the same summary |
 | `transit_open {shipment?, tab?, space?}` | yes | shows the Transit page on a shipment, or the fleet board |
 
+### EMS tools
+
+From `app/src/pages/ems/tools.ts`, from the same reads as the page (`GET /ems/sites` and `GET /ems/sites/{site_id}`,
+Omegastar's EMS gateway over cloud-EMS). Read-only towards the EMS: nothing in the page, the tools or the gateway
+commands a site. SOC is two numbers, `soc_thermal_pct` (the P3s' TES beds) and `soc_electrical_pct` (BESS), never
+averaged; power and SOC are hourly means of the latest hour with metered minutes, and null means not reported
+(heartbeat-only sites send none). Without the gateway configured (503 `integration_not_configured`) they say so.
+
+| Tool | Acts | Does |
+|---|---|---|
+| `ems_fleet {health?}` | no | counts by health, the SLA period, each source's freshness, and every site worst first: health and reasons, status, heartbeat age, both SOCs, last-hour delivered kW, fault codes and the worst one, SLA status and headline, console link |
+| `ems_site {site}` | no | one site: the site, its systems (null when that read failed), the last 24 hourly readings and freshness |
+| `ems_open {site?, tab?, space?}` | yes | shows the EMS page on a site, or the fleet |
+
 ### Inventory, Purchase orders and Inbound tools
 
 From `app/src/pages/sheets/` (`inventoryTools.ts`, `ordersTools.ts`, `inboundTools.ts`).
@@ -505,6 +519,7 @@ agent.
 | Pages | Commission (deploy.commission): scan a QR, continue, status | `commission_scan_qr`, `commission_continue`, `commission_status` | covered |
 | Pages | Sites (deploy.sites): sites, units, commission a unit | `sites_list`, `sites_list_provisionings`, `sites_commission_unit` | covered |
 | Pages | O&M board (ops.board) | `ops_list`, `ops_add`, `ops_move`, `ops_update` | covered |
+| Pages | EMS (ops.ems): the cloud-EMS fleet (health and why, status, thermal and electrical SOC, last-hour power, fault codes, SLA, heartbeat, freshness), one site's systems, faults, SLA and last 24 hours; show the page on a site (read-only) | `ems_fleet`, `ems_site`, `ems_open` | covered (outside agents read the same gateway with the Omegastar MCP server's `get_ems_*` / `list_ems_*` tools) |
 | Pages | CAD viewer (cad.viewer): open a file, model info | `cad_open`, `cad_info` | covered |
 | Pages | Orb (orb.studio): plan, apply | `orb_plan`, `orb_apply` | covered |
 | Pages | Records (os.entity): find (⌘K Records), read, open | `record_search`, `record_get`, `record_open` | covered |

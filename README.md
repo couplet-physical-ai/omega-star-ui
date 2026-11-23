@@ -20,7 +20,7 @@ Six spaces, each with a fixed list of pages, the same for everyone
 | 01 | **Procurement** | Dashboard · Inventory · Inbound · Purchase orders |
 | 02 | **Manufacturing** | Dashboard · Work orders · CAD viewer |
 | 03 | **Deployment** | Dashboard · Transit · Commission · Sites · Wiring & cables · Timeline |
-| 04 | **Operations** | Dashboard · Faults & work · Fleet in 3D · Site in 3D |
+| 04 | **Operations** | Dashboard · Faults & work · EMS · Fleet in 3D · Site in 3D |
 | | **R&D** | Dashboard · Orb · CAD viewer |
 | | **Simulations** | Dashboard · Scenes · Orb · Canvas |
 
@@ -90,6 +90,10 @@ The pages themselves:
   (feeds mapped in [`catalog/feeds.json`](catalog/feeds.json)).
 - **Wiring & cables** (Deployment): cable operations, network and power planes, cable lots and the
   site BOM, with the versioned wiring design next to it. See [`docs/wiring-ops.md`](docs/wiring-ops.md).
+- **EMS** (Operations): every cloud-EMS site through Omegastar's EMS gateway. Each site shows its health
+  and why, status, thermal and electrical SOC (never averaged), last-hour power, fault codes, SLA and
+  heartbeat age, with when the data was fetched. A site opens its systems, SLA and last 24 hours.
+  Read-only; see [`docs/architecture.md`](docs/architecture.md#ems-appsrcpagesems).
 - **Transit** (Deployment): every truck carrying P3s, live from Omegastar's fleet board, each with its
   ETA, trail and units; simulated trips say so. See [`../docs/guides/transit-tracking.md`](../docs/guides/transit-tracking.md).
 - **Scenes** (Simulations): the recorded simulation scenes Omegastar holds, and their clips. See
