@@ -1,0 +1,225 @@
+name: client
+run-name: ${{ inputs.ref && format('client @ {0} ({1})', inputs.ref, inputs.platforms) || github.event.head_commit.message || github.event.pull_request.title || 'client' }}
+
+# Omega Star CI, shaped for a fast loop (README.md › Fast loop):
+# * macos-aarch64 builds the app Collin tests on every push, straight away: no waiting on tests,
+#   just the .app (zipped with ditto, so the bundle's symlinks and modes survive) in the stable
+#   artifact `omega-star-macos-aarch64`. scripts/mac-ship.sh downloads and installs it.
+# * check-web and check-rust (the Linux tests) run on Roadrunner: .woodpecker/ci.yaml.
+# * The Windows and Linux installers build on main, on demand (Run workflow › platforms: all), for
+#   a PR labelled `all-platforms`, or for a commit whose message says [all-os]. Iteration pushes
+#   don't need them, and they were the slowest jobs by far (Windows never finished before the
+#   next push cancelled it).
+# * Off main, Rust release builds skip LTO (the "Iteration profile" step): same code, a bigger
+#   binary, much less linking. main and releases build exactly as Cargo.toml says.
+# Nothing is published or released anywhere (company rule: no external hosting, no GitHub Actions deploy):
+# releases are scripts/release.sh and .woodpecker/release.yaml (Roadrunner).
+
+on:
+  push:
+    branches: ["**"]
+  # Same-repo branches build on push (their checks show on the PR too); a PR event only adds the
+  # other platforms when someone labels it `all-platforms`.
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build (empty = the branch picked above)
+        required: false
+        type: string
+      platforms:
+        description: macos = the app only; all = also the Windows and Linux installers
+        required: false
+        type: choice
+        options: [macos, all]
+        default: macos
+
+concurrency:
+  group: client-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # What to build: the dispatch input, a PR's head (not the merge commit), else the pushed commit.
+  # (No CARGO_* here: rust-cache hashes them into its key.)
+  BUILD_REF: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  macos-aarch64:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'all-platforms'
+    runs-on: macos-latest # Apple silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Iteration builds (off main): no LTO and parallel codegen instead of fat LTO with one codegen
+      # unit. Not set on main, so main builds match releases. Before rust-cache: its key hashes
+      # CARGO_* variables, so the two profiles keep separate caches.
+      - name: Iteration profile
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=off" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-macos
+          cache-on-failure: true
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+
+      # Signed with Omega Star's own certificate so the keychain trusts every build (ad hoc: a new app,
+      # a prompt per secret). No secret: ad hoc, with a warning. See packaging/macos/README.md.
+      - name: Signing keychain (this runner only)
+        env:
+          P12_BASE64: ${{ secrets.OMEGA_SIGNING_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.OMEGA_SIGNING_P12_PASSWORD }}
+        run: scripts/ci-signing-keychain.sh setup
+
+      # A CI build is `dev`: it knows its commit, branch and run and never offers updates (build.rs,
+      # omega-update/src/provenance.rs). Only a release build (scripts/release.sh, release.yaml) makes `release`.
+      - name: Stamp the build
+        shell: bash
+        env:
+          STAMP_BRANCH: ${{ inputs.ref || github.head_ref || github.ref_name }}
+        run: |
+          {
+            echo "OMEGA_STAR_CHANNEL=dev"
+            echo "OMEGA_STAR_BUILD_SHA=$(git rev-parse HEAD)"
+            echo "OMEGA_STAR_BUILD_BRANCH=$STAMP_BRANCH"
+            echo "OMEGA_STAR_BUILD_RUN=$GITHUB_RUN_ID"
+          } >> "$GITHUB_ENV"
+
+      # Unsigned for the updater: the updater key is only for releases (tags), not for CI builds.
+      # Tauri signs the app with APPLE_SIGNING_IDENTITY when the signing step set it.
+      - name: Build the app
+        working-directory: app
+        run: npx tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Check the signature
+        run: scripts/ci-signing-keychain.sh check "target/release/bundle/macos/Omega Star.app"
+
+      - name: Delete the signing keychain
+        if: always()
+        run: scripts/ci-signing-keychain.sh cleanup
+
+      # A zip made by ditto keeps the bundle intact (upload-artifact alone drops modes/symlinks).
+      - name: Zip the app
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          ditto -c -k --keepParent "target/release/bundle/macos/Omega Star.app" "$out/Omega Star.app.zip"
+          printf '{"sha":"%s","committed":%s,"ref":"%s","run":"%s","channel":"dev","lto":"%s"}\n' "$(git rev-parse HEAD)" "$(git show -s --format=%ct HEAD)" "$BUILD_REF" "$GITHUB_RUN_ID" "${CARGO_PROFILE_RELEASE_LTO:-fat}" > "$out/build.json"
+          ls -l "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omega-star-macos-aarch64
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # already a zip
+
+  installers:
+    if: >-
+      (github.event_name != 'pull_request' || github.event.label.name == 'all-platforms') &&
+      (github.ref == 'refs/heads/main' || inputs.platforms == 'all' || github.event_name == 'pull_request' ||
+       contains(github.event.head_commit.message, '[all-os]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+            bundles: "" # targets "all" = msi + nsis on Windows
+          - os: ubuntu-24.04
+            name: linux-x64
+            bundles: --bundles deb
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - name: Linux packages for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev build-essential curl wget file patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Iteration builds (off main): no LTO and parallel codegen instead of fat LTO with one codegen
+      # unit. Not set on main, so main builds match releases. Before rust-cache: its key hashes
+      # CARGO_* variables, so the two profiles keep separate caches.
+      - name: Iteration profile
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=off" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-${{ matrix.name }}
+          cache-on-failure: true
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci
+
+      # A CI build is `dev`: it knows its commit, branch and run and never offers updates (build.rs,
+      # omega-update/src/provenance.rs). Only a release build (scripts/release.sh, release.yaml) makes `release`.
+      - name: Stamp the build
+        shell: bash
+        env:
+          STAMP_BRANCH: ${{ inputs.ref || github.head_ref || github.ref_name }}
+        run: |
+          {
+            echo "OMEGA_STAR_CHANNEL=dev"
+            echo "OMEGA_STAR_BUILD_SHA=$(git rev-parse HEAD)"
+            echo "OMEGA_STAR_BUILD_BRANCH=$STAMP_BRANCH"
+            echo "OMEGA_STAR_BUILD_RUN=$GITHUB_RUN_ID"
+          } >> "$GITHUB_ENV"
+
+      # Unsigned for the updater: the signing key is only for releases (tags), not for CI builds.
+      - name: Build the app
+        working-directory: app
+        shell: bash
+        run: npx tauri build ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omega-star-${{ matrix.name }}
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
