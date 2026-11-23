@@ -1,0 +1,68 @@
+name: brew-proof
+# Proves the Homebrew channel on a clean Mac (manual run only; builds and publishes nothing):
+# taps the private tap, installs an older cask version, then `brew update && brew upgrade --cask omega-star`
+# and checks the installed app's version. Runs on GitHub's macOS runner because Roadrunner has no macOS agents.
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Cask version to install first (a past bump in the tap)
+        default: "0.8.1"
+      expect:
+        description: Version the upgrade must land (empty = whatever the tap's cask says now)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  brew:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      # Why a token: the tap, the release repo and the DMG are private (see the tap's README).
+      HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.BREW_PROOF_TOKEN }}
+      HOMEBREW_NO_ENV_HINTS: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      TAP: exowatt-physicalai/omega-star
+      FROM: ${{ inputs.from }}
+      EXPECT: ${{ inputs.expect }}
+    steps:
+      - name: Tap (fresh) and trust
+        run: |
+          set -euo pipefail
+          [ -n "$HOMEBREW_GITHUB_API_TOKEN" ] || { echo "BREW_PROOF_TOKEN is not set"; exit 1; }
+          sw_vers
+          brew update >/dev/null
+          brew --version
+          brew tap "$TAP" "https://x-access-token:${HOMEBREW_GITHUB_API_TOKEN}@github.com/Exowatt-PhysicalAI/homebrew-omega-star.git"
+          # Why: Homebrew 7 refuses casks from a third-party tap until it is trusted (the tap vendors Ruby).
+          if brew commands --quiet | grep -qx trust; then brew trust "$TAP"; else echo "this brew has no trust command"; fi
+      - name: Install the older version
+        run: |
+          set -euo pipefail
+          tap_dir=$(brew --repo "$TAP")
+          bump=$(git -C "$tap_dir" log -1 --format=%H --grep="^omega-star ${FROM}\$")
+          [ -n "$bump" ] || { echo "no tap commit 'omega-star ${FROM}'"; git -C "$tap_dir" log --format='%h %s' | head -20; exit 1; }
+          git -C "$tap_dir" reset -q --hard "$bump"
+          grep -n '^  version\|^  url' "$tap_dir/Casks/omega-star.rb"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask omega-star
+          got=$(defaults read "/Applications/Omega Star.app/Contents/Info" CFBundleShortVersionString)
+          echo "installed: $got"
+          [ "$got" = "$FROM" ]
+      - name: brew update && brew upgrade --cask omega-star
+        run: |
+          set -euo pipefail
+          tap_dir=$(brew --repo "$TAP")
+          brew update
+          git -C "$tap_dir" log -1 --format='tap: %h %s'
+          grep -n '^  version\|^  url\|^  homepage' "$tap_dir/Casks/omega-star.rb"
+          want=${EXPECT:-$(sed -n 's/^  version "\(.*\)"/\1/p' "$tap_dir/Casks/omega-star.rb")}
+          brew outdated --cask --greedy | grep omega-star || true
+          brew upgrade --cask omega-star
+          got=$(defaults read "/Applications/Omega Star.app/Contents/Info" CFBundleShortVersionString)
+          brew list --cask --versions omega-star
+          echo "upgraded: $got (want $want)"
+          [ "$got" = "$want" ]
+          codesign --verify --deep --strict "/Applications/Omega Star.app"
+          echo "### brew upgrade --cask omega-star: ${FROM} -> ${got}" >> "$GITHUB_STEP_SUMMARY"
