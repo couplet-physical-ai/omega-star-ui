@@ -170,7 +170,7 @@ export interface LayoutInputs {
   plugins: PluginInput[];
 }
 
-// ---------- the built-in base (client/catalog/layout.json) ----------
+// ---------- the built-in base (catalog/layout.json) ----------
 
 export interface LayoutBaseFile {
   schema: "omegastar-layout-base/1";

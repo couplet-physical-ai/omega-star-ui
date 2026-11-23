@@ -94,7 +94,7 @@ web rendition of each recorded plate as a blob and creates or updates one docume
 
 ## Validation
 
-In `client/app`: `npm run typecheck`, `npm test -- --maxWorkers=2`, `npm run build:web`; in
+In `app`: `npm run typecheck`, `npm test -- --maxWorkers=2`, `npm run build:web`; in
 `client`: `CARGO_BUILD_JOBS=2 cargo test -p omega-data -p omega-mcp`. Tests render from mocked
 Omegastar answers, including video state transitions and LiDAR previews; native transport tests
 use a loopback fake HTTP server. No test changes a live fleet or publishes survey data.

@@ -1,6 +1,6 @@
 //! Settings: everything a person can change outside the session (look, the agent, Jev, the MCP
 //! server, Omegastar (its URL and the sign-in) and the site-EMS connection the Commission page uses).
-//! Mirrors `client/app/src/omega/settings.ts` exactly (camelCase JSON, the same
+//! Mirrors `app/src/omega/settings.ts` exactly (camelCase JSON, the same
 //! defaults and limits), stored as `settings.json` beside `session.json`.
 //!
 //! * [`Settings::apply_patch`] is `settings_set`: a deep merge where unknown keys are refused,
@@ -32,7 +32,7 @@ pub const SECRET_NAMES: [&str; 6] = [
     "omegastarKey",
     "siteEmsPassword",
     "siteEmsApiKey",
-    // The Bingo read key Settings › Account mints at sign-in (client/app/src-tauri/src/account.rs).
+    // The Bingo read key Settings › Account mints at sign-in (app/src-tauri/src/account.rs).
     "bingoKey",
 ];
 

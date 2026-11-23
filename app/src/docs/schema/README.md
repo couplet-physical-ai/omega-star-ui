@@ -134,6 +134,6 @@ import {
   schemaJson, SCHEMA_VERSION, FRAGMENT, BLOCK_ID_ATTR, BLOCK_ID_RE, BLOCK_ID_TYPES,
   nodeSpec, markSpec, defaultAttrs, newBlockId, pmSchema, buildPmSchema, attrError, urlAllowed,
   nodeAttrs, markAttrs, NODE_NAMES, MARK_NAMES,
-} from "client/app/src/docs/schema";
-import type { DocJSON, NodeJSON, MarkJSON, NodeName, MarkName, NodeAttrsMap, MarkAttrsMap } from "client/app/src/docs/schema";
+} from "app/src/docs/schema";
+import type { DocJSON, NodeJSON, MarkJSON, NodeName, MarkName, NodeAttrsMap, MarkAttrsMap } from "app/src/docs/schema";
 ```

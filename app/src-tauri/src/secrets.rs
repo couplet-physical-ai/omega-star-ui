@@ -8,7 +8,7 @@
 //! A build signed ad hoc has a requirement of its own (its cdhash), so every new build made the
 //! keychain ask "Omega Star wants to use your confidential information…" for each secret before
 //! the window opened; CI and release builds are now signed with one certificate (see
-//! client/packaging/macos/README.md), so the requirement stays the same across updates. When the
+//! packaging/macos/README.md), so the requirement stays the same across updates. When the
 //! person does refuse (Deny), a read counts as absent for this run (it is not asked again, nothing
 //! is deleted, and the next launch asks again), and a write that the item refuses replaces the
 //! item with a fresh one this app owns; only when that fails too does that one secret live in

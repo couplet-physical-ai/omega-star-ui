@@ -1,6 +1,6 @@
 # Omega Star design system: Raycast red and black
 
-This bundle holds the components, theme, fonts and brand backgrounds for Omega Star, re-skinned in Raycast's red and black. It is not a whole-app design. The structure comes from the real Omega Star client (`client/app/src`): the same CSS variable names, class names, sizes, radii, densities and states. Only the palette, the fonts and the brand art change.
+This bundle holds the components, theme, fonts and brand backgrounds for Omega Star, re-skinned in Raycast's red and black. It is not a whole-app design. The structure comes from the real Omega Star client (`app/src`): the same CSS variable names, class names, sizes, radii, densities and states. Only the palette, the fonts and the brand art change.
 
 It is meant to be uploaded as-is to a claude.ai/design design-system project. Every preview card starts with a `<!-- @dsCard group="…" -->` line.
 
@@ -68,7 +68,7 @@ You can open any `cards/*.html` straight from disk (`file://`). Fonts and SVGs a
 Some browsers block fonts on `file://` URLs. If yours does, serve the folder locally:
 
 ```sh
-cd client/design-system
+cd design-system
 python3 -m http.server 8000 --bind 127.0.0.1
 # open http://127.0.0.1:8000/index.html
 ```
@@ -108,7 +108,7 @@ Everything was fetched on 2026-10-15. Raycast doesn't publish a light UI palette
 
 ## How tokens map to the app
 
-The names are the app's own (`client/app/src/styles/app.css`), so an app stylesheet can switch skins by swapping its `:root` values. Metrics (spacing, type scale, radii, sizes, motion, density, text-size and corner modifiers) are unchanged from the app.
+The names are the app's own (`app/src/styles/app.css`), so an app stylesheet can switch skins by swapping its `:root` values. Metrics (spacing, type scale, radii, sizes, motion, density, text-size and corner modifiers) are unchanged from the app.
 
 | App variable | App value (light / dark) | This skin (light / dark) | Raycast source |
 |---|---|---|---|
@@ -155,7 +155,7 @@ Collin asked for Raycast's red "whoosh" art, then for it to read "more astral cl
 
 ## Logo
 
-The mark is the app icon's bold Greek capital Omega with a five-point star in its bowl (geometry from `client/packaging/icon/gen-svg.mjs`), in Raycast red `#FF6363`. `logo-tile.svg` is the app tile: the mark on a `#1b1b1d → #07080a` squircle with a faint red nebula, a glow behind the star and a few small stars around it. `logo-lockup.svg` / `logo-lockup-light.svg` set the mark beside "Omega Star" in Inter Semibold, outlined (no font needed), caps at 60% of the mark height and centred on it. Use `logo-mark-small.svg` at 16–24 px. Clear space is half the mark height on every side. Don't drop the star, recolour, stretch, rotate, add effects, or put the red mark on red. `cards/logo.html` shows all of it; `.avatar.logo` puts the mark in an avatar (used for the Omega driver card).
+The mark is the app icon's bold Greek capital Omega with a five-point star in its bowl (geometry from `packaging/icon/gen-svg.mjs`), in Raycast red `#FF6363`. `logo-tile.svg` is the app tile: the mark on a `#1b1b1d → #07080a` squircle with a faint red nebula, a glow behind the star and a few small stars around it. `logo-lockup.svg` / `logo-lockup-light.svg` set the mark beside "Omega Star" in Inter Semibold, outlined (no font needed), caps at 60% of the mark height and centred on it. Use `logo-mark-small.svg` at 16–24 px. Clear space is half the mark height on every side. Don't drop the star, recolour, stretch, rotate, add effects, or put the red mark on red. `cards/logo.html` shows all of it; `.avatar.logo` puts the mark in an avatar (used for the Omega driver card).
 
 ## Uncertain or worth a look
 

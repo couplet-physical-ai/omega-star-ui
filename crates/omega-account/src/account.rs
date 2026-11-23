@@ -15,7 +15,7 @@
 //! day): a 401 means the key was revoked, so a new one is fetched. Being offline changes nothing.
 //!
 //! The fallback, for when Bingo stops handing out agent keys: a window of Bingo's own (the desktop
-//! app opens it; see client/app/src-tauri/src/account.rs) where the person goes through Google SSO
+//! app opens it; see app/src-tauri/src/account.rs) where the person goes through Google SSO
 //! and the page hands back a personal read key ([`Account::complete_sign_in`] checks it against
 //! `/api/v1/me` before keeping it). Only an explicit "Connect Bingo" opens it, never the follow.
 //!

@@ -1,5 +1,5 @@
 // Apps first-load gate (contract A3): fails over +4 KB gz vs firstload.base.json or on a Docs/editor/Yjs module in it.
-// From client/app after npm run build:web (or vite build): timeout 120 node src/docs/shell/dev/firstload.mjs [dist-web|dist] [--list]
+// From app/ after npm run build:web (or vite build): timeout 120 node src/docs/shell/dev/firstload.mjs [dist-web|dist] [--list]
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { dirname, join, normalize } from "node:path";

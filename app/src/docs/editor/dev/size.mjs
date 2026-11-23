@@ -1,5 +1,5 @@
 // Dev-only bundle check: builds each editor entry alone and reports gzip size and forbidden modules.
-// Run from client/app: timeout 600 node src/docs/editor/dev/size.mjs [--why] (--why: top modules per eager graph)
+// Run from app/: timeout 600 node src/docs/editor/dev/size.mjs [--why] (--why: top modules per eager graph)
 import { build } from "vite";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";

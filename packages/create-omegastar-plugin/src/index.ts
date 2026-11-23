@@ -11,7 +11,7 @@ export interface ScaffoldOptions {
   name?: string;
   /** Config API slug the template's `apis/<slug>.json` declares; default the id's last segment. */
   api?: string;
-  /** Replace these devDependencies (e.g. `{"@exowatt/omegastar-sdk": "file:../omega-star/client/packages/omegastar-sdk"}`). */
+  /** Replace these devDependencies (e.g. `{"@exowatt/omegastar-sdk": "file:../omega-star-ui/packages/omegastar-sdk"}`). */
   links?: Record<string, string>;
   /** Write into a non-empty directory. */
   force?: boolean;
@@ -96,14 +96,14 @@ export async function scaffold(dir: string, opts: ScaffoldOptions = {}): Promise
   return written;
 }
 
-/** `--link-packages <client/packages>`: point the three @exowatt devDependencies at a local checkout. */
+/** `--link-packages <packages>`: point the three @exowatt devDependencies at a local checkout. */
 export function localLinks(packagesDir: string): Record<string, string> {
   const abs = resolve(packagesDir);
   return Object.fromEntries(PACKAGES.map((p) => [p, `file:${join(abs, p.split("/")[1])}`]));
 }
 
 export const USAGE = `Usage: npm create @exowatt/omegastar-plugin@latest <dir> [--id exowatt.my-plugin] [--name "My plugin"]
-       [--api my-plugin] [--link-packages <omega-star>/client/packages] [--force]`;
+       [--api my-plugin] [--link-packages <omega-star-ui>/packages] [--force]`;
 
 function parse(argv: readonly string[]): { dir?: string; opts: ScaffoldOptions } {
   const opts: ScaffoldOptions = {};

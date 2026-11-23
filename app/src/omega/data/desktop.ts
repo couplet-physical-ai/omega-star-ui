@@ -1,4 +1,4 @@
-// The desktop backend: the Rust Omegastar client (crates/omega-data via client/app/src-tauri
+// The desktop backend: the Rust Omegastar client (crates/omega-data via app/src-tauri
 // omegastar.rs) through the os_* commands and events. Rust owns the token, the mirror on disk
 // and the long-poll; this side only asks and listens.
 

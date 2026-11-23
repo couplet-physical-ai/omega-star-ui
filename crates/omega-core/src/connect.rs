@@ -1,5 +1,5 @@
 //! The pure half of the desktop's two outside connections (`omegastar_request` and
-//! `site_ems_request` in client/app/src-tauri/src/connections.rs): which paths may be called, how a
+//! `site_ems_request` in app/src-tauri/src/connections.rs): which paths may be called, how a
 //! base URL and a path are joined, and how a failed call becomes one error shape the page shows,
 //! `{status, code, message, hint}`. No I/O here, so it is tested without a server.
 //!

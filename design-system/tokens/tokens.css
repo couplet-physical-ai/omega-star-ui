@@ -1,7 +1,7 @@
 /*
  * Omega Star design tokens, Raycast red-and-black skin.
  *
- * Variable NAMES and METRICS mirror the Omega Star client (client/app/src/styles/app.css), so
+ * Variable NAMES and METRICS mirror the Omega Star client (app/src/styles/app.css), so
  * anything written against the app's tokens works here unchanged. The COLOURS are re-skinned to
  * Raycast's brand:
  *   - Brand Red #FF6363, Background #151515, Background Alt #202123

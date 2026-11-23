@@ -216,7 +216,7 @@ const light = scene({
   tw: { core: "#C8303C", glow: "#FF8884", spike: "#C8303C", glowA: 0.35 },
 });
 
-// ------------------------------------------------------------------ logo (geometry from client/packaging/icon/gen-svg.mjs)
+// ------------------------------------------------------------------ logo (geometry from packaging/icon/gen-svg.mjs)
 function squircle(cx, cy, half, n = 5, steps = 128) {
   const pts = [];
   for (let i = 0; i < steps; i++) {

@@ -1,5 +1,5 @@
 // The web pane's tools: the native registry's tools that a browser can serve, with the same names,
-// schemas and descriptions. Definitions come from client/docs/agent-tools.json (generated from the
+// schemas and descriptions. Definitions come from docs/agent-tools.json (generated from the
 // Rust providers by crates/omega-agent/tests/tool_defs.rs) and, for the few app tools, are copied
 // from app/src-tauri (web/tools.test.ts checks them against the Rust source). Calls run here:
 // session ops through window.omega (omega/ops.ts), settings through omega.settings, page ops and

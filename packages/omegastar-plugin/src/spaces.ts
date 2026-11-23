@@ -1,5 +1,5 @@
 // Plugin spaces (`contributes.spaces`, CONTRACT §2.5): the palette, the built-in space ids a plugin may not claim, and
-// the icons the app draws. Copies of client/catalog/{spaces,icons}.json; test/plugin.test.ts keeps them equal.
+// the icons the app draws. Copies of catalog/{spaces,icons}.json; test/plugin.test.ts keeps them equal.
 
 export const SPACE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 export const SPACE_COLORS = ["orange", "amber", "green", "blue", "purple", "pink", "slate", "red"] as const;

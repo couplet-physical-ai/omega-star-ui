@@ -32,7 +32,7 @@ The client is now on OmegaStar **`main`**: the former `mvp` branch was promoted 
 transit and commissioning features. No second client branch or iframe is required.
 
 A source merge is not a web deployment. Release the web bundle through the approved
-[hosted web delivery process](../../docs/operations/web-delivery.md), using an eligible merged
+[hosted web delivery process](https://omega-star.docs.exowatt.com/operations/web-delivery/), using an eligible merged
 source and its protected smoke/rollback receipts; the browser reads the main instance's same-origin
 `/api/v1` with its existing SSO session. Backend deployment alone does not install a web bundle.
 The evidence document must also exist in that instance: neither a browser test fixture nor a
@@ -115,7 +115,7 @@ the server-computed BOM.
 ## Validation
 
 ```sh
-cd client/app
+cd app
 npm run typecheck
 npm test -- --maxWorkers=4
 npm run build

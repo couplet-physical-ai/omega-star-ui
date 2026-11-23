@@ -94,7 +94,7 @@ struct State {
     usage: Vec<Value>,
 }
 
-/// The pane's state as the window draws it (`AgentState` in client/app/src/shell/agent/types.ts).
+/// The pane's state as the window draws it (`AgentState` in app/src/shell/agent/types.ts).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentState {

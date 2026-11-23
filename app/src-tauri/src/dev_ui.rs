@@ -4,7 +4,7 @@
 //! Opt-in at launch only, never from a page, a setting or an agent: `--dev-url <url>` on the
 //! command line (`open -a "Omega Star" --args --dev-url http://100.64.0.10:5288`) or
 //! `OMEGA_STAR_DEV_URL=<url>` in the environment. Nothing is stored, so the next ordinary launch
-//! is the bundled UI again. See client/README.md › Fast loop.
+//! is the bundled UI again. See README.md › Fast loop.
 //!
 //! Why the hosts are restricted: the dev page *is* the app's UI, so it gets the full Tauri IPC
 //! (every command: files, tools, secrets, settings, the MCP token). Whoever serves that URL owns

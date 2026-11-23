@@ -31,7 +31,7 @@ deps() {
 
 step checkout
 [ "$FAILED" -eq 0 ] || { echo "GATE FAIL $SHA (checkout)" | tee -a "$LOG"; exit 1; }
-cd "$VERIFY/client/app" || exit 1
+cd "$VERIFY/app" || exit 1
 step deps
 step timeout 900 npx tsc --noEmit
 REPORTS=()
@@ -55,6 +55,6 @@ echo "== teardown check: $(grep -c 'teardown check: 0 live' "$OS_TEARDOWN_LOG" 2
 if [ -f src/docs/editor/dev/slowest.mjs ]; then step node src/docs/editor/dev/slowest.mjs "${REPORTS[@]}"; else echo "== skipped slowest.mjs (not in $SHA)" >> "$LOG"; fi
 step timeout 900 node src/docs/editor/dev/size.mjs
 if [ -f src/docs/editor/dev/cc.mjs ]; then step timeout 120 node src/docs/editor/dev/cc.mjs; else echo "== skipped cc.mjs (not in $SHA)" >> "$LOG"; fi
-step timeout 60 "$VERIFY/scripts/check_comments.sh" "$VERIFY/client/app/src/docs"
+if [ -x "$VERIFY/scripts/check_comments.sh" ]; then step timeout 60 "$VERIFY/scripts/check_comments.sh" "$VERIFY/app/src/docs"; else echo "== skipped check_comments.sh (in omega-star-core, not here)" >> "$LOG"; fi
 if [ "$FAILED" -eq 0 ]; then echo "GATE PASS $SHA ($RUNS suite runs) $LOG" | tee -a "$LOG"; else echo "GATE FAIL $SHA $LOG" | tee -a "$LOG"; fi
 exit "$FAILED"

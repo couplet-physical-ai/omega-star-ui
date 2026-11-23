@@ -3,7 +3,7 @@
 //!
 //! The crate owns no window and no keychain. The app gives it:
 //!
-//! * a [`SettingsSource`] — a snapshot of Settings (the same JSON `client/app/src/omega/settings.ts`
+//! * a [`SettingsSource`] — a snapshot of Settings (the same JSON `app/src/omega/settings.ts`
 //!   describes);
 //! * a [`Secrets`] store — the keychain, by name (`anthropicKey`, `omegastarToken`); the model
 //!   and Jev keys come from Omegastar ([`OmegastarKeys`]), never from the keychain;

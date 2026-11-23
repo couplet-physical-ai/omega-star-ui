@@ -1,7 +1,7 @@
 @import url("./fonts.css");
 @import url("./brand.css");
 
-/* Omega Star tokens: the design system's Raycast red-and-black skin (client/design-system/tokens/
+/* Omega Star tokens: the design system's Raycast red-and-black skin (design-system/tokens/
    tokens.css; same variable names, the app's own metrics). Pages use these (and the classes below)
    instead of raw colours, so light, dark, density and each space's tint stay consistent.
 

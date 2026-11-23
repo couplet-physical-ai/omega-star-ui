@@ -2,7 +2,7 @@
 //! loop, run against the page in front through the [`PageBridge`].
 //!
 //!   observe — the `jev_observe` page op reads the visible controls into an indexed table, the
-//!             visible text and a semantic marker (client/app/src/omega/bridge/jev.ts).
+//!             visible text and a semantic marker (app/src/omega/bridge/jev.ts).
 //!   choose  — ONE TypeSafe System One request: which operation (CLICK, TYPE_TEXT, SELECT, the
 //!             page's SCROLL/WAIT controls, DONE, BLOCKED) and, speculatively, which target for
 //!             each operation that has any.

@@ -1,5 +1,5 @@
 //! Omega Star desktop app: the session (owned here, in Rust), the Tauri commands the bridge in
-//! `client/app/src/omega` calls, and the MCP server agents use. Both go through [`Core::apply`], which
+//! `app/src/omega` calls, and the MCP server agents use. Both go through [`Core::apply`], which
 //! saves the session (debounced) and emits it to every window as the `session` event.
 //!
 //! [`Core`] also owns the settings (settings.json + the keychain, the `settings` event), the

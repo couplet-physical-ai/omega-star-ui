@@ -1,6 +1,6 @@
 // owned by T-03
 // Applies overlays' ops to a base (CONTRACT §3.3–3.4); src/platform/layout/resolve.rs passes the same fixtures
-// (client/catalog/fixtures/layout/*.json) byte for byte under `canonicalJson`.
+// (catalog/fixtures/layout/*.json) byte for byte under `canonicalJson`.
 import { NODE_ID, formatSegment, parseAddress, type Address } from "./address";
 import type { ContributedSpace, PluginContributes } from "../types";
 import type { Layout, LayoutInputs, LayoutOp, LayoutWarning, OverlayOps, PluginInput, SettableValues } from "./types";

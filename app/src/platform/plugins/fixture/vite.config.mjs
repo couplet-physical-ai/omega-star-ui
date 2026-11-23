@@ -1,5 +1,5 @@
 // The fixture remote (a real federated build) the runtime test loads. Rebuild after changing src/:
-//   (cd client/app && timeout 300 npx vite build -c src/platform/plugins/fixture/vite.config.mjs)
+//   (cd app && timeout 300 npx vite build -c src/platform/plugins/fixture/vite.config.mjs)
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { federation } from "@module-federation/vite";

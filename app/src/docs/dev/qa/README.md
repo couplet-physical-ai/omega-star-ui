@@ -9,7 +9,7 @@ Dev only, never shipped: it lives under `src/` but nothing imports it (`server.m
 ESM; tsc skips `.mjs`). The web build doesn't include it: `grep -rl '__qa/health' dist-web` finds nothing.
 
 ```sh
-cd client/app
+cd app
 timeout 900 npm run build:web                      # dist-web/
 mkdir -p /tmp/os-docs-app-qa
 setsid timeout 7200 node src/docs/dev/qa/server.mjs --port 5373 > /tmp/os-docs-app-qa/server.log 2>&1 &

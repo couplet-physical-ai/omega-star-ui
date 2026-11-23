@@ -14,6 +14,6 @@ This scaffolds an Omega Star plugin from `template/`. It contains:
 - `AGENTS.md`, which holds the plugin rules for agents.
 - `.npmrc`, which points `@exowatt` at `https://npm.dev.example.internal/`.
 
-`--link-packages <omega-star>/client/packages` points the three `@exowatt` dev dependencies at a local checkout
-using `file:` links. Build them first with `node client/scripts/build-packages.mjs`, then install with
+`--link-packages <omega-star-ui>/packages` points the three `@exowatt` dev dependencies at a local checkout
+using `file:` links. Build them first with `node scripts/build-packages.mjs`, then install with
 `npm install --install-links`. The template uses only the published package names.

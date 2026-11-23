@@ -129,7 +129,7 @@ changed block by a Yjs `beforeObserverCalls` listener), so repeated resolving is
 ## Dev harness (two windows, one doc)
 
 ```sh
-cd client/app
+cd app
 timeout 7200 node src/docs/editor/dev/server.mjs 5379 &          # y-websocket rooms + /upload, 127.0.0.1 only
 timeout 7200 npx vite --config src/docs/editor/dev/vite.config.ts # http://127.0.0.1:5372/src/docs/editor/dev/index.html
 ```

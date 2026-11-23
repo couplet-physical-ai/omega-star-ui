@@ -1,5 +1,5 @@
 // Dev-only Vite config for the editor harness (dev server and a production build for browser QA).
-// Run from client/app: npx vite --config src/docs/editor/dev/vite.config.ts  (or `build` / `preview`).
+// Run from app/: npx vite --config src/docs/editor/dev/vite.config.ts  (or `build` / `preview`).
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import type { ClientRequest, IncomingMessage } from "node:http";

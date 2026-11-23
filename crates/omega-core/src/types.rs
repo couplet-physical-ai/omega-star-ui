@@ -1,4 +1,4 @@
-//! The session model. Mirrors `client/app/src/omega/types.ts` exactly (camelCase JSON).
+//! The session model. Mirrors `app/src/omega/types.ts` exactly (camelCase JSON).
 
 use std::collections::BTreeMap;
 

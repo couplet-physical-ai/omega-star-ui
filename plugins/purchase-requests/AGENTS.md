@@ -22,7 +22,7 @@ This is an **Omega Star plugin**. It is a Module Federation remote that Omegasta
 ## Commands
 
 ```sh
-npm install                # in-repo: file: links to client/packages (build them first; .npmrc install-links)
+npm install                # in-repo: file: links to packages/ (build them first; .npmrc install-links)
 npm run dev                # serve on :5173; prints the "Load from URL" link for Settings › Plugins › Developer
 npm test                   # vitest: renders pages with renderWithHost
 npm run typecheck

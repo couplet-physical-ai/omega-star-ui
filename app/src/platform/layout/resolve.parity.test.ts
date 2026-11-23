@@ -1,4 +1,4 @@
-// Runs client/catalog/fixtures/layout/*.json through resolve.ts and compact.ts; tests/platform_layout.rs runs the
+// Runs catalog/fixtures/layout/*.json through resolve.ts and compact.ts; omega-star-core's tests/platform_layout.rs runs the
 // same files through the Rust resolver, so both must print the same canonical JSON.
 // UPDATE_LAYOUT_FIXTURES=1 rewrites each fixture's `expected` from this resolver (review the diff by hand).
 import { writeFileSync } from "node:fs";

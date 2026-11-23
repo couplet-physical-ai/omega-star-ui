@@ -12,7 +12,7 @@ import { fromB64 } from "./yframes";
 
 /** Another bundle (an older build, to show a test fails on it) by path; else the one the app ships. */
 const HTML_PATH =
-  process.env.CANVAS_HTML || ["public/canvas.html", "client/app/public/canvas.html"].map((p) => resolve(p)).find(existsSync) || "public/canvas.html";
+  process.env.CANVAS_HTML || ["public/canvas.html", "app/public/canvas.html"].map((p) => resolve(p)).find(existsSync) || "public/canvas.html";
 
 interface PageWindow {
   eval(code: string): unknown;

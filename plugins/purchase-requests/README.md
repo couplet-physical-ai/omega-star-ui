@@ -16,7 +16,7 @@ setting `approverEmails` (set with `PATCH /api/v1/platform/plugins/exowatt.purch
 platform admins.
 
 ```sh
-# from client/: build the packages the file: links point at, then the plugin
+# from the repo root: build the packages the file: links point at, then the plugin
 (cd app && node ../scripts/build-packages.mjs)
 cd plugins/purchase-requests
 npm install                # .npmrc sets install-links: the packages are copied, not symlinked

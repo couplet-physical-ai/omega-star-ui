@@ -14,7 +14,7 @@ use tokio::net::TcpStream;
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-/// Every tool an agent should find (the page tools as client/app/src/pages/*/tools.ts register them).
+/// Every tool an agent should find (the page tools as app/src/pages/*/tools.ts register them).
 const EXPECTED: &[&str] = &[
     // session
     "omega_session", "omega_catalog", "omega_tab_open", "omega_tab_select", "omega_tab_close", "omega_tab_reopen",

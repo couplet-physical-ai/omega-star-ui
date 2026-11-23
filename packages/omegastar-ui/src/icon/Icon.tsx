@@ -35,7 +35,7 @@ const ICONS: Record<string, LucideIcon> = {
 /** Whether `name` draws its own icon (not the empty-circle fallback). */
 export const hasIcon = (name: string) => Object.hasOwn(ICONS, name);
 
-/** Every icon name drawn here, sorted; client/catalog/icons.json (what the server accepts for spaces) matches it. */
+/** Every icon name drawn here, sorted; catalog/icons.json (what the server accepts for spaces) matches it. */
 export const iconNames = (): string[] => Object.keys(ICONS).sort();
 
 export function Icon({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
