@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# client/latest.json for Omegastar's update feed (docs/desktop/updates.md on the server); was update-manifest.py.
+# client/latest.json (S3 key) for Omegastar's update feed (https://omega-star.docs.exowatt.com/desktop/updates/); was update-manifest.py.
 # Same commands, output and exit codes: build | publish? | highest (see usage below).
 set -uo pipefail
 export LC_ALL=C
 
 usage() {
   cat >&2 <<'EOF'
-client/latest.json for Omegastar's update feed (docs/desktop/updates.md on the server).
+client/latest.json (S3 key) for Omegastar's update feed (https://omega-star.docs.exowatt.com/desktop/updates/).
 
   update-manifest.sh build <version> <assets-dir> [notes-file] > latest.json
       Builds the manifest from the renamed release files and their .sig files; fails on anything

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # mac-ship.sh: put a CI build of Omega Star on the test Mac in one command, from the VM.
 #
-#   client/scripts/mac-ship.sh               # the build of origin/mvp's HEAD
-#   client/scripts/mac-ship.sh <sha>         # the build of a commit (7-40 hex chars)
-#   client/scripts/mac-ship.sh --pr          # the build of PR #$OMEGA_PR's head (default 1)
-#   client/scripts/mac-ship.sh --dev-ui [URL]  # no install: relaunch the installed app on the live
-#                                            # UI from this VM's Vite (client/scripts/mac-dev.sh)
+#   scripts/mac-ship.sh               # the build of origin/main's HEAD
+#   scripts/mac-ship.sh <sha>         # the build of a commit (7-40 hex chars)
+#   scripts/mac-ship.sh --pr          # the build of PR #$OMEGA_PR's head (default 1)
+#   scripts/mac-ship.sh --dev-ui [URL]  # no install: relaunch the installed app on the live
+#                                     # UI from this VM's Vite (scripts/mac-dev.sh)
 # Options: --front (launch in front; default is in the background, without taking focus),
 #          --dispatch (no run for the commit yet: start one with workflow_dispatch),
 #          --no-launch (install only), --download (no Mac: just save the package here).
@@ -17,13 +17,13 @@
 # result: `OK ...` or `FAIL ...`. Nothing is ever built on the Mac.
 #
 # Env: OMEGA_MAC (ssh target, default collinrijock@collins-macbook-exowatt-2), OMEGA_REPO,
-# OMEGA_BRANCH (default mvp), OMEGA_PR (default 1), OMEGA_WAIT_MIN (default 30),
+# OMEGA_BRANCH (default main), OMEGA_PR (default 1), OMEGA_WAIT_MIN (default 30),
 # OMEGA_DEV_PORT (default 5288).
 set -euo pipefail
 
 MAC="${OMEGA_MAC:-collinrijock@collins-macbook-exowatt-2}"
-REPO="${OMEGA_REPO:-Exowatt-PhysicalAI/omega-star}"
-BRANCH="${OMEGA_BRANCH:-mvp}"
+REPO="${OMEGA_REPO:-Exowatt-PhysicalAI/omega-star-ui}"
+BRANCH="${OMEGA_BRANCH:-main}"
 PR="${OMEGA_PR:-1}"
 WAIT_MIN="${OMEGA_WAIT_MIN:-30}"
 DEV_PORT="${OMEGA_DEV_PORT:-5288}"
@@ -32,7 +32,7 @@ ARTIFACT=omega-star-macos-aarch64
 JOB=macos-aarch64
 POLL=15
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd) # this checkout, for git
+ROOT=$(cd "$(dirname "$0")/.." && pwd) # this checkout, for git
 START=$SECONDS
 target="" front=0 dev_ui=0 dev_url="" dispatch=0 launch=1 download=0
 
@@ -207,7 +207,7 @@ if ((dev_ui)); then
     dev_url="http://$ip:$DEV_PORT"
   fi
   code=$(ssh -o ConnectTimeout=10 -o BatchMode=yes "$MAC" "curl -s -o /dev/null -w '%{http_code}' --max-time 5 $(printf '%q' "$dev_url/")" || true)
-  [ "$code" = 200 ] || fail "the Mac can't reach the dev server at $dev_url (HTTP ${code:-none}); start it with client/scripts/mac-dev.sh"
+  [ "$code" = 200 ] || fail "the Mac can't reach the dev server at $dev_url (HTTP ${code:-none}); start it with scripts/mac-dev.sh"
   launch_and_check "live UI from $dev_url" "$dev_url"
   exit 0
 fi

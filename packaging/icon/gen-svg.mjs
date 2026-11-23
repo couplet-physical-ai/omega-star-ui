@@ -1,7 +1,7 @@
 // Omega Star app icon — SVG source generator (no dependencies).
 //   node gen-svg.mjs            rewrites omega-star.svg, omega-star-small.svg and variants/*.svg next to this file
 // The shipped icon is the design system's app tile ("raycast": the red mark on a near-black squircle
-// with a red nebula and stars). Its full-size art is client/design-system/brand/logo-tile.svg (owned by
+// with a red nebula and stars). Its full-size art is design-system/brand/logo-tile.svg (owned by
 // brand/gen-astral.mjs there) and is copied as-is; its 16-32 px cut is generated here (no nebula or
 // stars, which vanish at that size). "ember" (the Exowatt-orange tile), "night" and "nova" are kept as
 // alternates in variants/.

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # mac-dev.sh: live UI on the test Mac. Runs this checkout's Vite on the VM's Tailscale address in
 # the background (`npm run dev:tailnet`, hot reload) and relaunches the installed Omega Star on
-# the Mac against it (`mac-ship.sh --dev-ui`). Edit client/app/src and the Mac's window updates in
+# the Mac against it (`mac-ship.sh --dev-ui`). Edit app/src and the Mac's window updates in
 # about a second; Rust changes still need a build (mac-ship.sh).
 #
-#   client/scripts/mac-dev.sh            # start (or reuse) the server, relaunch the Mac app on it
-#   client/scripts/mac-dev.sh --server   # only the server
-#   client/scripts/mac-dev.sh --stop     # stop the server (the Mac app falls back on its next launch)
-#   client/scripts/mac-dev.sh --front    # passed on to mac-ship.sh
+#   scripts/mac-dev.sh            # start (or reuse) the server, relaunch the Mac app on it
+#   scripts/mac-dev.sh --server   # only the server
+#   scripts/mac-dev.sh --stop     # stop the server (the Mac app falls back on its next launch)
+#   scripts/mac-dev.sh --front    # passed on to mac-ship.sh
 #
 # Env: OMEGA_DEV_PORT (default 5288), OMEGA_DEV_HOST (default `tailscale ip -4`), and mac-ship.sh's.
 # The server's log is $TMPDIR/omega-dev-<port>.log. The app keeps the live UI until it is quit;
 # its next ordinary launch is the bundled UI again.
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-APP_DIR="$ROOT/client/app"
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+APP_DIR="$ROOT/app"
 PORT="${OMEGA_DEV_PORT:-5288}"
 HOST="${OMEGA_DEV_HOST:-$(tailscale ip -4 2>/dev/null | head -1 || true)}"
 RUN_DIR="${TMPDIR:-/tmp}"
@@ -73,7 +73,7 @@ else
 fi
 
 if ((server_only)); then
-  echo "OK dev server on $URL (log $LOG); point the Mac at it with client/scripts/mac-ship.sh --dev-ui"
+  echo "OK dev server on $URL (log $LOG); point the Mac at it with scripts/mac-ship.sh --dev-ui"
   exit 0
 fi
 exec "$(dirname "$0")/mac-ship.sh" --dev-ui "$URL" ${pass[@]+"${pass[@]}"}

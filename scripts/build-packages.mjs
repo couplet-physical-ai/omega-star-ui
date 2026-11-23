@@ -1,5 +1,5 @@
-// Builds client/packages/<pkg> into <pkg>/dist with the app's own Vite (library mode, ESM, peers and
-// deps external) and `tsc` declarations. Run from client/app: `npm run build:packages [pkg…]`.
+// Builds packages/<pkg> into <pkg>/dist with the app's own Vite (library mode, ESM, peers and
+// deps external) and `tsc` declarations. Run from app/: `npm run build:packages [pkg…]`.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { builtinModules } from "node:module";

@@ -22,20 +22,20 @@ designated => identifier "com.exowatt.omegastar" and certificate root = H"bdd5dd
 - The private half is only in the repository secrets `OMEGA_SIGNING_P12_BASE64` (the
   password-protected `.p12`, base64) and `OMEGA_SIGNING_P12_PASSWORD`, plus an offline copy kept
   with them. Never in the repository.
-- `client/scripts/ci-signing-keychain.sh setup` imports it into a keychain of that run only (on the
+- `scripts/ci-signing-keychain.sh setup` imports it into a keychain of that run only (on the
   search list, partition list set so codesign needs no prompt), checks it is the certificate named
   here, and sets `APPLE_SIGNING_IDENTITY`, which Tauri hands to codesign (hardened runtime, as the
   ad-hoc builds had; no entitlements). `check` compares the built app's DR with
   `designated-requirement.txt` and runs `codesign --verify --deep --strict`; `cleanup` deletes the
   keychain. `.github/workflows/client.yml` runs all three; without the secrets it warns and signs ad
-  hoc as before. Releases (`client/scripts/release.sh`) are still ad hoc
+  hoc as before. Releases (`scripts/release.sh`) are still ad hoc
   signed; they should run the same steps with `OMEGA_SIGNING_REQUIRED=1`.
 
 Check an installed copy:
 
 ```sh
 codesign -d -r- "/Applications/Omega Star.app"
-codesign --verify --deep --strict -R="$(cat client/packaging/macos/designated-requirement.txt)" "/Applications/Omega Star.app"
+codesign --verify --deep --strict -R="$(cat packaging/macos/designated-requirement.txt)" "/Applications/Omega Star.app"
 ```
 
 ## The first signed build
@@ -49,8 +49,8 @@ that run (nothing is deleted); signing in again replaces the item with one the n
 
 ```sh
 cd ~/.config/omega-star-signing          # where the .p12 and its password were made (0700)
-base64 -w0 omega-star-signing.p12 | gh secret set OMEGA_SIGNING_P12_BASE64 -R Exowatt-PhysicalAI/omega-star
-gh secret set OMEGA_SIGNING_P12_PASSWORD -R Exowatt-PhysicalAI/omega-star < p12-password
+base64 -w0 omega-star-signing.p12 | gh secret set OMEGA_SIGNING_P12_BASE64 -R Exowatt-PhysicalAI/omega-star-ui
+gh secret set OMEGA_SIGNING_P12_PASSWORD -R Exowatt-PhysicalAI/omega-star-ui < p12-password
 ```
 
 Then keep the `.p12` and `p12-password` together offline (a password manager entry) and empty the

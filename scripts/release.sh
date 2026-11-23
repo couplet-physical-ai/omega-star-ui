@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# release.sh vX.Y.Z: cut an Omega Star desktop release from a laptop (docs/desktop/releases.md). Runs on macOS bash 3.2.
+# release.sh vX.Y.Z: cut an Omega Star desktop release from a laptop (https://omega-star.docs.exowatt.com/desktop/releases/). Runs on macOS bash 3.2.
 # Linux is built by Roadrunner on the tag (.woodpecker/release.yaml); macOS, the feed and the tap are done here.
 set -euo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-client/scripts/release.sh vX.Y.Z [--no-bump] [--dry-run] [--resume] [--notes FILE]
-client/scripts/release.sh --mac-only-build <ref|WORKTREE> <X.Y.Z> <outdir>
+scripts/release.sh vX.Y.Z [--no-bump] [--dry-run] [--resume] [--notes FILE]
+scripts/release.sh --mac-only-build <ref|WORKTREE> <X.Y.Z> <outdir>
 
-  vX.Y.Z            bump (client/Cargo.toml, Cargo.lock, client/app/package.json + lock), commit "Omega Star X.Y.Z",
+  vX.Y.Z            bump (Cargo.toml, Cargo.lock, app/package.json + lock), commit "Omega Star X.Y.Z",
                     push, tag, push the tag. Roadrunner builds the signed .deb and creates the GitHub release; this
                     builds the signed macOS bundle (on $OMEGA_MAC_BUILD_HOST over ssh, or here on an arm64 Mac),
                     adds the DMG + SHA256SUMS to the release, publishes the update feed on S3 (client/latest.json
@@ -27,7 +27,7 @@ EOF
   exit 2
 }
 
-REPO="${OMEGA_REPO:-Exowatt-PhysicalAI/omega-star}"
+REPO="${OMEGA_REPO:-Exowatt-PhysicalAI/omega-star-ui}"
 TAP_REPO="${OMEGA_TAP_REPO:-Exowatt-PhysicalAI/homebrew-omega-star}"
 BUCKET="${OMEGA_ARTIFACTS_BUCKET:-omegastar-artifacts-000000000000}"
 AWS_ACCOUNT=000000000000
@@ -39,7 +39,7 @@ WAIT_MIN="${OMEGA_WAIT_MIN:-90}"
 NODE_VERSION=22.23.5
 NODE_SHA_DARWIN_ARM64=e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d
 POLL=30
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 START=$SECONDS
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}" AWS_PAGER=""
 
@@ -130,10 +130,10 @@ echo "$node_sha  $d/$node.tar.gz" | shasum -a 256 -c --quiet -
 tar -xzf "$d/$node.tar.gz" -C "$d"
 export PATH="$d/$node/bin:/opt/homebrew/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 echo "mac build: $(uname -n), node $(node --version), $(cargo --version), channel $OMEGA_STAR_CHANNEL"
-cd "$d/src/client/app"
+cd "$d/src/app"
 npm ci --no-audit --no-fund
 CI=true npx tauri build --bundles app,dmg --config "{\"version\":\"$version\"}"
-b="$d/src/client/target/release/bundle" out="$d/out" stem="omega-star-$version-macos-arm64"
+b="$d/src/target/release/bundle" out="$d/out" stem="omega-star-$version-macos-arm64"
 mkdir -p "$out"
 shopt -s nullglob
 one() {
@@ -235,9 +235,9 @@ mac_build() {
   done
   cleanup
   if [ "$ref" = WORKTREE ]; then
-    check_sig "$out/$stem.app.tar.gz.sig" "$(cat "$ROOT/client/app/src-tauri/tauri.conf.json")"
+    check_sig "$out/$stem.app.tar.gz.sig" "$(cat "$ROOT/app/src-tauri/tauri.conf.json")"
   else
-    check_sig "$out/$stem.app.tar.gz.sig" "$(g show "$ref:client/app/src-tauri/tauri.conf.json")"
+    check_sig "$out/$stem.app.tar.gz.sig" "$(g show "$ref:app/src-tauri/tauri.conf.json")"
   fi
   log "macOS build done in $(((SECONDS - t0) / 60))m$(((SECONDS - t0) % 60))s"
 }
@@ -303,8 +303,8 @@ preflight() {
   [ "$acct" = "$AWS_ACCOUNT" ] ||
     stop "AWS credentials are for account '${acct:-none}', not $AWS_ACCOUNT (AWS_PROFILE=${AWS_PROFILE:-unset}; aws sso login?)"
   [ -r "$KEY" ] && [ -r "$KEY.password" ] || stop "the updater key isn't readable at $KEY (+ .password)"
-  if [ -r "$KEY.pub" ] && [ "$(key_id "$(cat "$KEY.pub")")" != "$(key_id "$(jq -r .plugins.updater.pubkey "$ROOT/client/app/src-tauri/tauri.conf.json")")" ]; then
-    stop "$KEY.pub isn't the updater pubkey in client/app/src-tauri/tauri.conf.json"
+  if [ -r "$KEY.pub" ] && [ "$(key_id "$(cat "$KEY.pub")")" != "$(key_id "$(jq -r .plugins.updater.pubkey "$ROOT/app/src-tauri/tauri.conf.json")")" ]; then
+    stop "$KEY.pub isn't the updater pubkey in app/src-tauri/tauri.conf.json"
   fi
   if [ -n "$MAC_HOST" ]; then
     ssh -o BatchMode=yes -o ConnectTimeout=15 "$MAC_HOST" true 2>/dev/null || stop "can't ssh to OMEGA_MAC_BUILD_HOST=$MAC_HOST"
@@ -325,7 +325,7 @@ git_checks() {
   fi
   [ -z "$(g status --porcelain)" ] || stop "the tree isn't clean: commit or stash first ($(g status --porcelain | wc -l | tr -d ' ') changes)"
   if g rev-parse -q --verify "refs/tags/$tag" >/dev/null || [ -n "$(g ls-remote --tags origin "refs/tags/$tag")" ]; then
-    stop "$tag already exists (finish a half-done release with: client/scripts/release.sh $tag --resume)"
+    stop "$tag already exists (finish a half-done release with: scripts/release.sh $tag --resume)"
   fi
   highest=$(g tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
   if [ -n "$highest" ] && [ "$(printf '%s\n%s\n' "$highest" "$tag" | sort -V | tail -1)" != "$tag" ]; then
@@ -343,13 +343,13 @@ resume_checks() {
 
 # ---------------------------------------------------------------- bump and tag
 bump_version() {
-  local current toml="$ROOT/client/Cargo.toml"
+  local current toml="$ROOT/Cargo.toml"
   current=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$toml" | head -1)
   if [ "$current" = "$version" ]; then
-    log "client/Cargo.toml is already at $version"
+    log "Cargo.toml is already at $version"
     return 0
   fi
-  log "version $current -> $version (client/Cargo.toml, Cargo.lock, client/app/package.json)"
+  log "version $current -> $version (Cargo.toml, Cargo.lock, app/package.json)"
   if ((dry)); then
     plan "set the versions to $version and commit \"Omega Star $version\""
     run g push -q origin "HEAD:$branch"
@@ -357,12 +357,12 @@ bump_version() {
   fi
   awk -v v="$version" '/^\[/ { s = ($0 == "[workspace.package]") } s && /^version = / { $0 = "version = \"" v "\"" } { print }' \
     "$toml" >"$toml.new" && mv "$toml.new" "$toml"
-  (cd "$ROOT/client" && cargo update --workspace --offline -q) || fail "couldn't update client/Cargo.lock"
-  (cd "$ROOT/client/app" && npm version "$version" --no-git-tag-version --allow-same-version >/dev/null) ||
-    fail "couldn't set client/app/package.json's version"
-  # client/catalog/layout.json carries the app version; the app's prebuild refuses a stale one.
-  node "$ROOT/client/scripts/build-layout.mjs" >/dev/null || fail "couldn't rebuild client/catalog/layout.json"
-  g add client/Cargo.toml client/Cargo.lock client/app/package.json client/app/package-lock.json client/catalog/layout.json
+  (cd "$ROOT" && cargo update --workspace --offline -q) || fail "couldn't update Cargo.lock"
+  (cd "$ROOT/app" && npm version "$version" --no-git-tag-version --allow-same-version >/dev/null) ||
+    fail "couldn't set app/package.json's version"
+  # catalog/layout.json carries the app version; the app's prebuild refuses a stale one.
+  node "$ROOT/scripts/build-layout.mjs" >/dev/null || fail "couldn't rebuild catalog/layout.json"
+  g add Cargo.toml Cargo.lock app/package.json app/package-lock.json catalog/layout.json
   g commit -q -m "Omega Star $version"
   g push -q origin "HEAD:$branch" || fail "git push origin HEAD:$branch failed"
 }
@@ -447,7 +447,7 @@ build_manifest() {
   done
   gh release view "$tag" -R "$REPO" --json body -q .body >"$WORK/notes.md" 2>/dev/null || : >"$WORK/notes.md"
   RELEASE_COMMIT=$tag_sha RELEASE_COMMIT_TIME=$tag_time \
-    "$ROOT/client/packaging/update-manifest.sh" build "$version" "$feed" "$WORK/notes.md" >"$WORK/latest.json" ||
+    "$ROOT/packaging/update-manifest.sh" build "$version" "$feed" "$WORK/notes.md" >"$WORK/latest.json" ||
     fail "update-manifest.sh build failed"
   jq -e --arg v "$version" '.version == $v
     and (.platforms | has("darwin-aarch64") and has("linux-x86_64"))
@@ -458,7 +458,7 @@ build_manifest() {
 
 # The feed: files to client/releases/X.Y.Z/, then client/latest.json LAST and never backwards.
 publish_feed() {
-  local f m="$ROOT/client/packaging/update-manifest.sh" against rc=0 err="$WORK/s3-err.txt"
+  local f m="$ROOT/packaging/update-manifest.sh" against rc=0 err="$WORK/s3-err.txt"
   for f in "$WORK/feed"/*; do
     case "$f" in *.sig) continue ;; esac
     aws s3 cp "$f" "s3://$BUCKET/client/releases/$version/" --only-show-errors || fail "couldn't upload $(basename "$f") to S3"
@@ -492,7 +492,7 @@ bump_tap() {
   local tap="$WORK/tap"
   rm -rf "$tap"
   gh repo clone "$TAP_REPO" "$tap" -- -q || fail "couldn't clone $TAP_REPO"
-  "$ROOT/client/packaging/render-cask.sh" "$version" "$dmg_sha" "$tap" >&2
+  "$ROOT/packaging/render-cask.sh" "$version" "$dmg_sha" "$tap" >&2
   git -C "$tap" add Casks/omega-star.rb
   if git -C "$tap" diff --cached --quiet; then
     tap_state="tap already at $version"
@@ -530,11 +530,11 @@ if ((dry)); then
   echo "OK dry run: $tag would be released${branch:+ from $branch}"
   exit 0
 fi
-HINT="finish with: client/scripts/release.sh $tag --resume"
+HINT="finish with: scripts/release.sh $tag --resume"
 ((resume)) || log "pushed $tag; Roadrunner builds Linux while this builds macOS"
 tag_sha=$(g rev-parse "$tag^{commit}")
 tag_time=$(g log -1 --format=%ct "$tag_sha")
-conf=$(g show "$tag:client/app/src-tauri/tauri.conf.json")
+conf=$(g show "$tag:app/src-tauri/tauri.conf.json")
 mkdir -p "$WORK/mac"
 mac_half
 wait_linux

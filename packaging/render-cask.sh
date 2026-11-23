@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders Casks/omega-star.rb for the private tap Exowatt-PhysicalAI/homebrew-omega-star.
 # Usage: packaging/render-cask.sh <version> <dmg-sha256> <tap-checkout>
-# The release workflow runs this for every v* tag; run it by hand only to repair a bump.
+# scripts/release.sh runs this for every v* tag; run it by hand only to repair a bump.
 set -euo pipefail
 
 version="${1:?version, e.g. 0.1.0}"
@@ -13,7 +13,7 @@ tap="${3:?path to a homebrew-omega-star checkout}"
 
 mkdir -p "$tap/Casks"
 cat > "$tap/Casks/omega-star.rb" <<CASK
-# Rendered by packaging/render-cask.sh in Exowatt-PhysicalAI/omega-star — do not hand-edit
+# Rendered by packaging/render-cask.sh in Exowatt-PhysicalAI/omega-star-ui — do not hand-edit
 # Why: the tap is private and so is the release repo, so the download needs a
 # vendored GitHub API strategy instead of Homebrew's plain curl fetch.
 require_relative "../lib/private_strategy"
@@ -22,11 +22,11 @@ cask "omega-star" do
   version "$version"
   sha256 "$sha256"
 
-  url "https://github.com/Exowatt-PhysicalAI/omega-star/releases/download/v#{version}/omega-star-#{version}-macos-arm64.dmg",
+  url "https://github.com/Exowatt-PhysicalAI/omega-star-ui/releases/download/v#{version}/omega-star-#{version}-macos-arm64.dmg",
       using: GitHubPrivateRepositoryReleaseDownloadStrategy
   name "Omega Star"
   desc "ExoDyne workspace: lifecycle spaces, internal pages in tabs, MCP for agents"
-  homepage "https://github.com/Exowatt-PhysicalAI/omega-star"
+  homepage "https://github.com/Exowatt-PhysicalAI/omega-star-ui"
 
   # Why: the app updates itself from Omegastar's signed feed (in place, after a click),
   # so a plain brew upgrade leaves it alone; brew upgrade --cask omega-star still works.

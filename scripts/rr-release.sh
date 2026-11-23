@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Roadrunner half of a desktop release (.woodpecker/release.yaml): the signed Linux x64 .deb and the GitHub release.
-# The macOS half, the update feed and the Homebrew tap are client/scripts/release.sh (docs/desktop/releases.md).
+# The macOS half, the update feed and the Homebrew tap are scripts/release.sh (https://omega-star.docs.exowatt.com/desktop/releases/).
 set -euo pipefail
 
 NODE_VERSION=22.23.5
 GH_VERSION=2.103.3
 RUST_IMAGE=public.ecr.aws/docker/library/rust:1-bookworm
-REPO=Exowatt-PhysicalAI/omega-star
+REPO=Exowatt-PhysicalAI/omega-star-ui
 TAURI_APT="libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential curl wget file patchelf"
 
 usage() {
   cat >&2 <<'EOF'
 usage: rr-release.sh build | publish | dist <version>
   build    host (engine VM): the signed .deb in a Dagger rust container -> dist/release/
-           version: the tag (CI_COMMIT_TAG=vX.Y.Z), else $VERSION, else client/Cargo.toml's workspace version
+           version: the tag (CI_COMMIT_TAG=vX.Y.Z), else $VERSION, else Cargo.toml's workspace version
   publish  host, tag pipelines only: GitHub release "Omega Star X.Y.Z" with the .deb and its .sig (GH_TOKEN)
   dist     inside the container: Node, npm ci, tauri build --bundles deb, rename into /out
 EOF
@@ -21,7 +21,7 @@ EOF
 }
 
 cmd=${1:-}
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/.."
 tools=${RELEASE_TOOLS:-$PWD/dist/tools}
 
 die() { echo "rr-release: $*" >&2; exit 1; }
@@ -29,7 +29,7 @@ die() { echo "rr-release: $*" >&2; exit 1; }
 is_tag() { [ -n "${CI_COMMIT_TAG:-}" ]; }
 
 workspace_version() {
-  sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' client/Cargo.toml | head -1
+  sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1
 }
 
 # The version to build; a tag must be a plain vX.Y.Z (the same rule as release.sh).
@@ -74,17 +74,17 @@ dist() {
   unpack "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$node_arch.tar.gz" "$node_sha" node
   export PATH="$tools/node/bin:$PATH"
   node --version
-  b="${CARGO_TARGET_DIR:-$PWD/client/target}/release/bundle"
+  b="${CARGO_TARGET_DIR:-$PWD/target}/release/bundle"
   rm -rf "$b" /out
   # Dagger copies keep old mtimes and the target dir is a warm cache: stamp the sources or cargo ships stale code.
   find . -xdev \( -name .git -o -name node_modules -o -name target -o -name dist \) -prune -o -exec touch -h -c -- {} +
-  (cd client/app && npm ci --no-audit --no-fund && npx tauri build --bundles deb --config "{\"version\":\"$version\"}")
+  (cd app && npm ci --no-audit --no-fund && npx tauri build --bundles deb --config "{\"version\":\"$version\"}")
   stem="omega-star-$version"
   mkdir -p /out
   shopt -s nullglob
   one /out/"$stem-linux-amd64.deb" "$b"/deb/*.deb
   one /out/"$stem-linux-amd64.deb.sig" "$b"/deb/*.deb.sig
-  pub=$(node -p 'require("./client/app/src-tauri/tauri.conf.json").plugins.updater.pubkey')
+  pub=$(node -p 'require("./app/src-tauri/tauri.conf.json").plugins.updater.pubkey')
   sig=$(cat /out/"$stem-linux-amd64.deb.sig")
   [ "$(key_bytes "$pub")" = "$(key_bytes "$sig")" ] ||
     die "the .deb was signed with another key than tauri.conf.json's updater pubkey (wrong TAURI_SIGNING_PRIVATE_KEY?)"
@@ -136,9 +136,9 @@ build() {
     "${args[@]}" \
     with-secret-variable --name=TAURI_SIGNING_PRIVATE_KEY --secret=env://TAURI_SIGNING_PRIVATE_KEY \
     with-secret-variable --name=TAURI_SIGNING_PRIVATE_KEY_PASSWORD --secret=env://TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
-    with-directory --path=/src --source=. --exclude=.git,dist,target,client/target,client/app/node_modules \
+    with-directory --path=/src --source=. --exclude=.git,dist,target,app/node_modules \
     with-workdir --path=/src \
-    with-exec --args=bash,client/scripts/rr-release.sh,dist,"$version" \
+    with-exec --args=bash,scripts/rr-release.sh,dist,"$version" \
     directory --path=/out export --path=./dist/release
   ls -l dist/release
 }

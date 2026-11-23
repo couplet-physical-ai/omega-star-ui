@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci-signing-keychain.sh: on a macOS runner, put Omega Star's signing certificate in a keychain of
-# this run only, so `tauri build` signs with it (client/packaging/macos/README.md).
+# this run only, so `tauri build` signs with it (packaging/macos/README.md).
 #
 #   ci-signing-keychain.sh setup     # P12_BASE64 + P12_PASSWORD in the environment
 #   ci-signing-keychain.sh check APP # the built .app carries the designated requirement
@@ -22,7 +22,7 @@ want_sha1() { shasum -a 1 "$cer" | cut -d' ' -f1; }
 setup() {
   if [[ -z "${P12_BASE64:-}" || -z "${P12_PASSWORD:-}" ]]; then
     if [[ "${OMEGA_SIGNING_REQUIRED:-0}" == 1 ]]; then
-      echo "::error::OMEGA_SIGNING_P12_BASE64 / OMEGA_SIGNING_P12_PASSWORD are not set; a release is never signed ad hoc (client/packaging/macos/README.md)"
+      echo "::error::OMEGA_SIGNING_P12_BASE64 / OMEGA_SIGNING_P12_PASSWORD are not set; a release is never signed ad hoc (packaging/macos/README.md)"
       exit 1
     fi
     echo "::warning::OMEGA_SIGNING_P12_BASE64 / OMEGA_SIGNING_P12_PASSWORD are not set: this build is signed ad hoc, so macOS treats it as a new app (keychain prompts after installing it)"
@@ -50,7 +50,7 @@ setup() {
   done < <(security list-keychains -d user)
   security list-keychains -d user -s "$kc" "${list[@]}"
   if ! security find-identity -p codesigning "$kc" | grep -qi "$want"; then
-    echo "::error::the signing secret does not hold the certificate client/packaging/macos pins (${want}). Rotating? See client/packaging/macos/README.md."
+    echo "::error::the signing secret does not hold the certificate packaging/macos pins (${want}). Rotating? See packaging/macos/README.md."
     exit 1
   fi
   echo "APPLE_SIGNING_IDENTITY=${want}" >> "$env_out"

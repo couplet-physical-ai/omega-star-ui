@@ -1,4 +1,4 @@
-// Concatenates client/catalog/layout/<kind>.json into the committed client/catalog/layout.json
+// Concatenates catalog/layout/<kind>.json into the committed catalog/layout.json
 // (omegastar-layout-base/1, CONTRACT §3.2). `--check` exits 1 when the committed file is stale.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -75,7 +75,7 @@ if (isMain) {
   const text = buildLayout();
   if (process.argv.includes("--check")) {
     if (committed() !== text) {
-      console.error("client/catalog/layout.json is out of date: run `npm run build:layout` in client/app and commit it");
+      console.error("catalog/layout.json is out of date: run `npm run build:layout` in app/ and commit it");
       process.exit(1);
     }
   } else if (committed() !== text) {
