@@ -29,12 +29,12 @@ browser ──► omegastar.exowatt.com (Caddy) ──► omegastar (axum)
   - A path without a file extension falls back to `index.html`, and so does a page link
     `/app/p/{kind}` (kinds have dots). With no build present, the server answers 503.
   - `assets/` are cached for a year (`immutable`). HTML is cached `no-cache`.
-- The server operations doc covers this in full: `docs/operations/aws.md` → "Web client (`/app/`)" on
-  `main`, also at omega-star.docs.exowatt.com.
-- The server binary deploys as usual: Roadrunner CI on push to `main`, then its deploy (`.woodpecker/deploy.yaml`)
-  over SSM. The web bundle ships in the same deploy and needs no server restart, because files are read per request.
+- The server operations doc covers this in full:
+  [AWS › Web client](https://omega-star.docs.exowatt.com/operations/aws/) on omega-star.docs.exowatt.com.
+- The server binary deploys from omega-star-core (Roadrunner, over SSM). The web bundle deploys from this repo
+  (see [Deploy](#deploy)) and needs no server restart, because files are read per request.
 
-**Client** (`client/app`, `mvp`):
+**Client** (`app/`):
 
 | File | What it does for the web build |
 |---|---|
@@ -232,15 +232,19 @@ hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.te
 
 ## Deploy
 
-Every green push to `main` deploys the web app with the server: Roadrunner's deploy pipeline
-(`scripts/rr-deploy.sh`) builds `client/app` with `scripts/web-build.sh` (`npm ci`, `npm run build:web`, Node 22),
-uploads `releases/<sha>/app.tar.gz` beside the binary, and the box's `deploy.sh` installs it into
-`/opt/omegastar/app/releases/<sha>` and swaps `current` once the server is ready. There is no GitHub Actions
-deploy. The build's Reload id is the hash of the `client/` tree, so a deploy that changes only
-the server never asks open tabs to reload.
+From cutover, every green push to `main` of this repo deploys the web app on its own: Roadrunner's deploy
+pipeline (`.woodpecker/deploy.yaml`, waiting in `scripts/cutover/deploy.yaml` until then; `scripts/rr-deploy-web.sh`)
+builds `app/` with `scripts/web-build.sh` (`npm ci`, `npm run build:web`, Node 22), uploads
+`releases/<sha>/app.tar.gz` (+ `.sha256`) to the artifacts bucket, and runs the box's
+`/opt/omegastar/bin/deploy-web.sh <sha>` (installed by omega-star-core) over SSM, which installs it into
+`/opt/omegastar/app/releases/<sha>` and swaps `current`. `/app/` never moves backwards: the pipeline compares the
+box's web commit with this one on GitHub (a box still on a pre-split omega-star commit counts as older), and the
+box swaps only if it still serves what the pipeline saw. Commit status `ci/failsafe-deploy` records each deploy.
+There is no GitHub Actions deploy. The build's Reload id is the commit's tree hash (12 hex), so a redeploy of the
+same tree asks no open tab to reload. Until cutover the monorepo's deploy ships `/app/`.
 
-`client/scripts/deploy-web.sh` (SSO admin on 000000000000, S3 `app/*` + SSM) still works for an
-out-of-band push of one checkout; the next `main` deploy replaces it.
+`scripts/deploy-web.sh [--dry-run]` is the out-of-band path: the same build and guarded ship from a clean
+checkout of a commit on `origin/main`, with your own AWS (SSO admin on 000000000000) and `gh` credentials.
 
 **Verify:**
 
@@ -252,13 +256,9 @@ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -H 'Accept: text/html' 
 Then open the URL signed in. Overview should show "Live from Omegastar". The Deployment space should
 pin only Overview and Deployment timeline.
 
-**Roll back:** point `current` at an earlier release. No restart is needed:
-
-```sh
-sudo ln -sfn /opt/omegastar/app/releases/<old sha> /opt/omegastar/app/current
-```
-
-To do it remotely, send the same `ln` through SSM.
+**Roll back:** revert on `main` (the next deploy is newer). By hand, on the box (or through SSM), with a
+release still in S3: `/opt/omegastar/bin/deploy-web.sh <old sha>`, or point `/opt/omegastar/app/current` at an
+earlier `releases/<sha>` (`ln -sfn` beside it, then `mv -T`). No restart is needed.
 
 ## Before the next deploy: check this
 
@@ -270,12 +270,10 @@ To do it remotely, send the same `ln` through SSM.
 - **Sign-in must accept the session cookie.** `AppGate.tsx` `SSO_VIAS` must keep `"session"`, and
   its vitest case (web session at `@exowatt.com` is accepted, a gmail session is the wrong account)
   must pass.
-- **Run the gates:** `cd client/app && npm run typecheck && npm test && npm run build:web`.
+- **Run the gates:** `cd app && npm run typecheck && npm test && npm run build:web`.
 
 ## Ideas, not done
 
-- Deploy the web bundle from CI by giving the deploy role `s3:PutObject` on `app/*` and adding a
-  job to the client workflow.
 - For outside agents driving the web UI, route the server's MCP to the open tab.
 - A direct route from the web to the site EMS (CORS plus real certs on site-controller, or a cloud-EMS
   tunnel) would let the web run the enroll step itself instead of waiting for the site relay.

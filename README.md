@@ -1,6 +1,18 @@
-<img src="../assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="64" height="64" alt="">
 
 # Omega Star
+
+**This repository, `omega-star-ui`, is the Omega Star app**: the desktop app (Tauri), the web app served at
+<https://omegastar.exowatt.com/app/>, the layout catalogue, the design system and the `@exowatt/omegastar-*` SDK
+packages. Omega Star lives in three repositories:
+
+| Repository | Holds |
+|---|---|
+| [`omega-star-core`](https://github.com/Exowatt-PhysicalAI/omega-star-core) | The Omegastar server (Rust, PostgreSQL), its `/api/v1`, MCP and production deploy |
+| [`omega-star-ui`](https://github.com/Exowatt-PhysicalAI/omega-star-ui) (this one) | The apps: desktop releases, the `/app/` web build, catalogue, SDK packages |
+| [`omega-star`](https://github.com/Exowatt-PhysicalAI/omega-star) | The docs site, agent skills and the module catalogue |
+
+Docs: <https://omega-star.docs.exowatt.com>. Rules for agents: [`AGENTS.md`](AGENTS.md).
 
 The ExoDyne workspace: one app where each space is one part of the P3 lifecycle and each page is
 one of our own: inventory, work orders, sites, faults, CAD, Orb, the EMU twin and the rest of the
@@ -91,7 +103,7 @@ The pages themselves:
 - **Wiring & cables** (Deployment): cable operations, network and power planes, cable lots and the
   site BOM, with the versioned wiring design next to it. See [`docs/wiring-ops.md`](docs/wiring-ops.md).
 - **Transit** (Deployment): every truck carrying P3s, live from Omegastar's fleet board, each with its
-  ETA, trail and units; simulated trips say so. See [`../docs/guides/transit-tracking.md`](../docs/guides/transit-tracking.md).
+  ETA, trail and units; simulated trips say so. See [Transit tracking](https://omega-star.docs.exowatt.com/guides/transit-tracking/).
 - **Scenes** (Simulations): the recorded simulation scenes Omegastar holds, and their clips. See
   [`docs/scene-review.md`](docs/scene-review.md).
 - **Purchase orders** stay local (sample data) until purchasing is in Omegastar, and say so.
@@ -148,8 +160,8 @@ headers cannot grant access. Remote tailnet clients must use the SSH local forwa
 redirects are refused so service keys stay on the configured loopback target. Without the variable,
 or in a build, nothing changes.
 
-The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed with
-`client/scripts/deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).
+The production web app (<https://omegastar.exowatt.com/app/>, `npm run build:web`, deployed by Roadrunner with
+`scripts/rr-deploy-web.sh`) is a different build of the same code: see [`docs/web.md`](docs/web.md).
 
 `OMEGA_STAR_DATA_DIR` points the app at a throwaway data folder (session, agent token),
 `OMEGA_STAR_MCP_PORT` moves the agent server off 4124, `OMEGA_STAR_SECRETS=memory` keeps keys in
@@ -163,9 +175,9 @@ cd app && npm run typecheck && npm test
 cargo test --workspace
 ```
 
-Every push that touches `client/` builds the macOS app (`omega-star-macos-aarch64`: a zipped
-`.app`) in [`.github/workflows/client.yml`](../.github/workflows/client.yml), with the tests
-running beside it on Linux. Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers build on
+Every push builds the macOS app (`omega-star-macos-aarch64`: a zipped
+`.app`) in [`.github/workflows/client.yml`](.github/workflows/client.yml), with the tests
+running beside it on Roadrunner ([`.woodpecker/ci.yaml`](.woodpecker/ci.yaml)). Windows (`.msi`, setup `.exe`) and Linux (`.deb`) installers build on
 main, from Actions › client › Run workflow with `platforms: all`, for a PR labelled
 `all-platforms`, or for a commit whose message says `[all-os]`.
 
@@ -174,9 +186,9 @@ main, from Actions › client › Run workflow with `platforms: all`, for a PR l
 Builds happen on the VM and in CI, never on the test Mac (`mbx2`). From the VM:
 
 ```sh
-client/scripts/mac-dev.sh             # UI work: live UI on the Mac, hot reload, no build
-client/scripts/mac-ship.sh            # Rust work: install the CI build of origin/mvp's HEAD
-client/scripts/release.sh v0.8.0      # a release: bump, tag, build, publish (from a laptop)
+scripts/mac-dev.sh             # UI work: live UI on the Mac, hot reload, no build
+scripts/mac-ship.sh            # Rust work: install the CI build of origin/main's HEAD
+scripts/release.sh v0.8.0      # a release: bump, tag, build, publish (from a laptop)
 ```
 
 - **Live UI** (`mac-dev.sh`): starts `npm run dev:tailnet` (Vite on the VM's Tailscale IP, port
@@ -202,13 +214,13 @@ client/scripts/release.sh v0.8.0      # a release: bump, tag, build, publish (fr
   offers updates on its own, so a release cut from older code can't replace it. Settings › Updates
   says how it compares with the newest release and has Install release anyway, behind a confirm.
 - **Release** (`release.sh vX.Y.Z`): from a clean `main` level with origin, sets the version in
-  `client/Cargo.toml` (and `package.json`), commits, pushes, tags and pushes the tag; Roadrunner
+  `Cargo.toml` (and `package.json`), commits, pushes, tags and pushes the tag; Roadrunner
   builds the `.deb` and creates the GitHub release while the script builds macOS on
   `$OMEGA_MAC_BUILD_HOST`, then it publishes the feed and the tap and prints the release URL.
   `--dry-run` shows the plan; `--no-bump` tags HEAD as it is; `--resume` finishes a pushed tag.
 
 Env: `OMEGA_MAC` (ssh target, default `collinrijock@collins-macbook-exowatt-2`), `OMEGA_DEV_PORT`,
-`OMEGA_DEV_HOST`, `OMEGA_BRANCH` (default `mvp`), `OMEGA_PR` (default 1).
+`OMEGA_DEV_HOST`, `OMEGA_BRANCH` (default `main`), `OMEGA_PR` (default 1).
 
 ## Install
 
@@ -230,27 +242,28 @@ brew install --cask omega-star
 brew upgrade --cask omega-star                        # only if you want to; the app updates itself
 ```
 
-The Linux `.deb` is on the same [releases](https://github.com/Exowatt-PhysicalAI/omega-star/releases).
+The Linux `.deb` is on the same [releases](https://github.com/Exowatt-PhysicalAI/omega-star-ui/releases) (0.8.1 and
+older: [omega-star's](https://github.com/Exowatt-PhysicalAI/omega-star/releases)).
 Builds are unsigned; the cask clears the macOS quarantine flag for you.
 
 Windows is not part of the release yet. For now, take the `.msi` or setup `.exe` from a
-[`client`](../.github/workflows/client.yml) run's artifacts. Next step: give Windows a regular install
+[`client`](.github/workflows/client.yml) run's artifacts. Next step: give Windows a regular install
 path too (winget or a signed MSI on the release), without its ~30 min build holding up macOS and Linux.
 
 ## Release
 
 ```sh
-OMEGA_MAC_BUILD_HOST=user@mac client/scripts/release.sh v0.8.0
+OMEGA_MAC_BUILD_HOST=user@mac scripts/release.sh v0.8.0
 ```
 
-The tag runs [`.woodpecker/release.yaml`](../.woodpecker/release.yaml) on Roadrunner: the signed Linux `.deb`
+The tag runs [`.woodpecker/release.yaml`](.woodpecker/release.yaml) on Roadrunner: the signed Linux `.deb`
 ([`scripts/rr-release.sh`](scripts/rr-release.sh)) and the GitHub release of this (private) repo. The script
 builds the signed macOS bundle on the Mac, adds the DMG to the release, publishes the update feed to S3
 (`client/releases/<version>/`, then `client/latest.json`, built by
 [`packaging/update-manifest.sh`](packaging/update-manifest.sh) and never moved backwards) and pushes the
 re-rendered cask ([`packaging/render-cask.sh`](packaging/render-cask.sh)) to the tap. The updater key was
 rotated on 2026-11-16: apps up to 0.7.0 need one manual upgrade. Details, keys and repair:
-[docs/desktop/releases.md](../docs/desktop/releases.md).
+[Releases](https://omega-star.docs.exowatt.com/desktop/releases/).
 
 ## Next
 
