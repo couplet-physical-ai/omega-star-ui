@@ -183,6 +183,14 @@ impl Saver {
         }
     }
 
+    /// Block until nothing is pending and a write the worker already took has landed.
+    #[cfg(test)]
+    fn settled(&self) {
+        let st = self.inner.state.lock().unwrap();
+        drop(self.inner.wake.wait_while(st, |st| st.pending.is_some()).unwrap());
+        drop(self.inner.writing.lock().unwrap());
+    }
+
     /// Flush and stop the worker.
     pub fn close(&self) -> io::Result<()> {
         let r = self.flush();
@@ -213,7 +221,9 @@ impl SaverInner {
                         let pending = {
                             let mut st = self.state.lock().unwrap();
                             st.due = None;
-                            st.pending.take()
+                            let taken = st.pending.take();
+                            self.wake.notify_all();
+                            taken
                         };
                         if let Some(s) = pending {
                             if let Err(e) = self.store.save(&s) {
@@ -326,9 +336,11 @@ mod tests {
         let saver = Saver::spawn(store.clone(), Duration::from_millis(50));
         let c = Catalog::builtin();
         let s = crate::initial_session(c);
+        let writing = saver.inner.writing.lock().unwrap();
         saver.schedule(s.clone());
-        assert!(!store.path().exists());
-        std::thread::sleep(Duration::from_millis(300));
+        assert!(!store.path().exists(), "schedule leaves the write to the worker");
+        drop(writing);
+        saver.settled();
         assert_eq!(store.load(c).0, s);
         let s2 = apply(c, &s, Op::from_parts("layout_set", serde_json::json!({"sidebarHidden": true})).unwrap()).unwrap();
         saver.schedule(s2.clone());
