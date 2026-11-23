@@ -1,4 +1,4 @@
-// The shared span vector (docs-model's crates/omegastar-docmodel/tests/fixtures/table_spans.json, the one copy; the
+// The shared span vector (fixtures/table_spans.json, byte-identical to omega-star-core's docmodel fixture; the
 // room, the server's reader and this editor run it): each value as Yjs hands it to the editor, then kept or not
 // (`accepted`) and the span the editor reads (`model_reads`) on every path: the sanitizer, the live schema, the count.
 // A bigint is never stored (Docs rooms refuse any update carrying one), so for those rows only `accepted` is compared.
@@ -15,7 +15,7 @@ import { guardAttrs } from "../editor/impl/attrGuard";
 import { rowSpans } from "../editor/tableDom";
 
 type Case = { attr: "colspan" | "rowspan"; value: unknown; accepted: boolean; model_reads: number };
-const FILE = resolve(process.cwd(), "../../crates/omegastar-docmodel/tests/fixtures/table_spans.json");
+const FILE = resolve(process.cwd(), "src/docs/schema/fixtures/table_spans.json");
 const { cases } = JSON.parse(readFileSync(FILE, "utf8")) as { cases: Case[] };
 
 /** The JS value a wrapper names (JSON cannot write these): Yjs carries each one to the editor as it is. */
