@@ -1,8 +1,11 @@
-# Checks (check-web + check-rust): every PR and every main push (deploy.yaml waits on it).
+# Checks (check-web + check-rust): every PR and every main push (deploy.yaml waits on it); never tags (release.yaml).
 # lint = landmines flake guard (scripts/lint.sh); test:ci = vitest (30 s timeout), then the 100,001-cell table.
 # Roadrunner (Woodpecker + Dagger): https://cicd.docs.exowatt.com/roadrunner/ — check builds with `gh rr status`.
 labels:
   tier: "0"
+  # Prefer engine VM 154, as the monorepo's client workflow did: omega-star-core's ci prefers 153, and on one VM
+  # together its Rust tests starved vitest.
+  engine-154: prefer
 when:
   - event: pull_request
   - event: push

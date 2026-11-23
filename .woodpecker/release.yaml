@@ -1,0 +1,32 @@
+# Desktop release, Linux half (Roadrunner): a pushed vX.Y.Z tag builds the signed .deb in Dagger and creates the GitHub
+# release as exowatt-woodpecker-bot. scripts/release.sh adds macOS, the update feed and the tap (omega-star.docs.exowatt.com/desktop/releases/).
+
+# Manual run with the variable RELEASE_BUILD=1 (and optionally VERSION=X.Y.Z): build only, nothing is published.
+# Secrets (repo 441, events tag + manual): tauri_signing_private_key(_password), github_release_token. `$$` escapes `$`.
+labels:
+  tier: "0"
+when:
+  - event: tag
+    ref: refs/tags/v*
+  - event: manual
+    evaluate: 'RELEASE_BUILD != nil && RELEASE_BUILD == "1"'
+steps:
+  - name: build
+    image: bash
+    environment:
+      TAURI_SIGNING_PRIVATE_KEY:
+        from_secret: tauri_signing_private_key
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        from_secret: tauri_signing_private_key_password
+    commands:
+      - bash scripts/rr-release.sh build
+  - name: publish
+    image: bash
+    when:
+      - event: tag
+        ref: refs/tags/v*
+    environment:
+      GH_TOKEN:
+        from_secret: github_release_token
+    commands:
+      - bash scripts/rr-release.sh publish
