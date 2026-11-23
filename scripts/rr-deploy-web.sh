@@ -198,12 +198,20 @@ live() {
 
 moved() { grep -q '^deploy-web: production moved' <<<"$ssm_out"$'\n'"$ssm_err"; }
 
-# What the public URL serves: a release.json naming another commit fails; the sign-in redirect (no body) is only logged.
+# What production serves, read without signing in: omega-star-core's /readyz names the active web build in the
+# x-omegastar-web-release header. Another commit there fails the deploy. A server that predates that header (or
+# /app/release.json behind the sign-in redirect) proves nothing, so that case is only logged.
 served() {
-  local body got
-  body=$(curl -fsS -m 15 https://omegastar.exowatt.com/app/release.json 2>&1 || true)
-  echo "https://omegastar.exowatt.com/app/release.json: ${body:-(no body: behind sign-in)}"
-  got=$(sed -n 's/.*"sha":"\([0-9a-f]*\)".*/\1/p' <<<"$body")
+  local got body
+  got=$(curl -fsS -m 15 -o /dev/null -D - https://omegastar.exowatt.com/readyz 2>/dev/null |
+    tr -d '\r' | sed -n 's/^[Xx]-[Oo]megastar-[Ww]eb-[Rr]elease: *\([0-9a-f]*\)$/\1/p' | tail -1)
+  if [ -n "$got" ]; then
+    echo "https://omegastar.exowatt.com/readyz: web release $got"
+  else
+    body=$(curl -fsS -m 15 https://omegastar.exowatt.com/app/release.json 2>&1 || true)
+    echo "https://omegastar.exowatt.com/app/release.json: ${body:-(no body: behind sign-in; /readyz names no web release)}"
+    got=$(sed -n 's/.*"sha":"\([0-9a-f]*\)".*/\1/p' <<<"$body")
+  fi
   [ -z "$got" ] || [ "$got" = "$sha" ] || { echo "rr-deploy-web: /app/ serves $got, not $sha" >&2; exit 1; }
 }
 
