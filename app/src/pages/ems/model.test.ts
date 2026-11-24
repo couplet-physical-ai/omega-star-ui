@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  ageText, agoText, countsText, coverageText, faultSummary, filterSites, healthWord, heartbeatLate, hourText, kwText, linePath, niceCeil, plotPoints,
-  slaFigure, slaValue, slaWord, socPair, socText, siteStatus, sortFaults, sortSites, sourceProblems, statusWord, systemsText,
+  ageText, agoText, alarmState, countsText, coverageText, durationText, faultSummary, filterSites, fullTimeText, healthWord, heartbeatLate, hourText, kwText,
+  linePath, niceCeil, plotPoints, raisedTitle, recentAlarms, sinceText, slaFigure, slaValue, slaWord, socPair, socText, siteStatus, sortFaults, sortSites,
+  sourceProblems, statusWord, systemsText,
 } from "./model";
-import { fleetSites, reading, siteRow, sources } from "./model.fixture";
+import { alarm, alarms, fleetSites, olderGateway, reading, siteDetail, siteRow, sources } from "./model.fixture";
 
 const NOW = Date.parse("2026-11-23T15:20:00Z");
 
@@ -90,9 +91,11 @@ describe("health, faults and SLA in words", () => {
 
   it("summarises fault codes by the worst one", () => {
     const [red, amber, green] = fleetSites(NOW);
-    expect(faultSummary(red)).toEqual({ count: "2 codes", worst: "TES_OVERTEMP", tone: "bad" });
-    expect(faultSummary(amber)).toEqual({ count: "1 code", worst: "BESS_TEMP_HIGH", tone: "warn" });
-    expect(faultSummary(green)).toEqual({ count: "None", worst: null, tone: "muted" });
+    expect(faultSummary(red)).toEqual({ count: "2 codes", worst: "TES_OVERTEMP", tone: "bad", raised_at: "2026-11-23T14:40:00.000Z", raised_source: "site" });
+    expect(faultSummary(amber)).toEqual({ count: "1 code", worst: "BESS_TEMP_HIGH", tone: "warn", raised_at: null, raised_source: null });
+    expect(faultSummary(green)).toEqual({ count: "None", worst: null, tone: "muted", raised_at: null, raised_source: null });
+    // An older gateway sends no raise times: the summary still works, with none.
+    expect(faultSummary(olderGateway({ ...siteDetail(NOW), site: red }).site)).toMatchObject({ worst: "TES_OVERTEMP", raised_at: null, raised_source: null });
     expect(faultSummary({ faults: amber.faults, faults_truncated: true }).count).toBe("1+ codes");
     expect(sortFaults(red.faults).map((f) => f.code)).toEqual(["TES_OVERTEMP", "PCU_COMMS_LOST"]);
   });
@@ -118,6 +121,66 @@ describe("health, faults and SLA in words", () => {
     expect(systemsText({ total: 4, offline: 1, faulted: 1, degraded: 0 })).toBe("4 systems · 1 offline · 1 faulted");
     expect(systemsText({ total: null, offline: null, faulted: null, degraded: null })).toBe("");
     expect(systemsText({ total: 18, offline: 0, faulted: 0, degraded: 0 }, 15)).toBe("18 systems · 15 placeholders");
+  });
+});
+
+describe("alarm times", () => {
+  it("says since when: the clock today, the day before that, nothing when not known", () => {
+    expect(sinceText("2026-11-23T10:42:09Z", NOW, "UTC")).toBe("since 10:42");
+    expect(sinceText("2026-11-22T10:42:09Z", NOW, "UTC")).toBe("since Nov 22, 10:42");
+    expect(sinceText("2026-11-23T10:42:09Z", NOW, "America/Chicago")).toBe("since 04:42");
+    expect(sinceText(null, NOW)).toBe("");
+    expect(sinceText(undefined, NOW)).toBe("");
+    expect(sinceText("garbage", NOW)).toBe("");
+  });
+
+  it("gives the full time on hover and says whether it is the site's own or first seen in a heartbeat", () => {
+    expect(fullTimeText("2026-11-23T10:42:09.596Z", "UTC")).toBe("Nov 23, 2026, 10:42:09 UTC");
+    expect(fullTimeText(null)).toBe("");
+    expect(raisedTitle("2026-11-23T10:42:09Z", "site", null, "UTC")).toBe("Raised Nov 23, 2026, 10:42:09 UTC, the site's own time");
+    expect(raisedTitle("2026-11-23T10:42:09Z", "heartbeat", null, "UTC")).toBe("First seen Nov 23, 2026, 10:42:09 UTC in a heartbeat; not the site's own time");
+    expect(raisedTitle("2026-11-23T10:42:09Z", "heartbeat", "2026-11-23T10:41:39Z", "UTC")).toBe(
+      "First seen Nov 23, 2026, 10:42:09 UTC in a heartbeat (raised after Nov 23, 2026, 10:41:39 UTC); not the site's own time",
+    );
+    expect(raisedTitle("2026-11-23T10:42:09Z", null, null, "UTC")).toBe("Raised Nov 23, 2026, 10:42:09 UTC");
+    expect(raisedTitle(null, "site")).toBe("");
+  });
+
+  it("says how long a cleared alarm lasted", () => {
+    expect(durationText(2.001)).toBe("2 s");
+    expect(durationText(840)).toBe("14 min");
+    expect(durationText(11_100)).toBe("3 h 5 min");
+    expect(durationText(0.4)).toBe("under 1 s");
+    expect(durationText(null)).toBe("");
+    expect(durationText(-1)).toBe("");
+  });
+
+  it("lists alarms newest first, ten at most", () => {
+    const list = alarms(NOW);
+    expect(recentAlarms([...list].reverse()).map((a) => a.alarm_id)).toEqual(["alm-a1", "alm-a2", "alm-a3", "alm-a4", "alm-a5"]);
+    const many = Array.from({ length: 14 }, (_, i) => alarm({ alarm_id: `alm-${String(i).padStart(2, "0")}`, raised_at: new Date(NOW - i * 60_000).toISOString() }));
+    const shown = recentAlarms(many);
+    expect(shown).toHaveLength(10);
+    expect(shown[0].alarm_id).toBe("alm-00");
+    expect(shown[9].alarm_id).toBe("alm-09");
+  });
+
+  it("words an alarm's state: active in its severity's colour, cleared quiet with its duration and how", () => {
+    const [active, blip, superseded, beat, beatActive] = alarms(NOW);
+    expect(alarmState(active)).toMatchObject({ word: "Active", tone: "bad" });
+    expect(alarmState(beatActive)).toMatchObject({ word: "Active", tone: "warn" });
+    expect(alarmState(blip, "UTC")).toEqual({ word: "Cleared after 2 s", tone: "muted", title: "Cleared Nov 23, 2026, 13:20:02 UTC: the site's own time" });
+    expect(alarmState(superseded).word).toBe("Raised again after 14 min");
+    expect(alarmState(superseded).title).toMatch(/raised the same code on this system again/);
+    expect(alarmState(beat)).toMatchObject({ word: "Cleared after 3 h 5 min", tone: "muted" });
+    expect(alarmState(beat).title).toMatch(/first missing from a heartbeat$/);
+    expect(alarmState(alarm({ active: false, cleared_at: "2026-11-23T10:00:00Z", duration_s: null, clear_source: null }), "UTC")).toEqual({ word: "Cleared", tone: "muted", title: "Cleared Nov 23, 2026, 10:00:00 UTC" });
+  });
+
+  it("names a stale or failed alarm source, and has nothing to say about a gateway without one", () => {
+    const failed = sources(NOW, { alarms: { fetched_at: "", stale: false, error: "alarms_list timed out" } });
+    expect(sourceProblems(failed)).toEqual([{ source: "Alarm times", text: "incomplete: alarms_list timed out" }]);
+    expect(sourceProblems(olderGateway(siteDetail(NOW)).sources)).toEqual([]);
   });
 });
 

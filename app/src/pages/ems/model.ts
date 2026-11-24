@@ -31,6 +31,36 @@ export interface EmsFaultCode {
   systems: number;
   of: number;
   system_ids: string[];
+  /** Earliest raise of this code's active alarms on its systems (cloud-EMS alarm events); null = not known.
+   *  Absent from older gateways. */
+  raised_at?: string | null;
+  /** Where `raised_at` came from: "site" (the site's own clock) or "heartbeat" (first seen in one). */
+  raised_source?: string | null;
+}
+
+/** One alarm episode as cloud-EMS records it (alarms_list): raised, then cleared once (or still active). */
+export interface EmsAlarm {
+  alarm_id: string;
+  site_id: string;
+  site_name: string | null;
+  system_id: string;
+  system_kind: string | null;
+  code: string;
+  severity: string;
+  raised_at: string;
+  /** Heartbeat-derived: the raise happened in (raised_after, raised_at]. */
+  raised_after: string | null;
+  cleared_at: string | null;
+  cleared_after: string | null;
+  active: boolean;
+  /** Null while active. */
+  duration_s: number | null;
+  /** "site" (the site's own event, 2 s sampling) or "heartbeat" (cloud-EMS diffing heartbeats, 30 s). */
+  source: string;
+  /** "site" | "heartbeat" | "superseded" (raised again while open) | null. */
+  clear_source: string | null;
+  event_id: string | null;
+  clear_event_id: string | null;
 }
 
 export interface EmsSlaStanding {
@@ -101,6 +131,8 @@ export interface EmsSources {
   fleet_generated_at: string | null;
   sla: EmsFreshness;
   power: EmsFreshness;
+  /** Cloud-EMS's alarm events; absent from older gateways. */
+  alarms?: EmsFreshness;
 }
 
 export interface EmsFleet {
@@ -122,6 +154,8 @@ export interface EmsSystem {
   severity: string | null;
   message: string | null;
   age_s: number | null;
+  /** When the active fault was raised (cloud-EMS alarm events); null = not known. Absent from older gateways. */
+  fault_raised_at?: string | null;
 }
 
 export interface EmsSiteDetail {
@@ -131,6 +165,10 @@ export interface EmsSiteDetail {
   systems_freshness: EmsFreshness;
   recent: EmsReading[];
   sources: EmsSources;
+  /** The site's newest 10 alarms over the last 7 days, newest first; null when the read failed, absent from
+   *  older gateways. */
+  alarms?: EmsAlarm[] | null;
+  alarms_freshness?: EmsFreshness;
 }
 
 export const DASH = "—";
@@ -246,6 +284,38 @@ export function hourText(iso: string | null | undefined, now: number, zone?: str
   return day(t) === day(now) ? clock : `${hourFmt(t, { month: "short", day: "numeric" }, zone)}, ${clock}`;
 }
 
+/** A moment in full, seconds and zone included: "Nov 24, 2026, 10:42:17 UTC" (viewer's clock unless `zone`). */
+export function fullTimeText(iso: string | null | undefined, zone?: string): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  return hourFmt(t, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" }, zone);
+}
+
+/** "since 10:42" today, "since Nov 22, 10:42" before (viewer's clock unless `zone`); "" when not known. */
+export function sinceText(iso: string | null | undefined, now: number, zone?: string): string {
+  const at = hourText(iso, now, zone);
+  return at ? `since ${at}` : "";
+}
+
+/** The full raise time and where it came from, for a tooltip: the site's own clock, or the heartbeat it first
+ *  showed in (with the window it happened in when cloud-EMS knows the beat before). */
+export function raisedTitle(iso: string | null | undefined, source?: string | null, after?: string | null, zone?: string): string {
+  const at = fullTimeText(iso, zone);
+  if (!at) return "";
+  if (source === "heartbeat") {
+    const from = fullTimeText(after, zone);
+    return `First seen ${at} in a heartbeat${from ? ` (raised after ${from})` : ""}; not the site's own time`;
+  }
+  if (source === "site") return `Raised ${at}, the site's own time`;
+  return `Raised ${at}`;
+}
+
+/** How long a cleared alarm lasted: "2 s", "14 min", "3 h 5 min"; "under 1 s" below a second; "" unknown. */
+export function durationText(s: number | null | undefined): string {
+  if (!isNum(s) || s < 0) return "";
+  return s < 1 ? "under 1 s" : ageText(s);
+}
+
 /** How much of the hour the means cover: "full hour" or "42 of 60 min". */
 export const coverageText = (minutes: number) => (minutes >= 60 ? "full hour" : `${Math.max(0, minutes)} of 60 min`);
 
@@ -278,14 +348,51 @@ export interface FaultSummary {
   /** The worst code, or null for none. */
   worst: string | null;
   tone: Tone;
+  /** When the worst code was raised (null = not known) and where that time came from. */
+  raised_at: string | null;
+  raised_source: string | null;
 }
 
 export function faultSummary(s: Pick<EmsSite, "faults" | "faults_truncated">): FaultSummary {
   const n = s.faults.length;
-  if (!n) return { count: "None", worst: null, tone: "muted" };
+  if (!n) return { count: "None", worst: null, tone: "muted", raised_at: null, raised_source: null };
   const top = sortFaults(s.faults)[0];
   const count = `${n}${s.faults_truncated ? "+" : ""} ${n === 1 && !s.faults_truncated ? "code" : "codes"}`;
-  return { count, worst: top.code, tone: severityTone(top.severity) };
+  return { count, worst: top.code, tone: severityTone(top.severity), raised_at: top.raised_at ?? null, raised_source: top.raised_source ?? null };
+}
+
+// ---------- alarm history ----------
+
+export const ALARMS_SHOWN = 10;
+
+/** Newest raise first (then id), at most `n`: the gateway's order, kept if it ever isn't. */
+export function recentAlarms(alarms: readonly EmsAlarm[], n = ALARMS_SHOWN): EmsAlarm[] {
+  const t = (a: EmsAlarm) => Date.parse(a.raised_at) || 0;
+  return [...alarms].sort((a, b) => t(b) - t(a) || a.alarm_id.localeCompare(b.alarm_id)).slice(0, n);
+}
+
+export interface AlarmState {
+  /** "Active", "Cleared after 14 min", "Raised again after 2 s". */
+  word: string;
+  tone: Tone;
+  title: string;
+}
+
+/** An alarm's state in words: active in its severity's colour; cleared quiet, with how long it lasted. */
+export function alarmState(a: EmsAlarm, zone?: string): AlarmState {
+  if (a.active || !a.cleared_at) return { word: "Active", tone: severityTone(a.severity), title: "Still active in cloud-EMS's last known state" };
+  const lasted = durationText(a.duration_s);
+  const superseded = a.clear_source === "superseded";
+  const word = `${superseded ? "Raised again" : "Cleared"}${lasted ? ` after ${lasted}` : ""}`;
+  const at = fullTimeText(a.cleared_at, zone);
+  const how = superseded
+    ? "the site raised the same code on this system again while it was open"
+    : a.clear_source === "heartbeat"
+      ? "first missing from a heartbeat"
+      : a.clear_source === "site"
+        ? "the site's own time"
+        : "";
+  return { word, tone: "muted", title: `Cleared ${at}${how ? `: ${how}` : ""}` };
 }
 
 // ---------- SLA ----------
@@ -334,16 +441,17 @@ export interface SourceProblem {
   text: string;
 }
 
-const SOURCE_NAMES: Record<keyof Omit<EmsSources, "fleet_generated_at">, string> = { fleet: "Fleet health", sla: "SLA", power: "Power and SOC" };
+const SOURCE_NAMES: Record<keyof Omit<EmsSources, "fleet_generated_at">, string> = { fleet: "Fleet health", sla: "SLA", power: "Power and SOC", alarms: "Alarm times" };
 
-/** Each source that is stale or failed, in words ("SLA: stale, cloud-ems-api timed out"). */
+/** Each source that is stale or failed, in words ("SLA: stale, cloud-ems-api timed out"). An older gateway has no
+ *  alarms source: nothing to say about it. */
 export function sourceProblems(src: EmsSources | null | undefined): SourceProblem[] {
   if (!src) return [];
-  const keys = ["fleet", "sla", "power"] as const;
+  const keys = ["fleet", "sla", "power", "alarms"] as const;
   return keys
-    .filter((k) => src[k].stale || src[k].error)
+    .filter((k) => src[k] && (src[k].stale || src[k].error))
     .map((k) => {
-      const f = src[k];
+      const f = src[k]!;
       const what = f.stale ? "stale (showing the last good answer)" : "incomplete";
       return { source: SOURCE_NAMES[k], text: f.error ? `${what}: ${f.error}` : what };
     });
