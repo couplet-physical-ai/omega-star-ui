@@ -12,7 +12,7 @@ import type { PageProps } from "../types";
 import { problemOf, useEmsFleet, useEmsSite } from "./data";
 import {
   ageText, consoleUrl, coverageText, DASH, healthWord, heartbeatLate, hourText, kindWord, kwText, severityTone, severityWord, siteMinutesWord, slaFigure,
-  slaValue, slaWord, socPair, sortFaults, statusWord, systemsText,
+  siteStatus, slaValue, slaWord, socPair, sortFaults, statusWord, systemsText,
   type EmsFaultCode, type EmsPeriod, type EmsSite, type EmsSiteDetail, type EmsSystem,
 } from "./model";
 import { DayCharts, FactGrid, Freshness, Quiet, State, useNow, Warn } from "./parts";
@@ -102,6 +102,7 @@ function NoSite({ error, back }: { error: OsError | null; back(): void }) {
 function Standing({ site, now }: { site: EmsSite; now: number }) {
   const h = healthWord(site.health);
   const late = heartbeatLate(site.heartbeat_age_s);
+  const st = siteStatus(site);
   const sys = systemsText(site.systems);
   return (
     <div className="ems-standing" aria-label="Standing">
@@ -109,7 +110,9 @@ function Standing({ site, now }: { site: EmsSite; now: number }) {
         <State tone={h.tone} title={h.meaning}>
           {h.word}
         </State>
-        <span>{statusWord(site.status)}</span>
+        <span className={st.stale ? "t-warn" : undefined} title={st.title}>
+          {st.word}
+        </span>
         <span className={late ? "t-warn" : undefined} title="Time since the last heartbeat: liveness, not telemetry">
           Heartbeat {site.heartbeat_age_s === null ? "never received" : `${ageText(site.heartbeat_age_s)} ago`}
         </span>

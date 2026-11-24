@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ageText, agoText, countsText, coverageText, faultSummary, filterSites, healthWord, heartbeatLate, hourText, kwText, linePath, niceCeil, plotPoints,
-  slaFigure, slaValue, slaWord, socPair, socText, sortFaults, sortSites, sourceProblems, statusWord, systemsText,
+  slaFigure, slaValue, slaWord, socPair, socText, siteStatus, sortFaults, sortSites, sourceProblems, statusWord, systemsText,
 } from "./model";
 import { fleetSites, reading, siteRow, sources } from "./model.fixture";
 
@@ -76,6 +76,16 @@ describe("health, faults and SLA in words", () => {
     expect(filterSites(sites, "")).toHaveLength(4);
     expect(statusWord("not_reporting")).toBe("Not reporting");
     expect(statusWord(null)).toBe("—");
+  });
+
+  it("reads a site past cloud-EMS's stale line as offline, from the gateway or by itself", () => {
+    const austin = { status: "online", heartbeat_age_s: 126_977 };
+    expect(siteStatus(austin)).toMatchObject({ word: "Offline", stale: true });
+    expect(siteStatus(austin).title).toBe("No heartbeat for 1 d 11 h (over 90 s); cloud-EMS's directory still says online");
+    expect(siteStatus({ ...austin, status: "offline", directory_status: "online", heartbeat_stale: true }).word).toBe("Offline");
+    expect(siteStatus({ status: "online", heartbeat_age_s: 90 })).toMatchObject({ word: "Online", stale: false });
+    expect(siteStatus({ status: "provisioning", heartbeat_age_s: null }).word).toBe("Provisioning");
+    expect(siteStatus({ status: "provisioning", heartbeat_age_s: 1e6 }).stale).toBe(false);
   });
 
   it("summarises fault codes by the worst one", () => {

@@ -71,7 +71,11 @@ export interface EmsSite {
   latitude: number | null;
   longitude: number | null;
   timezone: string | null;
+  /** As live: "offline" once the heartbeat is past cloud-EMS's stale line. */
   status: string;
+  /** What cloud-EMS's directory stores (online until a site re-registers); absent from older gateways. */
+  directory_status?: string;
+  heartbeat_stale?: boolean;
   health: string;
   reasons: string[];
   heartbeat_age_s: number | null;
@@ -101,6 +105,7 @@ export interface EmsSources {
 
 export interface EmsFleet {
   counts: EmsCounts;
+  stale_after_s?: number;
   sla_period: EmsPeriod | null;
   sites: EmsSite[];
   sources: EmsSources;
@@ -211,6 +216,18 @@ export function agoText(iso: string | null | undefined, now: number): string {
 
 /** A heartbeat older than cloud-EMS's red line. */
 export const heartbeatLate = (s: number | null | undefined) => isNum(s) && s > HEARTBEAT_LATE_S;
+
+const PRE_LIVE = ["registered", "provisioning"];
+
+/** A site's status as live: past cloud-EMS's stale line it reads Offline whatever the directory stores (the
+ *  gateway says so in `heartbeat_stale`; for an older gateway the same rule is applied here). */
+export function siteStatus(s: Pick<EmsSite, "status" | "directory_status" | "heartbeat_stale" | "heartbeat_age_s">) {
+  const stored = s.directory_status ?? s.status;
+  const stale = s.heartbeat_stale ?? (!PRE_LIVE.includes(stored) && heartbeatLate(s.heartbeat_age_s));
+  if (!stale) return { word: statusWord(s.status), stale: false, title: undefined };
+  const title = `No heartbeat for ${ageText(s.heartbeat_age_s)} (over ${HEARTBEAT_LATE_S} s); cloud-EMS's directory still says ${statusWord(stored).toLowerCase()}`;
+  return { word: "Offline", stale: true, title };
+}
 
 const hourFmt = (t: number, opts: Intl.DateTimeFormatOptions, zone?: string) => {
   try {

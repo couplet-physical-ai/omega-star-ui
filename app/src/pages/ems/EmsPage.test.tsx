@@ -57,7 +57,7 @@ describe("ops.ems fleet", () => {
     expect(rows.map((r) => r.querySelector(".ems-site-name")?.textContent)).toEqual(["Crane Tank", "Alpine", "Middle East 01"]);
     const cells = (r: HTMLElement) => [...r.querySelectorAll("td")].map((c) => c.textContent);
     const [red, amber, quiet] = rows.map(cells);
-    expect(red.slice(1, 5)).toEqual(["Red", "Degraded", "42 %", "—"]);
+    expect(red.slice(1, 5)).toEqual(["Red", "Offline", "42 %", "—"]);
     expect(red[6]).toBe("2 codesTES_OVERTEMP");
     expect(red[7]).toBe("BreachedAvailability 97.1 / 99.5 %");
     expect(red[8]).toBe("6 min");

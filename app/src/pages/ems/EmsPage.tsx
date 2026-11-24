@@ -11,7 +11,7 @@ import { FlowPage, PageHeader } from "../../ui/flow";
 import type { PageProps } from "../types";
 import { problemOf, useEmsFleet } from "./data";
 import {
-  ageText, faultSummary, filterSites, HEALTHS, healthWord, heartbeatLate, hourText, kwText, slaFigure, slaWord, socPair, sortSites, statusWord,
+  ageText, faultSummary, filterSites, HEALTHS, healthWord, heartbeatLate, hourText, kwText, slaFigure, slaWord, socPair, siteStatus, sortSites,
   type EmsFleet, type EmsSite, type Health,
 } from "./model";
 import { Freshness, Quiet, State, useNow, Warn } from "./parts";
@@ -170,6 +170,7 @@ function SiteRow({ s, now, pick }: { s: EmsSite; now: number; pick(id: string): 
   const f = faultSummary(s);
   const sla = slaWord(s.sla);
   const late = heartbeatLate(s.heartbeat_age_s);
+  const st = siteStatus(s);
   return (
     <tr className="ems-row" onClick={() => pick(s.site_id)}>
       <td className="ems-site">
@@ -183,7 +184,9 @@ function SiteRow({ s, now, pick }: { s: EmsSite; now: number; pick(id: string): 
           {h.word}
         </State>
       </td>
-      <td>{statusWord(s.status)}</td>
+      <td className={st.stale ? "t-warn" : undefined} title={st.title}>
+        {st.word}
+      </td>
       <td className="num">{soc.thermal}</td>
       <td className="num">{soc.electrical}</td>
       <td className="num" title={s.power ? `Hour starting ${hourText(s.power.hour, now)}, ${s.power.minutes} of 60 min metered` : "Heartbeat only: no metered minutes"}>
