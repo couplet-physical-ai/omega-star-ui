@@ -1,7 +1,7 @@
 {
   "name": "omega-star",
   "private": true,
-  "version": "0.8.1",
+  "version": "0.8.2",
   "type": "module",
   "description": "Omega Star: the ExoDyne workspace. Spaces for each lifecycle, our own pages in tabs.",
   "scripts": {
