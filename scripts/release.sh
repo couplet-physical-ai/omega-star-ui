@@ -210,7 +210,8 @@ mac_build() {
   ct=$(g log -1 --format=%ct "$sha")
   pick_mac
   # shellcheck disable=SC2016 # expanded on the Mac
-  MAC_DIR=$(on_mac 60 'b=/Volumes/Farm/farm-exowatt; [ -d "$b" ] && [ -w "$b" ] || b=${TMPDIR:-/tmp}; mktemp -d "${b%/}/omega-star-release.XXXXXX"' </dev/null) ||
+  # The farm volume is an external disk: a probe that isn't back in 8 s (0.8.2: every read of it hung) means the temp dir.
+  MAC_DIR=$(on_mac 60 'b=${OMEGA_MAC_BUILD_BASE:-/Volumes/Farm/farm-exowatt}; ( [ -d "$b" ] && [ -w "$b" ] && ls "$b" >/dev/null 2>&1 ) & p=$!; ( sleep 8; kill -9 $p 2>/dev/null ) >/dev/null 2>&1 & k=$!; if wait $p 2>/dev/null; then kill $k 2>/dev/null; else b=${TMPDIR:-/tmp}; fi; mktemp -d "${b%/}/omega-star-release.XXXXXX"' </dev/null) ||
     fail "couldn't make a build dir on ${MAC_ON:-this Mac}"
   case "$MAC_DIR" in */omega-star-release.*) ;; *) fail "unexpected build dir '$MAC_DIR'" ;; esac
   log "macOS build of $ref ($version, $channel, ${sha:0:7}) in ${MAC_ON:+$MAC_ON:}$MAC_DIR"
