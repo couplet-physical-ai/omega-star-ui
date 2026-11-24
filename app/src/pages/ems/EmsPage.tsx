@@ -14,7 +14,7 @@ import {
   ageText, faultSummary, filterSites, HEALTHS, healthWord, heartbeatLate, hourText, kwText, slaFigure, slaWord, socPair, siteStatus, sortSites,
   type EmsFleet, type EmsSite, type Health,
 } from "./model";
-import { Freshness, Quiet, State, useNow, Warn } from "./parts";
+import { Freshness, Quiet, Since, State, useNow, Warn } from "./parts";
 import { SiteView } from "./SiteView";
 import "./ems.css";
 
@@ -195,7 +195,12 @@ function SiteRow({ s, now, pick }: { s: EmsSite; now: number; pick(id: string): 
       </td>
       <td>
         <span className={f.worst ? undefined : "t-muted"}>{f.count}</span>
-        {f.worst && <span className={`ems-sub mono t-${f.tone}`}>{f.worst}</span>}
+        {f.worst && (
+          <span className="ems-sub">
+            <span className={`mono t-${f.tone}`}>{f.worst}</span>
+            <Since at={f.raised_at} now={now} source={f.raised_source} />
+          </span>
+        )}
       </td>
       <td>
         <State tone={sla.tone} dot={!!s.sla}>

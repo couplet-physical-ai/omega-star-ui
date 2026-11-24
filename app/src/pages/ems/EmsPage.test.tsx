@@ -4,7 +4,7 @@ import { clearQueries, mirror, OsError, setDataBackend } from "../../omega/data"
 import { fakeData, signedInStatus } from "../../omega/data/fake";
 import type { PageProps } from "../types";
 import EmsPage from "./EmsPage";
-import { fleet, siteDetail } from "./model.fixture";
+import { fleet, olderGateway, siteDetail } from "./model.fixture";
 
 let answers: Record<string, unknown>;
 
@@ -33,6 +33,9 @@ function props(params: Record<string, string> = {}): PageProps {
 }
 
 const bodyRows = (table: HTMLElement) => within(table).getAllByRole("row").slice(1);
+const cellsOf = (r: HTMLElement) => [...r.querySelectorAll("td")];
+/** "since 10:42" today, "since Nov 21, 10:42" before: the clock is the viewer's, so either may show. */
+const SINCE = /since (\w{3} \d{1,2}, )?\d\d:\d\d/;
 
 beforeEach(() => {
   mirror.dispose();
@@ -58,7 +61,10 @@ describe("ops.ems fleet", () => {
     const cells = (r: HTMLElement) => [...r.querySelectorAll("td")].map((c) => c.textContent);
     const [red, amber, quiet] = rows.map(cells);
     expect(red.slice(1, 5)).toEqual(["Red", "Offline", "42 %", "—"]);
-    expect(red[6]).toBe("2 codesTES_OVERTEMP");
+    expect(red[6]).toMatch(new RegExp(`^2 codesTES_OVERTEMP${SINCE.source}$`));
+    expect(within(rows[0]).getByText(SINCE).getAttribute("title")).toMatch(/^Raised .*, the site's own time$/);
+    // The amber site's code has no known raise time: no "since", no placeholder.
+    expect(rows[1].querySelectorAll("td")[6].textContent).toBe("1 codeBESS_TEMP_HIGH");
     expect(red[7]).toBe("BreachedAvailability 97.1 / 99.5 %");
     expect(red[8]).toBe("6 min");
     expect(amber.slice(3, 5)).toEqual(["62 %", "89 %"]);
@@ -114,8 +120,28 @@ describe("ops.ems site", () => {
     const hour = screen.getByLabelText("Last hour figures");
     expect(within(hour).getByText("Thermal SOC (TES)").nextElementSibling?.textContent).toBe("42 %");
     expect(within(hour).getByText("Electrical SOC (BESS)").nextElementSibling?.textContent).toBe("—");
-    const [faults, systems] = screen.getAllByRole("table");
+    const [faults, alarms, systems] = screen.getAllByRole("table");
     expect(bodyRows(faults).map((r) => r.querySelector("td")?.textContent)).toEqual(["TES_OVERTEMP", "PCU_COMMS_LOST"]);
+    expect(within(faults).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Code", "Severity", "Active", "Kind", "Systems", "System ids"]);
+    const [tes, pcu] = bodyRows(faults).map((r) => cellsOf(r)[2]);
+    expect(tes.textContent).toMatch(new RegExp(`^${SINCE.source}$`));
+    expect(tes.firstElementChild?.getAttribute("title")).toMatch(/^Raised .*, the site's own time$/);
+    expect(pcu.textContent).toMatch(/^since \w{3} \d{1,2}, \d\d:\d\d$/);
+    expect(pcu.firstElementChild?.getAttribute("title")).toMatch(/^First seen .* in a heartbeat; not the site's own time$/);
+    expect(screen.getByRole("heading", { name: /^Recent alarms/ }).textContent).toContain("5");
+    expect(alarms.getAttribute("aria-label")).toBe("Recent alarms");
+    const alarmCells = bodyRows(alarms).map((r) => cellsOf(r).map((c) => c.textContent));
+    expect(alarmCells.map((c) => c[0])).toEqual(["TES_OVERTEMP", "FAULT_1001", "TES_OVERTEMP", "PCU_COMMS_LOST", "PCU_COMMS_LOST"]);
+    expect(alarmCells.map((c) => c[1])).toEqual(["ct-neb-001P3", "ct-neb-004P3", "ct-neb-001P3", "ct-neb-002P3", "ct-neb-003"]);
+    expect(alarmCells.map((c) => c[3])).toEqual(["Active", "Cleared after 2 s", "Raised again after 14 min", "Cleared after 3 h 5 min", "Active"]);
+    const [first, , , beat] = bodyRows(alarms).map(cellsOf);
+    expect(first[0].querySelector(".ems-dot")?.className).toContain("t-bad");
+    expect(first[3].className).toContain("t-bad");
+    expect(beat[3].className).toContain("t-muted");
+    expect(beat[2].getAttribute("title")).toMatch(/^First seen .* in a heartbeat \(raised after .*\); not the site's own time$/);
+    const sysFault = (name: string) => cellsOf(bodyRows(systems).find((r) => r.textContent?.includes(name))!)[3];
+    expect(sysFault("P3 #1").textContent).toMatch(new RegExp(`^TES_OVERTEMP${SINCE.source}TES bed 3 above 780 °C$`));
+    expect(sysFault("P3 #4").textContent).toBe("None");
     expect(bodyRows(systems)).toHaveLength(5);
     expect(systems.textContent).toContain("Offline");
     expect(systems.textContent).not.toContain("bench-p3-static-001");
@@ -132,6 +158,43 @@ describe("ops.ems site", () => {
     expect(p.open).toHaveBeenCalledWith({ kind: "os.entity", params: { type: "site", id: "os-site-1" } });
     fireEvent.click(screen.getByRole("button", { name: /All sites/ }));
     expect(p.setParams).toHaveBeenCalledWith({ site: "" });
+  });
+
+  it("renders an older gateway (no alarm events) without since times and says the history isn't available", async () => {
+    const now = Date.now();
+    const d = olderGateway(siteDetail(now));
+    answers["/ems/sites"] = olderGateway(fleet(now));
+    answers[`/ems/sites/${d.site.site_id}`] = d;
+    boot();
+    render(<EmsPage {...props({ site: d.site.site_id })} />);
+    await screen.findByRole("heading", { name: /^Fault codes/ });
+    const [faults, systems] = screen.getAllByRole("table");
+    expect(within(faults).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Code", "Severity", "Kind", "Systems", "System ids"]);
+    expect(within(systems).getAllByRole("columnheader")[0].textContent).toBe("System");
+    expect(document.body.textContent).not.toMatch(/since/);
+    const none = screen.getByText("Alarm history isn't available right now.").closest(".ems-quiet")!;
+    expect(none.getAttribute("title")).toBe("This Omegastar's EMS gateway doesn't read alarm events yet.");
+    expect(screen.getByLabelText("Freshness").textContent).not.toContain("Alarm");
+  });
+
+  it("says when the alarm read failed, and when there were none", async () => {
+    const now = Date.now();
+    const d = siteDetail(now);
+    const failed = { ...d, alarms: null, alarms_freshness: { fetched_at: d.sources.fleet.fetched_at, stale: false, error: "alarms_list timed out" } };
+    failed.sources = { ...d.sources, alarms: failed.alarms_freshness };
+    answers["/ems/sites"] = fleet(now);
+    answers[`/ems/sites/${d.site.site_id}`] = failed;
+    boot();
+    render(<EmsPage {...props({ site: d.site.site_id })} />);
+    const line = await screen.findByText("Alarm history isn't available right now.");
+    expect(line.closest(".ems-quiet")?.getAttribute("title")).toBe("alarms_list timed out");
+    expect(screen.getByLabelText("Freshness").textContent).toContain("Alarm times: incomplete: alarms_list timed out");
+    cleanup();
+    clearQueries();
+    answers[`/ems/sites/${d.site.site_id}`] = { ...d, alarms: [] };
+    render(<EmsPage {...props({ site: d.site.site_id })} />);
+    await screen.findByText("No alarms in the last 7 days.");
+    expect(screen.queryByRole("table", { name: "Recent alarms" })).toBeNull();
   });
 
   it("says plainly when cloud-EMS doesn't know the site", async () => {

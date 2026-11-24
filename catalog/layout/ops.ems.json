@@ -4,6 +4,7 @@
     { "id": "sites", "title": "Sites", "when": { "view": "fleet" } },
     { "id": "now", "title": "Last hour", "when": { "view": "site" } },
     { "id": "faults", "title": "Fault codes", "when": { "view": "site" } },
+    { "id": "alarms", "title": "Recent alarms", "when": { "view": "site" } },
     { "id": "systems", "title": "Systems", "when": { "view": "site" } },
     { "id": "sla", "title": "SLA", "when": { "view": "site" } },
     { "id": "recent", "title": "Last 24 hours", "when": { "view": "site" } },

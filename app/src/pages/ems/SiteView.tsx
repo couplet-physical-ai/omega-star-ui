@@ -1,5 +1,5 @@
-// One EMS site, light: why its health is what it is, the last hour (two SOCs, power), fault codes, systems, SLA
-// standing and the last 24 hours. Read-only; the site's own cloud-EMS console is one link away.
+// One EMS site, light: why its health is what it is, the last hour (two SOCs, power), fault codes (since when),
+// recent alarms, systems, SLA standing and the last 24 hours. Read-only; the site's own cloud-EMS console is one link away.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ExternalLink, Zap } from "lucide-react";
@@ -11,11 +11,11 @@ import { PageHeader, Section } from "../../ui/flow";
 import type { PageProps } from "../types";
 import { problemOf, useEmsFleet, useEmsSite } from "./data";
 import {
-  ageText, consoleUrl, coverageText, DASH, healthWord, heartbeatLate, hourText, kindWord, kwText, severityTone, severityWord, siteMinutesWord, slaFigure,
-  siteStatus, slaValue, slaWord, socPair, sortFaults, splitSystems, statusWord, systemsText,
-  type EmsFaultCode, type EmsPeriod, type EmsSite, type EmsSiteDetail, type EmsSystem,
+  ageText, alarmState, consoleUrl, coverageText, DASH, healthWord, heartbeatLate, hourText, kindWord, kwText, raisedTitle, recentAlarms, severityTone, severityWord,
+  sinceText, siteMinutesWord, slaFigure, siteStatus, slaValue, slaWord, socPair, sortFaults, splitSystems, statusWord, systemsText,
+  type EmsAlarm, type EmsFaultCode, type EmsPeriod, type EmsSite, type EmsSiteDetail, type EmsSystem,
 } from "./model";
-import { DayCharts, FactGrid, Freshness, Quiet, State, useNow, Warn } from "./parts";
+import { DayCharts, FactGrid, Freshness, Quiet, Since, State, useNow, Warn } from "./parts";
 
 const SITE = { view: "site" };
 
@@ -142,8 +142,9 @@ function sections(d: EmsSiteDetail, now: number, osSite: OsSite | null, openSite
   const s = d.site;
   return {
     now: (n) => sec(n, "Last hour", <LastHour site={s} now={now} />),
-    faults: (n) => sec(n, "Fault codes", <Faults site={s} />, s.faults.length),
-    systems: (n) => sec(n, "Systems", <Systems d={d} />, d.systems ? splitSystems(d.systems).real.length : undefined),
+    faults: (n) => sec(n, "Fault codes", <Faults site={s} now={now} />, s.faults.length),
+    alarms: (n) => sec(n, "Recent alarms", <Alarms d={d} now={now} />, d.alarms?.length || undefined),
+    systems: (n) => sec(n, "Systems", <Systems d={d} now={now} />, d.systems ? splitSystems(d.systems).real.length : undefined),
     sla: (n) => sec(n, "SLA", <Sla site={s} period={d.sla_period} />),
     recent: (n) => sec(n, "Last 24 hours", d.recent.length ? <DayCharts rs={d.recent} ratedKw={s.power_source.rated_kw} now={now} /> : <Quiet>No metered hours in the last 24 hours (a heartbeat-only site sends none).</Quiet>),
     about: (n) => sec(n, "Site", <About site={s} osSite={osSite} openSite={openSite} />),
@@ -174,8 +175,9 @@ function LastHour({ site, now }: { site: EmsSite; now: number }) {
   );
 }
 
-function Faults({ site }: { site: EmsSite }) {
+function Faults({ site, now }: { site: EmsSite; now: number }) {
   if (!site.faults.length) return <Quiet>No active fault codes in the last heartbeat.</Quiet>;
+  const since = site.faults.some((f) => sinceText(f.raised_at, now));
   return (
     <>
       <div className="ems-wrap">
@@ -184,12 +186,17 @@ function Faults({ site }: { site: EmsSite }) {
             <tr>
               <th scope="col">Code</th>
               <th scope="col">Severity</th>
+              {since && (
+                <th scope="col" title="When the code was first raised on these systems (cloud-EMS alarm events), your clock">
+                  Active
+                </th>
+              )}
               <th scope="col">Kind</th>
               <th scope="col" className="num">Systems</th>
               <th scope="col">System ids</th>
             </tr>
           </thead>
-          <tbody>{sortFaults(site.faults).map(faultRow)}</tbody>
+          <tbody>{sortFaults(site.faults).map((f) => faultRow(f, since, now))}</tbody>
         </table>
       </div>
       {site.faults_truncated && <p className="ems-note">The site dropped some codes to keep its heartbeat small; the console has them all.</p>}
@@ -197,12 +204,17 @@ function Faults({ site }: { site: EmsSite }) {
   );
 }
 
-const faultRow = (f: EmsFaultCode) => (
+const faultRow = (f: EmsFaultCode, since: boolean, now: number) => (
   <tr key={`${f.kind}:${f.code}`}>
     <td className={`mono t-${severityTone(f.severity)}`}>{f.code}</td>
     <td>
       <State tone={severityTone(f.severity)}>{severityWord(f.severity)}</State>
     </td>
+    {since && (
+      <td>
+        <Since at={f.raised_at} now={now} source={f.raised_source} />
+      </td>
+    )}
     <td>{kindWord(f.kind)}</td>
     <td className="num">
       {f.systems} of {f.of}
@@ -211,14 +223,65 @@ const faultRow = (f: EmsFaultCode) => (
   </tr>
 );
 
-function Systems({ d }: { d: EmsSiteDetail }) {
+/** The site's newest alarms over the last 7 days (the gateway sends 10): an overview, the console has the rest. */
+function Alarms({ d, now }: { d: EmsSiteDetail; now: number }) {
+  if (!d.alarms) {
+    const why = d.alarms_freshness?.error ?? (d.alarms === undefined ? "This Omegastar's EMS gateway doesn't read alarm events yet." : undefined);
+    return <Quiet tip={why}>Alarm history isn't available right now.</Quiet>;
+  }
+  if (!d.alarms.length) return <Quiet>No alarms in the last 7 days.</Quiet>;
+  return (
+    <>
+      <div className="ems-wrap">
+        <table className="table ems-table" aria-label="Recent alarms">
+          <thead>
+            <tr>
+              <th scope="col">Code</th>
+              <th scope="col">System</th>
+              <th scope="col">Raised</th>
+              <th scope="col">State</th>
+            </tr>
+          </thead>
+          <tbody>{recentAlarms(d.alarms).map((a) => alarmRow(a, now))}</tbody>
+        </table>
+      </div>
+      <p className="ems-note">Newest first, last 7 days, on your clock. The cloud-EMS console has the full history.</p>
+    </>
+  );
+}
+
+const alarmRow = (a: EmsAlarm, now: number) => {
+  const st = alarmState(a);
+  return (
+    <tr key={a.alarm_id}>
+      <td>
+        <span className="ems-code mono" title={severityWord(a.severity)}>
+          <span className={`ems-dot t-${severityTone(a.severity)}`} aria-hidden />
+          {a.code}
+        </span>
+      </td>
+      <td>
+        <span className="mono">{a.system_id}</span>
+        {a.system_kind && <span className="ems-aside">{kindWord(a.system_kind)}</span>}
+      </td>
+      <td title={raisedTitle(a.raised_at, a.source, a.raised_after)}>
+        {hourText(a.raised_at, now) || DASH}
+      </td>
+      <td className={`t-${st.tone}`} title={st.title}>
+        {st.word}
+      </td>
+    </tr>
+  );
+};
+
+function Systems({ d, now }: { d: EmsSiteDetail; now: number }) {
   if (d.systems === null) return <Warn>Couldn't read the systems: {d.systems_freshness.error ?? "cloud-EMS didn't answer"}.</Warn>;
   if (!d.systems.length) return <Quiet>Cloud-EMS doesn't poll this site's systems (excluded, or no console tunnel). The heartbeat's fault codes still apply.</Quiet>;
-  return <SystemsTable systems={d.systems} />;
+  return <SystemsTable systems={d.systems} now={now} />;
 }
 
 /** Real systems first; the kind-less offline placeholders fold into one row that opens them. */
-function SystemsTable({ systems }: { systems: EmsSystem[] }) {
+function SystemsTable({ systems, now }: { systems: EmsSystem[]; now: number }) {
   const [shown, setShown] = useState(false);
   const { real, placeholders } = splitSystems(systems);
   const n = placeholders.length;
@@ -235,7 +298,7 @@ function SystemsTable({ systems }: { systems: EmsSystem[] }) {
           </tr>
         </thead>
         <tbody>
-          {real.map(systemRow)}
+          {real.map((s) => systemRow(s, now))}
           {n > 0 && (
             <tr className="ems-fold">
               <td colSpan={5}>
@@ -246,14 +309,14 @@ function SystemsTable({ systems }: { systems: EmsSystem[] }) {
               </td>
             </tr>
           )}
-          {shown && placeholders.map(systemRow)}
+          {shown && placeholders.map((s) => systemRow(s, now))}
         </tbody>
       </table>
     </div>
   );
 }
 
-const systemRow = (s: EmsSystem) => (
+const systemRow = (s: EmsSystem, now: number) => (
   <tr key={s.system_id}>
     <td className="ems-site">
       <span className="ems-strong">{s.name}</span>
@@ -267,6 +330,7 @@ const systemRow = (s: EmsSystem) => (
     </td>
     <td>
       {s.fault_active ? <span className={`mono t-${severityTone(s.severity)}`}>{s.fault_code ?? "Fault"}</span> : <span className="t-muted">None</span>}
+      {s.fault_active && <Since at={s.fault_raised_at} now={now} />}
       {s.fault_active && s.message && <span className="ems-sub">{s.message}</span>}
     </td>
     <td className="num">{ageText(s.age_s)}</td>

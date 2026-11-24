@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { OsError } from "../../omega/data";
 import {
-  agoText, coverageText, DASH, hourText, kwText, lastHour, linePath, niceCeil, plotPoints, socText, sourceProblems,
+  agoText, coverageText, DASH, hourText, kwText, lastHour, linePath, niceCeil, plotPoints, raisedTitle, sinceText, socText, sourceProblems,
   type EmsReading, type EmsSources, type PlotBox, type Tone,
 } from "./model";
 
@@ -31,13 +31,24 @@ export function State({ tone, children, title, dot = true }: { tone: Tone; child
   );
 }
 
-/** One muted line: loading, empty, or a calm "not set up". */
-export function Quiet({ children, title }: { children: ReactNode; title?: string }) {
+/** One muted line: loading, empty, or a calm "not set up"; `tip` says why on hover. */
+export function Quiet({ children, title, tip }: { children: ReactNode; title?: string; tip?: string }) {
   return (
-    <div className="ems-quiet" role="status">
+    <div className="ems-quiet" role="status" title={tip}>
       {title && <b className="ems-quiet-title">{title}</b>}
       <span>{children}</span>
     </div>
+  );
+}
+
+/** "since 10:42" in muted text, the full time and where it came from on hover; nothing when it isn't known. */
+export function Since({ at, now, source, after }: { at: string | null | undefined; now: number; source?: string | null; after?: string | null }) {
+  const text = sinceText(at, now);
+  if (!text) return null;
+  return (
+    <span className="ems-since" title={raisedTitle(at, source, after)}>
+      {text}
+    </span>
   );
 }
 

@@ -605,6 +605,13 @@
           }
         },
         {
+          "id": "alarms",
+          "title": "Recent alarms",
+          "when": {
+            "view": "site"
+          }
+        },
+        {
           "id": "systems",
           "title": "Systems",
           "when": {

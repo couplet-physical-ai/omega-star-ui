@@ -47,7 +47,11 @@
 .ems-site-name:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .ems-site-name:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-xs); }
 .ems-sub { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 400; }
-.ems-sub.mono { font-size: 11.5px; }
+.ems-sub.mono, .ems-sub > .mono { font-size: 11.5px; }
+/* "since 10:42" and other quiet words beside a value; the alarm list's code with its severity dot */
+.ems-since, .ems-aside { margin-left: 8px; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 400; white-space: nowrap; }
+td > .ems-since:first-child { margin-left: 0; }
+.ems-code { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .ems-ids { font-size: 11.5px; white-space: normal; word-break: break-all; }
 .ems-note { margin: 8px 0 0; color: var(--ink-3); font-size: var(--fs-sm); }
 .ems-link {
