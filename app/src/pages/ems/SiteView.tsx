@@ -223,7 +223,7 @@ const faultRow = (f: EmsFaultCode, since: boolean, now: number) => (
   </tr>
 );
 
-/** The site's newest alarms over the last 7 days (the gateway sends 10): an overview, the console has the rest. */
+/** The site's newest alarms over the last 7 days (the gateway sends 10): an overview; the gateway's alarm events have the rest. */
 function Alarms({ d, now }: { d: EmsSiteDetail; now: number }) {
   if (!d.alarms) {
     const why = d.alarms_freshness?.error ?? (d.alarms === undefined ? "This Omegastar's EMS gateway doesn't read alarm events yet." : undefined);
@@ -245,7 +245,7 @@ function Alarms({ d, now }: { d: EmsSiteDetail; now: number }) {
           <tbody>{recentAlarms(d.alarms).map((a) => alarmRow(a, now))}</tbody>
         </table>
       </div>
-      <p className="ems-note">Newest first, last 7 days, on your clock. The cloud-EMS console has the full history.</p>
+      <p className="ems-note">Newest first, last 7 days, on your clock. The full history is in the EMS gateway's alarm events.</p>
     </>
   );
 }
