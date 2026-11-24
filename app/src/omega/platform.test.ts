@@ -45,8 +45,8 @@ describe("the web build's catalog", () => {
     expect(kinds).toEqual(full.pages.map((p) => p.kind).filter((k) => !HIDDEN.includes(k)));
     for (const s of c.spaces) for (const e of s.nav) expect(HIDDEN, `${s.id} lists ${e.kind}`).not.toContain(e.kind);
     for (const e of c.global) expect(HIDDEN).not.toContain(e.kind);
-    // Operations keeps Dashboard, Faults & work and both 3D views.
-    expect(c.spaces.find((s) => s.id === "operations")!.nav.map((e) => e.kind)).toEqual(["space.home", "ops.board", "emu.global", "emu.twin"]);
+    // Operations keeps Dashboard, Faults & work, EMS and both 3D views.
+    expect(c.spaces.find((s) => s.id === "operations")!.nav.map((e) => e.kind)).toEqual(["space.home", "ops.board", "ops.ems", "emu.global", "emu.twin"]);
     expect(kinds).toEqual(expect.arrayContaining(WEB_EMU_PAGES));
     const deploy = c.spaces.find((s) => s.id === "deployment")!;
     expect(deploy.nav[0].kind).toBe("space.home");

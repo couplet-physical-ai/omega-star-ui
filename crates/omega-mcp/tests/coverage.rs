@@ -44,6 +44,7 @@ pub const PAGE_TOOLS: &[&str] = &[
     "sites_list", "sites_list_provisionings", "sites_commission_unit",
     "connections_list",
     "ops_list", "ops_add", "ops_move", "ops_update",
+    "ems_fleet", "ems_site", "ems_open",
     "goals_list", "goals_add", "goals_set",
     "cad_open", "cad_info",
     "orb_plan", "orb_apply",

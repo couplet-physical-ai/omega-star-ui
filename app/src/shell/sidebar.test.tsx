@@ -75,7 +75,7 @@ describe("Sidebar", () => {
       procurement: ["Dashboard", "Inventory", "Inbound", "Purchase orders", "My Zip"],
       manufacturing: ["Dashboard", "Work orders", "CAD viewer"],
       deployment: ["Dashboard", "Transit", "Commission", "Sites", "Wiring & cables", "Timeline"],
-      operations: ["Dashboard", "Faults & work", "Fleet in 3D", "Site in 3D"],
+      operations: ["Dashboard", "Faults & work", "EMS", "Fleet in 3D", "Site in 3D"],
       rnd: ["Dashboard", "Orb", "CAD viewer"],
       dodo: ["Dashboard", "Scenes", "Orb", "Canvas"],
     };

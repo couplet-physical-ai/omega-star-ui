@@ -34,6 +34,7 @@ import { timelineTools } from "./deploy/tools";
 import { commissionTools, sitesTools } from "./commission/tools";
 import { homeTools } from "./home/tools";
 import { opsTools } from "./ops/tools";
+import { emsTools } from "./ems/tools";
 import { orbTools } from "./orb/tools";
 import { sheetsTools } from "./sheets/tools";
 import { wiringTools } from "./wiring/tools";
@@ -46,6 +47,7 @@ export const pageTools: PageTool[] = [
   ...sitesTools,
   ...wiringTools,
   ...opsTools,
+  ...emsTools,
   ...homeTools,
   ...cadTools,
   ...orbTools,

@@ -1,0 +1,95 @@
+/* Operations › EMS (ops.ems). State is a small dot and the word's text colour, never a pill, box or border;
+   blocks part by the kit's grey hairlines and whitespace. Nothing here animates. Tokens only. */
+
+.ems .t-ok { color: var(--ok); }
+.ems .t-warn { color: var(--warn); }
+.ems .t-bad { color: var(--bad); }
+.ems .t-muted { color: var(--ink-3); }
+.ems .t-plain { color: inherit; }
+
+.ems-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+.ems-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.ems-strong { font-weight: 600; color: var(--ink); }
+
+.ems-quiet { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; color: var(--ink-2); font-size: var(--fs); }
+.ems-quiet-title { color: var(--ink); font-weight: 600; font-size: var(--fs-md); }
+.ems-quiet .btn { align-self: flex-start; margin-top: 6px; }
+
+.ems-warn { display: inline-flex; align-items: baseline; gap: 5px; color: var(--warn); }
+.ems-warn svg { flex: none; align-self: center; }
+
+/* the fleet line: counts (filters), the SLA period, freshness */
+.ems-line { display: flex; flex-direction: column; gap: 6px; }
+.ems-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ems-count {
+  appearance: none; border: 0; background: transparent; font: inherit; font-size: var(--fs); color: var(--ink-2);
+  height: 26px; padding: 0 8px; border-radius: var(--r-xs); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+}
+.ems-count b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ems-count:hover { background: var(--hover); }
+.ems-count[aria-pressed="true"] { background: var(--press); color: var(--ink); }
+.ems-count:focus-visible { outline: none; box-shadow: var(--focus); }
+.ems-period { margin-left: 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+.ems-fresh { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* tables: on the kit's panel (neutral hairline), numbers right-aligned under right-aligned headers */
+.ems-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); }
+.ems-table td { vertical-align: top; }
+.ems-table th.num { text-align: right; }
+.ems-fleet { min-width: 980px; }
+.ems-fleet td { white-space: nowrap; }
+.ems-row { cursor: pointer; }
+.ems-site { min-width: 180px; white-space: normal !important; }
+.ems-site-name {
+  appearance: none; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink);
+  cursor: pointer; text-align: left;
+}
+.ems-site-name:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.ems-site-name:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-xs); }
+.ems-sub { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 400; }
+.ems-sub.mono { font-size: 11.5px; }
+.ems-ids { font-size: 11.5px; white-space: normal; word-break: break-all; }
+.ems-note { margin: 8px 0 0; color: var(--ink-3); font-size: var(--fs-sm); }
+.ems-link {
+  appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2);
+}
+.ems-link:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-xs); }
+
+/* one site */
+.ems-standing { display: flex; flex-direction: column; gap: 6px; }
+.ems-standing-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: var(--fs); color: var(--ink); }
+.ems-reasons { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: var(--fs-sm); }
+.ems-facts { margin-top: 4px; }
+.ems-lede { margin: 0 0 10px; color: var(--ink-3); font-size: var(--fs-sm); }
+
+/* the last 24 hours: static, two small plots (one axis each) and the hourly table */
+.ems { --ems-thermal: color-mix(in srgb, var(--ex-orange) 78%, #000); }
+:root[data-theme="dark"] .ems { --ems-thermal: var(--ex-orange); }
+.ems-day { display: flex; flex-direction: column; gap: 14px; }
+.ems-plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 32px; }
+.ems-plot { margin: 0; min-width: 0; }
+.ems-plot-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px;
+  margin-bottom: 6px; font-size: var(--fs-sm); color: var(--ink-2);
+}
+.ems-keys { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; }
+.ems-key { display: inline-flex; align-items: center; gap: 6px; }
+.ems-key line { stroke-width: 2; }
+.ems-plot-body { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+.ems-axis {
+  display: flex; flex-direction: column; justify-content: space-between; text-align: right;
+  font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; line-height: 1;
+}
+.ems-plot-body > svg { display: block; width: 100%; height: 72px; overflow: visible; }
+.ems-xaxis { display: flex; justify-content: space-between; margin-top: 4px; font-size: var(--fs-xs); color: var(--ink-3); }
+.ems-base { stroke: var(--line); stroke-width: 1; }
+.ems-line { fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.ems-line.s-kw, .ems-key.s-kw line { stroke: var(--ink); }
+.ems-line.s-thermal, .ems-key.s-thermal line { stroke: var(--ems-thermal); }
+.ems-line.s-electrical, .ems-key.s-electrical line { stroke: var(--ink-2); stroke-dasharray: 4 3; }
+.ems-hours > summary {
+  cursor: pointer; width: max-content; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; padding: 2px 0;
+}
+.ems-hours > summary:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-xs); }
+.ems-hours[open] > summary { margin-bottom: 6px; }

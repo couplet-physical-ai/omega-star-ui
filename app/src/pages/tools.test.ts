@@ -12,6 +12,7 @@ const EXPECTED = [
   "sites_list", "sites_list_provisionings", "sites_commission_unit",
   "connections_list",
   "ops_list", "ops_add", "ops_move", "ops_update",
+  "ems_fleet", "ems_site", "ems_open",
   "goals_list", "goals_add", "goals_set",
   "cad_open", "cad_info",
   "orb_plan", "orb_apply",
@@ -50,7 +51,7 @@ describe("page tools", () => {
   it("act only when they change something", () => {
     const reads = pageTools.filter((t) => !t.acts).map((t) => t.name).sort();
     expect(reads).toEqual([
-      "cad_info", "canvas_list", "canvas_members", "canvas_mentions", "canvas_people", "canvas_read", "changewatch_list", "commission_status", "connections_list", "docs_view_link", "docs_view_list", "docs_view_read", "easel_list", "embed_info", "glance_summary", "goals_list",
+      "cad_info", "canvas_list", "canvas_members", "canvas_mentions", "canvas_people", "canvas_read", "changewatch_list", "commission_status", "connections_list", "docs_view_link", "docs_view_list", "docs_view_read", "easel_list", "embed_info", "ems_fleet", "ems_site", "glance_summary", "goals_list",
       "inbound_get", "inbound_list", "inventory_query", "journey_get", "layout_get", "ops_list", "orb_plan", "orders_get", "orders_list", "plugins_list", "record_get", "record_search", "scenes_evidence",
       "sheet_list", "sheet_read", "sites_list", "sites_list_provisionings", "survey_evidence", "timeline_list",
       "transit_get", "transit_list", "tuesday_inbox", "tuesday_item", "tuesday_links", "tuesday_my_items", "tuesday_search", "unit_get", "web_info",

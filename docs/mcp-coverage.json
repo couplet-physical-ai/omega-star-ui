@@ -307,6 +307,17 @@
     },
     {
       "area": "Pages",
+      "capability": "EMS (ops.ems): the cloud-EMS fleet (health and why, status, thermal and electrical SOC, last-hour power, fault codes, SLA, heartbeat, freshness), one site's systems, faults, SLA and last 24 hours, show the page on a site (read-only: nothing acts on a site)",
+      "tools": [
+        "ems_fleet",
+        "ems_site",
+        "ems_open"
+      ],
+      "status": "covered",
+      "note": "Outside agents read the same gateway with the Omegastar MCP server's get_ems_status, list_ems_sites, get_ems_site, list_ems_site_faults, get_ems_fleet_sla, get_ems_site_sla and list_ems_fields."
+    },
+    {
+      "area": "Pages",
       "capability": "CAD viewer (cad.viewer): open a file, model info",
       "tools": [
         "cad_open",
@@ -963,6 +974,11 @@
       "ops_add",
       "ops_move",
       "ops_update"
+    ],
+    "ops.ems": [
+      "ems_fleet",
+      "ems_site",
+      "ems_open"
     ],
     "os.entity": [
       "record_search",
