@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roadrunner deploy of the /app/ web client from a green main commit (scripts/cutover/deploy.yaml, .woodpecker/ at cutover):
+# Roadrunner deploy of the /app/ web client from a green main commit (.woodpecker/deploy.yaml):
 # build = Dagger node:22 web build into dist/web; ship = S3 + SSM, then the box's /opt/omegastar/bin/deploy-web.sh.
 # ci/failsafe-deploy records it. OMEGA_WEB_OPERATOR=1 (scripts/deploy-web.sh): your aws and gh, no commit status.
 set -euo pipefail

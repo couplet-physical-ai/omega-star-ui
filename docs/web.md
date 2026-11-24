@@ -232,8 +232,8 @@ hide desktop-only UI, gate it on `isWebDeploy`. Both are covered by `platform.te
 
 ## Deploy
 
-From cutover, every green push to `main` of this repo deploys the web app on its own: Roadrunner's deploy
-pipeline (`.woodpecker/deploy.yaml`, waiting in `scripts/cutover/deploy.yaml` until then; `scripts/rr-deploy-web.sh`)
+Every green push to `main` of this repo deploys the web app on its own: Roadrunner's deploy
+pipeline (`.woodpecker/deploy.yaml`; `scripts/rr-deploy-web.sh`)
 builds `app/` with `scripts/web-build.sh` (`npm ci`, `npm run build:web`, Node 22), uploads
 `releases/<sha>/app.tar.gz` (+ `.sha256`) to the artifacts bucket, and runs the box's
 `/opt/omegastar/bin/deploy-web.sh <sha>` (installed by omega-star-core) over SSM, which installs it into
@@ -241,7 +241,7 @@ builds `app/` with `scripts/web-build.sh` (`npm ci`, `npm run build:web`, Node 2
 box's web commit with this one on GitHub (a box still on a pre-split omega-star commit counts as older), and the
 box swaps only if it still serves what the pipeline saw. Commit status `ci/failsafe-deploy` records each deploy.
 There is no GitHub Actions deploy. The build's Reload id is the commit's tree hash (12 hex), so a redeploy of the
-same tree asks no open tab to reload. Until cutover the monorepo's deploy ships `/app/`.
+same tree asks no open tab to reload.
 
 `scripts/deploy-web.sh [--dry-run]` is the out-of-band path: the same build and guarded ship from a clean
 checkout of a commit on `origin/main`, with your own AWS (SSO admin on 000000000000) and `gh` credentials.

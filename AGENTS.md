@@ -32,7 +32,7 @@ deploy or release job.
 |---|---|---|
 | `.woodpecker/ci.yaml` | PRs, `main` pushes, manual on `main` | check-web, check-rust |
 | `.woodpecker/release.yaml` | tag `v*`; manual with `RELEASE_BUILD=1` (build only) | signed Linux `.deb` + the GitHub release (`scripts/rr-release.sh`) |
-| `scripts/cutover/deploy.yaml` | becomes `.woodpecker/deploy.yaml` at cutover: `main` pushes after green `ci` | the `/app/` web deploy (`scripts/rr-deploy-web.sh`) |
+| `.woodpecker/deploy.yaml` | `main` pushes after green `ci`; manual on `main` | the `/app/` web deploy (`scripts/rr-deploy-web.sh`) |
 | `.github/workflows/client.yml` | every push (installers on `main` / on demand) | the macOS app; Windows and Linux installers |
 | `.github/workflows/brew-proof.yml` | manual only | tap, install an older cask, `brew upgrade --cask omega-star` on a clean Mac |
 
@@ -43,7 +43,7 @@ feed to S3 (`client/releases/<version>/`, then `client/latest.json`, never backw
 `Exowatt-PhysicalAI/homebrew-omega-star` (`packaging/render-cask.sh`). Never tag by hand. Details:
 <https://omega-star.docs.exowatt.com/desktop/releases/>.
 
-**Web deploy** (from cutover): every green `main` push builds `app/` (`scripts/web-build.sh`, Node 22, Dagger),
+**Web deploy**: every green `main` push builds `app/` (`scripts/web-build.sh`, Node 22, Dagger),
 uploads `releases/<sha>/app.tar.gz` and runs `/opt/omegastar/bin/deploy-web.sh <sha>` on the box over SSM
 (`scripts/rr-deploy-web.sh`, commit status `ci/failsafe-deploy`). `/app/` never moves backwards. Redeploy =
 `gh rr rerun` or a manual Roadrunner pipeline on `main`; out of band = `scripts/deploy-web.sh` (your own AWS and

@@ -1,5 +1,5 @@
 # Roadrunner deploy of the /app/ web client to omegastar.exowatt.com (scripts/rr-deploy-web.sh; IAM user woodpecker-omegastar-deploy):
-# every push to main, and a manual pipeline on main, after a green ci. Not active yet: moves to .woodpecker/deploy.yaml at cutover.
+# every push to main, and a manual pipeline on main, after a green ci.
 # The server deploys from omega-star-core; the box's deploy-web.sh takes the same lock as its deploy.sh.
 labels:
   tier: "0"
