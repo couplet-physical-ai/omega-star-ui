@@ -111,7 +111,8 @@ const system = (patch: Partial<EmsSystem>): EmsSystem => ({
   ...patch,
 });
 
-/** The red site: 24 hours with a two-hour gap, its four P3s (one offline, one at a critical fault). */
+/** The red site: 24 hours with a two-hour gap, its four P3s (one offline, one at a critical fault) and two bench
+ *  placeholders (no kind, not reporting). */
 export function siteDetail(now: number): EmsSiteDetail {
   const site = fleetSites(now)[0];
   const end = Date.parse(site.power!.hour);
@@ -126,6 +127,8 @@ export function siteDetail(now: number): EmsSiteDetail {
       system({ system_id: "ct-neb-002", name: "P3 #2", online: false, status: "offline", age_s: 4_100 }),
       system({ system_id: "ct-neb-003", name: "P3 #3", fault_active: true, fault_code: "PCU_COMMS_LOST", severity: "WARNING", message: "PCU link down", age_s: 9 }),
       system({}),
+      system({ system_id: "bench-p3-static-001", name: "bench-p3-static-001", kind: "", status: "standby", online: false, age_s: null }),
+      system({ system_id: "bench-p3-static-002", name: "bench-p3-static-002", kind: "", status: "standby", online: false, age_s: null }),
     ],
     systems_freshness: { fetched_at: iso(now - 20_000), stale: false, error: null },
     recent,

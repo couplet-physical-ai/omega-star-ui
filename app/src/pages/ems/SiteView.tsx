@@ -1,7 +1,7 @@
 // One EMS site, light: why its health is what it is, the last hour (two SOCs, power), fault codes, systems, SLA
 // standing and the last 24 hours. Read-only; the site's own cloud-EMS console is one link away.
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ExternalLink, Zap } from "lucide-react";
 import { useTable, type OsError } from "../../omega/data";
 import type { LayoutNode } from "../../platform/layout/types";
@@ -12,7 +12,7 @@ import type { PageProps } from "../types";
 import { problemOf, useEmsFleet, useEmsSite } from "./data";
 import {
   ageText, consoleUrl, coverageText, DASH, healthWord, heartbeatLate, hourText, kindWord, kwText, severityTone, severityWord, siteMinutesWord, slaFigure,
-  siteStatus, slaValue, slaWord, socPair, sortFaults, statusWord, systemsText,
+  siteStatus, slaValue, slaWord, socPair, sortFaults, splitSystems, statusWord, systemsText,
   type EmsFaultCode, type EmsPeriod, type EmsSite, type EmsSiteDetail, type EmsSystem,
 } from "./model";
 import { DayCharts, FactGrid, Freshness, Quiet, State, useNow, Warn } from "./parts";
@@ -50,7 +50,7 @@ export function SiteView({ id, visible, setTitle, back, open }: Props) {
   return (
     <>
       {header}
-      <Standing site={q.data.site} now={now} />
+      <Standing site={q.data.site} now={now} placeholders={splitSystems(q.data.systems ?? []).placeholders.length} />
       <Freshness sources={q.data.sources} error={q.error} now={now} />
       <SectionList address="page:ops.ems" ctx={SITE} render={sections(q.data, now, osSite, openSite)} />
     </>
@@ -99,11 +99,11 @@ function NoSite({ error, back }: { error: OsError | null; back(): void }) {
 }
 
 /** Health, status and liveness on one line, then why (cloud-EMS's own reasons). */
-function Standing({ site, now }: { site: EmsSite; now: number }) {
+function Standing({ site, now, placeholders }: { site: EmsSite; now: number; placeholders: number }) {
   const h = healthWord(site.health);
   const late = heartbeatLate(site.heartbeat_age_s);
   const st = siteStatus(site);
-  const sys = systemsText(site.systems);
+  const sys = systemsText(site.systems, placeholders);
   return (
     <div className="ems-standing" aria-label="Standing">
       <p className="ems-standing-line">
@@ -143,7 +143,7 @@ function sections(d: EmsSiteDetail, now: number, osSite: OsSite | null, openSite
   return {
     now: (n) => sec(n, "Last hour", <LastHour site={s} now={now} />),
     faults: (n) => sec(n, "Fault codes", <Faults site={s} />, s.faults.length),
-    systems: (n) => sec(n, "Systems", <Systems d={d} />, d.systems?.length),
+    systems: (n) => sec(n, "Systems", <Systems d={d} />, d.systems ? splitSystems(d.systems).real.length : undefined),
     sla: (n) => sec(n, "SLA", <Sla site={s} period={d.sla_period} />),
     recent: (n) => sec(n, "Last 24 hours", d.recent.length ? <DayCharts rs={d.recent} ratedKw={s.power_source.rated_kw} now={now} /> : <Quiet>No metered hours in the last 24 hours (a heartbeat-only site sends none).</Quiet>),
     about: (n) => sec(n, "Site", <About site={s} osSite={osSite} openSite={openSite} />),
@@ -214,6 +214,14 @@ const faultRow = (f: EmsFaultCode) => (
 function Systems({ d }: { d: EmsSiteDetail }) {
   if (d.systems === null) return <Warn>Couldn't read the systems: {d.systems_freshness.error ?? "cloud-EMS didn't answer"}.</Warn>;
   if (!d.systems.length) return <Quiet>Cloud-EMS doesn't poll this site's systems (excluded, or no console tunnel). The heartbeat's fault codes still apply.</Quiet>;
+  return <SystemsTable systems={d.systems} />;
+}
+
+/** Real systems first; the kind-less offline placeholders fold into one row that opens them. */
+function SystemsTable({ systems }: { systems: EmsSystem[] }) {
+  const [shown, setShown] = useState(false);
+  const { real, placeholders } = splitSystems(systems);
+  const n = placeholders.length;
   return (
     <div className="ems-wrap">
       <table className="table ems-table">
@@ -226,7 +234,20 @@ function Systems({ d }: { d: EmsSiteDetail }) {
             <th scope="col" className="num">Last reading</th>
           </tr>
         </thead>
-        <tbody>{d.systems.map(systemRow)}</tbody>
+        <tbody>
+          {real.map(systemRow)}
+          {n > 0 && (
+            <tr className="ems-fold">
+              <td colSpan={5}>
+                <button type="button" className="ems-fold-btn" aria-expanded={shown} onClick={() => setShown(!shown)}>
+                  {shown ? "Hide" : "Show"} {n} offline placeholder {n === 1 ? "system" : "systems"}
+                </button>
+                <span className="ems-sub">No kind and not reporting: cloud-EMS polls them, the site's heartbeat doesn't count them.</span>
+              </td>
+            </tr>
+          )}
+          {shown && placeholders.map(systemRow)}
+        </tbody>
       </table>
     </div>
   );

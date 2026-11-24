@@ -117,6 +117,7 @@ describe("health, faults and SLA in words", () => {
     expect(countsText({ green: 0, amber: 0, red: 0, unknown: 0 })).toBe("No sites");
     expect(systemsText({ total: 4, offline: 1, faulted: 1, degraded: 0 })).toBe("4 systems · 1 offline · 1 faulted");
     expect(systemsText({ total: null, offline: null, faulted: null, degraded: null })).toBe("");
+    expect(systemsText({ total: 18, offline: 0, faulted: 0, degraded: 0 }, 15)).toBe("18 systems · 15 placeholders");
   });
 });
 

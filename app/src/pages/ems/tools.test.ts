@@ -39,7 +39,7 @@ describe("EMS page tools", () => {
     answers[`/ems/sites/${d.site.site_id}`] = d;
     await expect(tool("ems_site").run({}, {} as ToolContext)).rejects.toThrow(/site is required/);
     const out = (await tool("ems_site").run({ site: d.site.site_id }, {} as ToolContext)) as { systems: unknown[]; summary: { health: string } };
-    expect(out.systems).toHaveLength(4);
+    expect(out.systems).toHaveLength(6);
     expect(out.summary.health).toBe("red");
   });
 

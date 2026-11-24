@@ -116,8 +116,14 @@ describe("ops.ems site", () => {
     expect(within(hour).getByText("Electrical SOC (BESS)").nextElementSibling?.textContent).toBe("—");
     const [faults, systems] = screen.getAllByRole("table");
     expect(bodyRows(faults).map((r) => r.querySelector("td")?.textContent)).toEqual(["TES_OVERTEMP", "PCU_COMMS_LOST"]);
-    expect(bodyRows(systems)).toHaveLength(4);
+    expect(bodyRows(systems)).toHaveLength(5);
     expect(systems.textContent).toContain("Offline");
+    expect(systems.textContent).not.toContain("bench-p3-static-001");
+    expect(screen.getByLabelText("Standing").textContent).toContain("4 systems · 1 offline · 1 faulted · 2 placeholders");
+    expect(screen.getByRole("heading", { name: /^Systems/ }).textContent).toContain("4");
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 offline placeholder systems" }));
+    expect(bodyRows(systems)).toHaveLength(7);
+    expect(bodyRows(systems)[5].textContent).toContain("bench-p3-static-001");
     expect(screen.getByLabelText("SLA standing").textContent).toContain("Breached");
     const plots = screen.getAllByRole("img");
     expect(plots.map((x) => x.getAttribute("aria-label")?.split(",")[0])).toEqual(["Delivered power (kW)", "State of charge (%)"]);

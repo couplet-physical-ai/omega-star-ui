@@ -93,3 +93,8 @@
 }
 .ems-hours > summary:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-xs); }
 .ems-hours[open] > summary { margin-bottom: 6px; }
+.ems-fold-btn {
+  cursor: pointer; background: none; border: 0; padding: 2px 0; color: var(--ink-2); font: inherit;
+  font-size: var(--fs-sm); font-weight: 500;
+}
+.ems-fold-btn:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r-xs); }

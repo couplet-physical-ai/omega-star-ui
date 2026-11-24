@@ -409,12 +409,24 @@ export function linePath(pts: readonly (Pt | null)[]): string {
     .join(" ");
 }
 
-/** A site's systems in words: "12 systems · 1 offline · 2 faulted"; "" when the site never sent a heartbeat. */
-export function systemsText(c: EmsSystemCounts): string {
-  if (!isNum(c.total)) return "";
+/** A cloud-EMS placeholder: a polled system with no kind that isn't reporting (bench stubs). The heartbeat doesn't count them. */
+export const isPlaceholder = (s: EmsSystem) => !s.online && !s.kind;
+
+/** Real systems in the API's order (worst first), then the placeholders. */
+export function splitSystems(systems: readonly EmsSystem[]) {
+  return { real: systems.filter((s) => !isPlaceholder(s)), placeholders: systems.filter(isPlaceholder) };
+}
+
+const placeholdersText = (n: number) => `${n} ${n === 1 ? "placeholder" : "placeholders"}`;
+
+/** A site's systems in words: "12 systems · 1 offline · 2 faulted · 15 placeholders"; "" when the site never
+ *  sent a heartbeat. */
+export function systemsText(c: EmsSystemCounts, placeholders = 0): string {
+  if (!isNum(c.total)) return placeholders ? placeholdersText(placeholders) : "";
   const parts = [`${c.total} ${c.total === 1 ? "system" : "systems"}`];
   if (isNum(c.offline) && c.offline > 0) parts.push(`${c.offline} offline`);
   if (isNum(c.faulted) && c.faulted > 0) parts.push(`${c.faulted} faulted`);
   if (isNum(c.degraded) && c.degraded > 0) parts.push(`${c.degraded} degraded`);
+  if (placeholders > 0) parts.push(placeholdersText(placeholders));
   return parts.join(" · ");
 }
