@@ -38,7 +38,8 @@ deploy or release job.
 
 **Desktop releases** are `scripts/release.sh vX.Y.Z` from a laptop (`--dry-run` first): it bumps `Cargo.toml` and
 `app/package.json`, tags and pushes; Roadrunner (`release.yaml`) builds the `.deb` and creates the GitHub release of
-this repo; the script builds the macOS bundle on `$OMEGA_MAC_BUILD_HOST` over ssh, adds the DMG, publishes the update
+this repo; the script builds the macOS bundle on `$OMEGA_MAC_BUILD_HOST` over ssh, Developer ID signs, notarizes and
+staples the app and the DMG with the vendored `packaging/macos/exo-macsign` (no keychain; [`packaging/macos/README.md`](packaging/macos/README.md)), adds the DMG, publishes the update
 feed to S3 (`client/releases/<version>/`, then `client/latest.json`, never backwards) and bumps the cask in
 `Exowatt-PhysicalAI/homebrew-omega-star` (`packaging/render-cask.sh`). Never tag by hand. Details:
 <https://omega-star.docs.exowatt.com/desktop/releases/>.

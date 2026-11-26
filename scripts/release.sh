@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # release.sh vX.Y.Z: cut an Omega Star desktop release from a laptop (https://omega-star.docs.exowatt.com/desktop/releases/). Runs on macOS bash 3.2.
-# Linux is built by Roadrunner on the tag (.woodpecker/release.yaml); macOS, the feed and the tap are done here.
+# Linux is built by Roadrunner on the tag (.woodpecker/release.yaml); macOS (Developer ID signed, notarized, stapled:
+# packaging/macos/README.md), the feed and the tap are done here.
 set -euo pipefail
 
 usage() {
@@ -10,17 +11,19 @@ scripts/release.sh --mac-only-build <ref|WORKTREE> <X.Y.Z> <outdir>
 
   vX.Y.Z            bump (Cargo.toml, Cargo.lock, app/package.json + lock), commit "Omega Star X.Y.Z",
                     push, tag, push the tag. Roadrunner builds the signed .deb and creates the GitHub release; this
-                    builds the signed macOS bundle (on $OMEGA_MAC_BUILD_HOST over ssh, or here on an arm64 Mac),
-                    adds the DMG + SHA256SUMS to the release, publishes the update feed on S3 (client/latest.json
+                    builds the macOS bundle (on $OMEGA_MAC_BUILD_HOST over ssh, or here on an arm64 Mac), Developer ID
+                    signs, notarizes and staples the app and the DMG (exo-macsign), adds the DMG + SHA256SUMS to the release, publishes the update feed on S3 (client/latest.json
                     last, never backwards) and bumps the Homebrew tap. The last line is `OK ...` or `FAIL ...`.
   --no-bump         tag HEAD as it is (the version came with the PR)
   --dry-run         run the checks and print the plan; changes nothing
   --resume          the tag is already pushed: redo the build and publish steps (a release that failed half-way)
   --notes FILE      the release notes (GitHub release body and latest.json) instead of GitHub's generated ones
-  --mac-only-build  build the macOS bundle of a ref (or WORKTREE: the working tree's tracked + new files) into
-                    <outdir> and verify its signature; publishes nothing
+  --mac-only-build  build, sign and notarize the macOS bundle of a ref (or WORKTREE: the working tree's tracked + new
+                    files) into <outdir> and verify its signatures; publishes nothing (Apple keeps the notarization)
 
-Env: OMEGA_MAC_BUILD_HOST (ssh target), OMEGA_RELEASE_BRANCHES (default main), OMEGA_UPDATER_KEY (default
+Env: OMEGA_MAC_BUILD_HOST (ssh target; it needs Developer ID credentials: exo-macsign doctor, packaging/macos/README.md),
+OMEGA_MAC_BUILD_BASE (dir for the build on that Mac, default /Volumes/Farm/farm-exowatt, else its TMPDIR),
+OMEGA_MAC_BUILD_LOCK (a lock file on that Mac: npm ci and tauri build run niced under lockf), OMEGA_RELEASE_BRANCHES (default main), OMEGA_UPDATER_KEY (default
 ~/.config/exowatt/omega-star/tauri-updater.key, password in <key>.password), OMEGA_WAIT_MIN (default 90),
 OMEGA_RELEASE_WORK (default ~/.cache/omega-star-release), AWS_PROFILE (account 000000000000), OMEGA_REPO.
 EOF
@@ -38,6 +41,10 @@ WORK_ROOT="${OMEGA_RELEASE_WORK:-$HOME/.cache/omega-star-release}"
 WAIT_MIN="${OMEGA_WAIT_MIN:-90}"
 NODE_VERSION=22.23.5
 NODE_SHA_DARWIN_ARM64=e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d
+# packaging/macos/exo-macsign, vendored from Exowatt-Labs/exo-macsign@093d334 (the build Mac refuses any other copy).
+EXO_MACSIGN_SHA256=6c3d14b888b81cfa3334fcec132cfacf9e5dc7754e81e499968d15b384d1b38b
+MAC_BASE="${OMEGA_MAC_BUILD_BASE:-/Volumes/Farm/farm-exowatt}"
+MAC_LOCK="${OMEGA_MAC_BUILD_LOCK:-}"
 POLL=30
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 START=$SECONDS
@@ -113,7 +120,7 @@ case "$step" in
   build) ;;
   *) echo "build.sh: unknown step $step" >&2; exit 2 ;;
 esac
-version=$1 node_version=$2 node_sha=$3
+version=$1 node_version=$2 node_sha=$3 macsign_sha=$4 lock=${5:-}
 IFS= read -r kb || true
 IFS= read -r pb || true
 TAURI_SIGNING_PRIVATE_KEY=$(printf '%s' "$kb" | base64 -d)
@@ -124,6 +131,14 @@ export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 # A release builds with plain rustc/cc: the build Mac's cargo config routes them through kache, whose daemon hung 0.8.1.
 export RUSTC_WRAPPER= CARGO_BUILD_RUSTC_WRAPPER= HOST_CC=cc HOST_CXX=c++ CC_KNOWN_WRAPPER_CUSTOM=
 [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "mac build: no signing key on stdin" >&2; exit 1; }
+# Developer ID signing (packaging/macos/README.md): the vendored, pinned exo-macsign with this Mac's credentials
+# (EXO_MACSIGN_* in its environment or ~/.config/exowatt-apple-signing). Checked before the long build.
+ms="$d/src/packaging/macos/exo-macsign"
+echo "$macsign_sha  $ms" | shasum -a 256 -c --quiet - || { echo "mac build: packaging/macos/exo-macsign isn't the pinned one" >&2; exit 1; }
+bash "$ms" doctor >/dev/null 2>&1 || bash "$ms" install-rcodesign >&2 || true
+bash "$ms" doctor >&2 || { echo "mac build: this Mac can't sign for Developer ID (exo-macsign doctor above)" >&2; exit 1; }
+# heavy <cmd...>: on a Mac shared with other builds (OMEGA_MAC_BUILD_LOCK names a lock file), niced and one at a time.
+heavy() { if [ -n "$lock" ]; then nice -n 10 /usr/bin/lockf -t 10800 "$lock" "$@"; else "$@"; fi; }
 node="node-v$node_version-darwin-arm64"
 curl -fsSL --retry 3 --connect-timeout 20 -o "$d/$node.tar.gz" "https://nodejs.org/dist/v$node_version/$node.tar.gz"
 echo "$node_sha  $d/$node.tar.gz" | shasum -a 256 -c --quiet -
@@ -131,20 +146,27 @@ tar -xzf "$d/$node.tar.gz" -C "$d"
 export PATH="$d/$node/bin:/opt/homebrew/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 echo "mac build: $(uname -n), node $(node --version), $(cargo --version), channel $OMEGA_STAR_CHANNEL"
 cd "$d/src/app"
-npm ci --no-audit --no-fund
-CI=true npx tauri build --bundles app,dmg --config "{\"version\":\"$version\"}"
+heavy npm ci --no-audit --no-fund
+# Only the .app: Tauri's DMG and updater tarball would hold the app before Developer ID signing (signingIdentity "-").
+heavy env CI=true npx tauri build --bundles app --config "{\"version\":\"$version\",\"bundle\":{\"createUpdaterArtifacts\":false}}"
 b="$d/src/target/release/bundle" out="$d/out" stem="omega-star-$version-macos-arm64"
-mkdir -p "$out"
-shopt -s nullglob
-one() {
-  local dest=$1
-  shift
-  [ "$#" = 1 ] || { echo "mac build: expected exactly one file for $(basename "$dest"), got $#: $*" >&2; exit 1; }
-  cp "$1" "$dest"
-}
-one "$out/$stem.dmg" "$b"/dmg/*.dmg
-one "$out/$stem.app.tar.gz" "$b"/macos/*.app.tar.gz
-one "$out/$stem.app.tar.gz.sig" "$b"/macos/*.app.tar.gz.sig
+app="$b/macos/Omega Star.app"
+[ -x "$app/Contents/MacOS/omega-star" ] || { echo "mac build: no $app" >&2; exit 1; }
+mkdir -p "$out" "$d/sign"
+# Sign (hardened runtime, packaging/macos/entitlements.plist), notarize and staple the app; then the DMG holding the
+# stapled app, itself signed, notarized and stapled. Fails on any rejection.
+bash "$ms" release "$app" --entitlements "$d/src/packaging/macos/entitlements.plist" \
+  --zip "$d/sign/app.zip" --dmg "$out/$stem.dmg" --volname "Omega Star" --timeout 7200
+bash "$ms" verify "$app" --notarized >&2
+# The updater tarball FROM the stapled app (Tauri's layout: one top-level "Omega Star.app"; no AppleDouble or xattrs,
+# which would break the seal), then its updater signature with the Tauri key.
+(cd "$b/macos" && COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$out/$stem.app.tar.gz" "Omega Star.app")
+npx tauri signer sign "$out/$stem.app.tar.gz" >&2
+[ -s "$out/$stem.app.tar.gz.sig" ] || { echo "mac build: tauri signer made no $stem.app.tar.gz.sig" >&2; exit 1; }
+# What an update installs: unpack the tarball and check it like a user's Mac would.
+rm -rf "$d/check" && mkdir -p "$d/check" && tar -xzf "$out/$stem.app.tar.gz" -C "$d/check"
+bash "$ms" verify "$d/check/Omega Star.app" --notarized >&2
+rm -rf "$d/check"
 (cd "$out" && shasum -a 256 *) >"$d/out.sha256"
 ls -l "$out" >&2
 MAC
@@ -164,6 +186,25 @@ check_sig() {
   [ -n "$want" ] && [ "$want" = "$got" ] ||
     fail "$(basename "$1") is signed by key ${got:-?}, the app trusts ${want:-?} (wrong OMEGA_UPDATER_KEY?)"
   log "$(basename "$1"): signed by $got, the key in tauri.conf.json"
+}
+
+# check_notarized <dir> <stem>: the copies here pass Gatekeeper as Developer ID, notarized and stapled (macOS only).
+check_notarized() {
+  local out=$1 stem=$2 x
+  if [ "$(uname -s)" != Darwin ]; then
+    log "not a Mac: Gatekeeper checks of $stem skipped here (the build Mac ran them)"
+    return 0
+  fi
+  x=$(mktemp -d "${TMPDIR:-/tmp}/omega-star-check.XXXXXX")
+  tar -xzf "$out/$stem.app.tar.gz" -C "$x" || fail "couldn't unpack $stem.app.tar.gz"
+  codesign --verify --deep --strict "$x/Omega Star.app" 2>&1 >&2 || fail "$stem.app.tar.gz: codesign --verify failed"
+  spctl -a -vv -t exec "$x/Omega Star.app" 2>&1 | grep -q 'source=Notarized Developer ID' || fail "$stem.app.tar.gz: Gatekeeper doesn't see a notarized Developer ID app"
+  xcrun stapler validate -q "$x/Omega Star.app" >&2 || fail "$stem.app.tar.gz: no stapled ticket"
+  spctl -a -vv -t open --context context:primary-signature "$out/$stem.dmg" 2>&1 | grep -q 'source=Notarized Developer ID' ||
+    fail "$stem.dmg: Gatekeeper doesn't see a notarized Developer ID disk image"
+  xcrun stapler validate -q "$out/$stem.dmg" >&2 || fail "$stem.dmg: no stapled ticket"
+  rm -rf "$x"
+  log "$stem: app (updater tarball) and DMG are Developer ID signed, notarized and stapled"
 }
 
 # ship_source <sha> [WORKTREE]: the Mac downloads <sha> from GitHub (big transfers from a laptop over Tailscale stall);
@@ -211,7 +252,7 @@ mac_build() {
   pick_mac
   # shellcheck disable=SC2016 # expanded on the Mac
   # The farm volume is an external disk: a probe that isn't back in 8 s (0.8.2: every read of it hung) means the temp dir.
-  MAC_DIR=$(on_mac 60 'b=${OMEGA_MAC_BUILD_BASE:-/Volumes/Farm/farm-exowatt}; ( [ -d "$b" ] && [ -w "$b" ] && ls "$b" >/dev/null 2>&1 ) & p=$!; ( sleep 8; kill -9 $p 2>/dev/null ) >/dev/null 2>&1 & k=$!; if wait $p 2>/dev/null; then kill $k 2>/dev/null; else b=${TMPDIR:-/tmp}; fi; mktemp -d "${b%/}/omega-star-release.XXXXXX"' </dev/null) ||
+  MAC_DIR=$(on_mac 60 "b='$MAC_BASE'"'; ( [ -d "$b" ] && [ -w "$b" ] && ls "$b" >/dev/null 2>&1 ) & p=$!; ( sleep 8; kill -9 $p 2>/dev/null ) >/dev/null 2>&1 & k=$!; if wait $p 2>/dev/null; then kill $k 2>/dev/null; else b=${TMPDIR:-/tmp}; fi; mktemp -d "${b%/}/omega-star-release.XXXXXX"' </dev/null) ||
     fail "couldn't make a build dir on ${MAC_ON:-this Mac}"
   case "$MAC_DIR" in */omega-star-release.*) ;; *) fail "unexpected build dir '$MAC_DIR'" ;; esac
   log "macOS build of $ref ($version, $channel, ${sha:0:7}) in ${MAC_ON:+$MAC_ON:}$MAC_DIR"
@@ -224,7 +265,7 @@ mac_build() {
     echo
     base64 <"$KEY.password" | tr -d '\n'
     echo
-  } | on_mac 5400 "env $env bash '$MAC_DIR/build.sh' '$MAC_DIR' build '$version' '$NODE_VERSION' '$NODE_SHA_DARWIN_ARM64'" >&2 ||
+  } | on_mac 21600 "env $env bash '$MAC_DIR/build.sh' '$MAC_DIR' build '$version' '$NODE_VERSION' '$NODE_SHA_DARWIN_ARM64' '$EXO_MACSIGN_SHA256' '$MAC_LOCK'" >&2 ||
     fail "the macOS build of $ref failed (log above)"
   log "built in $(((SECONDS - t0) / 60))m$(((SECONDS - t0) % 60))s; copying back"
   mkdir -p "$out"
@@ -240,6 +281,7 @@ mac_build() {
   else
     check_sig "$out/$stem.app.tar.gz.sig" "$(g show "$ref:app/src-tauri/tauri.conf.json")"
   fi
+  check_notarized "$out" "$stem"
   log "macOS build done in $(((SECONDS - t0) / 60))m$(((SECONDS - t0) % 60))s"
 }
 
@@ -304,6 +346,8 @@ preflight() {
   [ "$acct" = "$AWS_ACCOUNT" ] ||
     stop "AWS credentials are for account '${acct:-none}', not $AWS_ACCOUNT (AWS_PROFILE=${AWS_PROFILE:-unset}; aws sso login?)"
   [ -r "$KEY" ] && [ -r "$KEY.password" ] || stop "the updater key isn't readable at $KEY (+ .password)"
+  [ "$(sha256 "$ROOT/packaging/macos/exo-macsign" | cut -d' ' -f1)" = "$EXO_MACSIGN_SHA256" ] ||
+    stop "packaging/macos/exo-macsign isn't the pinned copy (EXO_MACSIGN_SHA256 in this script)"
   if [ -r "$KEY.pub" ] && [ "$(key_id "$(cat "$KEY.pub")")" != "$(key_id "$(jq -r .plugins.updater.pubkey "$ROOT/app/src-tauri/tauri.conf.json")")" ]; then
     stop "$KEY.pub isn't the updater pubkey in app/src-tauri/tauri.conf.json"
   fi
@@ -418,6 +462,7 @@ mac_half() {
   if ((ok)) && [ "$(cat "$WORK/mac/.built" 2>/dev/null)" = "$tag_sha" ]; then
     log "reusing the macOS build of $tag in $WORK/mac"
     check_sig "$WORK/mac/$app.sig" "$conf"
+    check_notarized "$WORK/mac" "${app%.app.tar.gz}"
     return 0
   fi
   rm -f "$WORK/mac/.built"
@@ -516,7 +561,9 @@ if ((!resume)); then
 fi
 if ((dry)); then
   plan "Roadrunner (.woodpecker/release.yaml) on $tag: signed $deb + .sig -> GitHub release \"Omega Star $version\""
-  plan "macOS on ${MAC_HOST:-this Mac}: downloads $tag from GitHub into a fresh dir, npm ci, tauri build --bundles app,dmg -> $WORK/mac"
+  plan "macOS on ${MAC_HOST:-this Mac}: downloads $tag from GitHub into a fresh dir, npm ci, tauri build --bundles app"
+  plan "  exo-macsign release: Developer ID sign + notarize + staple the app, then the DMG; updater .app.tar.gz from the stapled app + tauri signer sign -> $WORK/mac"
+  plan "  check here: codesign --verify, spctl (Notarized Developer ID), stapler validate on the app and the DMG"
   plan "wait for $deb on the release (up to ${WAIT_MIN}m), download it and its .sig, check both signatures' key id"
   [ -z "$notes_file" ] || plan "gh release edit $tag --notes-file $notes_file"
   plan "gh release upload $tag $dmg SHA256SUMS --clobber"

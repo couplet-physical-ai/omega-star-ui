@@ -35,13 +35,9 @@ cask "omega-star" do
   depends_on arch: :arm64
   depends_on macos: :monterey
 
+  # Developer ID signed, notarized and stapled (scripts/release.sh), so Gatekeeper opens it as
+  # downloaded: no quarantine workaround.
   app "Omega Star.app"
-
-  # Why: the bundle is ad-hoc signed (no Apple Developer ID, not notarized), so
-  # Gatekeeper refuses to launch it until the download quarantine flag is cleared.
-  postflight_steps do
-    run "/usr/bin/xattr", args: ["-cr", "{{appdir}}/Omega Star.app"]
-  end
 
   zap trash: [
     "~/Library/Application Support/com.exowatt.omegastar",

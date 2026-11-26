@@ -1,5 +1,43 @@
 # Signing the macOS app
 
+## Releases: Developer ID, notarized
+
+Every release (`scripts/release.sh`) is signed with **Developer ID Application: Exowatt Inc (XXXXXXXXXX)**,
+notarized by Apple and stapled, with no keychain anywhere: Tauri builds the `.app` unsigned for distribution
+(`signingIdentity "-"`), then [`exo-macsign`](https://github.com/Exowatt-Labs/exo-macsign) (rcodesign and a
+`.p12` file) signs it on the build Mac.
+
+- **Tool**: `packaging/macos/exo-macsign`, vendored from `Exowatt-Labs/exo-macsign@093d334`; `release.sh` pins its
+  sha256 (`EXO_MACSIGN_SHA256`) and the build Mac refuses any other copy. To update: copy the new script here and
+  bump the pin in the same commit.
+- **Credentials**: on the build Mac (`OMEGA_MAC_BUILD_HOST`, or this Mac), from `EXO_MACSIGN_*` in its environment
+  or `~/.config/exowatt-apple-signing/` (0700; the `.p12`, its password, the App Store Connect `.p8` key, issuer).
+  The build runs `exo-macsign doctor` first and stops if the Mac can't sign. Never in this repository.
+- **What happens** (`build.sh` inside `release.sh`): `tauri build --bundles app` (no Tauri DMG or updater
+  tarball); `exo-macsign release` signs the app inside-out with the hardened runtime and
+  [`entitlements.plist`](entitlements.plist) (camera and location, for the Commission page's QR scan), notarizes
+  and staples it, then makes the DMG from the stapled app and signs, notarizes and staples that too. The updater
+  `.app.tar.gz` is made from the stapled app and signed with the Tauri updater key (`tauri signer sign`)
+  afterwards. Any rejection fails the release (exit 3 rejected, 4 auth/network, 5 timeout).
+- **Checked**: on the build Mac (`exo-macsign verify --notarized`, also on the unpacked updater tarball) and again
+  on the copies back on the release laptop: `codesign --verify --deep --strict`, `spctl -a -t exec` =>
+  `source=Notarized Developer ID`, `stapler validate`, and `spctl -t open --context context:primary-signature` on
+  the DMG.
+
+Check a downloaded release:
+
+```sh
+spctl -a -vv -t exec "/Applications/Omega Star.app"      # source=Notarized Developer ID, origin=... (XXXXXXXXXX)
+xcrun stapler validate "/Applications/Omega Star.app"
+codesign -d -r- "/Applications/Omega Star.app"           # anchor apple generic ... leaf[subject.OU] = "XXXXXXXXXX"
+```
+
+The first Developer ID build replaces the ad-hoc release builds' `cdhash` requirement, so the keychain asks one
+last time per secret (**Always Allow**, as below); later releases keep the same requirement. The Homebrew cask no
+longer clears the quarantine flag.
+
+## CI builds: Omega Star's own certificate
+
 macOS files what a person allowed an app to do under the app's **designated requirement** (DR):
 each keychain item's access list (the `omegastarToken`, `bingoKey`, … secrets and saved
 passwords), and Full Disk Access, Automation and the other privacy grants. A build signed ad hoc
@@ -8,7 +46,7 @@ build looked like a different app, and the keychain asked "Omega Star wants to u
 confidential information stored in "Omega Star"" for each secret before the window opened. Deny
 (or a dismissed prompt) left the app signed out.
 
-So every build is signed with one self-signed certificate of Omega Star's own, and the DR stays the
+So every CI build is signed with one self-signed certificate of Omega Star's own, and the DR stays the
 same from build to build:
 
 ```
@@ -28,8 +66,8 @@ designated => identifier "com.exowatt.omegastar" and certificate root = H"bdd5dd
   ad-hoc builds had; no entitlements). `check` compares the built app's DR with
   `designated-requirement.txt` and runs `codesign --verify --deep --strict`; `cleanup` deletes the
   keychain. `.github/workflows/client.yml` runs all three; without the secrets it warns and signs ad
-  hoc as before. Releases (`scripts/release.sh`) are still ad hoc
-  signed; they should run the same steps with `OMEGA_SIGNING_REQUIRED=1`.
+  hoc as before. This is for CI builds only; releases are signed with Exowatt's Developer ID
+  ([below](#releases-developer-id-notarized)).
 
 Check an installed copy:
 
@@ -38,14 +76,14 @@ codesign -d -r- "/Applications/Omega Star.app"
 codesign --verify --deep --strict -R="$(cat packaging/macos/designated-requirement.txt)" "/Applications/Omega Star.app"
 ```
 
-## The first signed build
+### The first signed build
 
 Installing the first signed build over an ad-hoc one still changes the DR (cdhash → certificate),
 so the keychain asks one last time per secret: click **Always Allow**. From then on, builds signed
 with this certificate open without asking. If someone clicked Deny, the app shows signed out for
 that run (nothing is deleted); signing in again replaces the item with one the new build owns.
 
-## Adding the secrets
+### Adding the secrets
 
 ```sh
 cd ~/.config/omega-star-signing          # where the .p12 and its password were made (0700)
@@ -56,7 +94,7 @@ gh secret set OMEGA_SIGNING_P12_PASSWORD -R Exowatt-PhysicalAI/omega-star-ui < p
 Then keep the `.p12` and `p12-password` together offline (a password manager entry) and empty the
 folder.
 
-## Rotating the certificate
+### Rotating the certificate
 
 A new certificate is a new DR, so the build that switches costs one more Always Allow per secret.
 On a trusted machine, with openssl only:
