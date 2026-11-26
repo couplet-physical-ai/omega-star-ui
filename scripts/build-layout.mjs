@@ -1,6 +1,6 @@
 // Concatenates catalog/layout/<kind>.json into the committed catalog/layout.json
 // (omegastar-layout-base/1, CONTRACT §3.2). `--check` exits 1 when the committed file is stale.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,7 +70,8 @@ export function buildLayout() {
 /** The committed file with LF endings: a Windows checkout (core.autocrlf) has CRLF, which is not a stale layout. */
 const committed = () => (existsSync(OUT) ? readFileSync(OUT, "utf8").replace(/\r\n/g, "\n") : "");
 
-const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+// realpath both: a checkout under a symlink (macOS /tmp -> /private/tmp) made the release bump skip the rewrite (0.8.3).
+const isMain = !!process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]));
 if (isMain) {
   const text = buildLayout();
   if (process.argv.includes("--check")) {
