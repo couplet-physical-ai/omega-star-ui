@@ -161,37 +161,44 @@ struct Windows {
 
 impl SignInWindow for Windows {
     fn open(&self) -> Result<(), String> {
-        if let Some(w) = self.app.get_webview_window(SIGNIN_LABEL) {
-            let _ = w.unminimize();
-            let _ = w.show();
-            return w.set_focus().map_err(|e| e.to_string());
+        #[cfg(target_os = "android")]
+        {
+            return Err("The Bingo desktop sign-in window is not available on Android".into());
         }
-        let url: Url = format!("{BINGO_URL}/").parse().map_err(|e| format!("{e}"))?;
-        let script = signin_js(&key_name());
-        let w = WebviewWindowBuilder::new(&self.app, SIGNIN_LABEL, WebviewUrl::External(url))
-            .title("Sign in to Bingo")
-            .inner_size(480.0, 640.0)
-            .min_inner_size(380.0, 480.0)
-            .center()
-            .user_agent(SAFARI_UA)
-            .on_page_load(move |w, p| {
-                if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
-                    if let Err(e) = w.eval(&script) {
-                        tracing::warn!("account: the sign-in script: {e}");
+        #[cfg(not(target_os = "android"))]
+        {
+            if let Some(w) = self.app.get_webview_window(SIGNIN_LABEL) {
+                let _ = w.unminimize();
+                let _ = w.show();
+                return w.set_focus().map_err(|e| e.to_string());
+            }
+            let url: Url = format!("{BINGO_URL}/").parse().map_err(|e| format!("{e}"))?;
+            let script = signin_js(&key_name());
+            let w = WebviewWindowBuilder::new(&self.app, SIGNIN_LABEL, WebviewUrl::External(url))
+                .title("Sign in to Bingo")
+                .inner_size(480.0, 640.0)
+                .min_inner_size(380.0, 480.0)
+                .center()
+                .user_agent(SAFARI_UA)
+                .on_page_load(move |w, p| {
+                    if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
+                        if let Err(e) = w.eval(&script) {
+                            tracing::warn!("account: the sign-in script: {e}");
+                        }
+                    }
+                })
+                .build()
+                .map_err(|e| format!("couldn't open the sign-in window: {e}"))?;
+            let account = self.account.lock().unwrap().clone();
+            w.on_window_event(move |e| {
+                if matches!(e, WindowEvent::Destroyed) {
+                    if let Some(a) = account.upgrade() {
+                        a.sign_in_window_closed();
                     }
                 }
-            })
-            .build()
-            .map_err(|e| format!("couldn't open the sign-in window: {e}"))?;
-        let account = self.account.lock().unwrap().clone();
-        w.on_window_event(move |e| {
-            if matches!(e, WindowEvent::Destroyed) {
-                if let Some(a) = account.upgrade() {
-                    a.sign_in_window_closed();
-                }
-            }
-        });
-        Ok(())
+            });
+            Ok(())
+        }
     }
 
     fn close(&self) {
@@ -201,31 +208,39 @@ impl SignInWindow for Windows {
     }
 
     fn revoke_in_browser(&self, key_id: &str) {
-        if self.app.get_webview_window(SIGNOUT_LABEL).is_some() {
-            return;
+        #[cfg(target_os = "android")]
+        {
+            let _ = key_id;
+            tracing::warn!("account: automatic key revocation through the desktop sign-out window is unavailable on Android");
         }
-        let Ok(url) = format!("{BINGO_URL}/").parse::<Url>() else { return };
-        let script = revoke_js(key_id);
-        let built = WebviewWindowBuilder::new(&self.app, SIGNOUT_LABEL, WebviewUrl::External(url))
-            .title("Signing out of Bingo")
-            .visible(false)
-            .focused(false)
-            .inner_size(400.0, 300.0)
-            .user_agent(SAFARI_UA)
-            .on_page_load(move |w, p| {
-                if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
-                    let _ = w.eval(&script);
-                }
-            })
-            .build();
-        match built {
-            Ok(w) => {
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(12)).await;
-                    let _ = w.close();
-                });
+        #[cfg(not(target_os = "android"))]
+        {
+            if self.app.get_webview_window(SIGNOUT_LABEL).is_some() {
+                return;
             }
-            Err(e) => tracing::warn!("account: the sign-out window: {e}"),
+            let Ok(url) = format!("{BINGO_URL}/").parse::<Url>() else { return };
+            let script = revoke_js(key_id);
+            let built = WebviewWindowBuilder::new(&self.app, SIGNOUT_LABEL, WebviewUrl::External(url))
+                .title("Signing out of Bingo")
+                .visible(false)
+                .focused(false)
+                .inner_size(400.0, 300.0)
+                .user_agent(SAFARI_UA)
+                .on_page_load(move |w, p| {
+                    if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
+                        let _ = w.eval(&script);
+                    }
+                })
+                .build();
+            match built {
+                Ok(w) => {
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(12)).await;
+                        let _ = w.close();
+                    });
+                }
+                Err(e) => tracing::warn!("account: the sign-out window: {e}"),
+            }
         }
     }
 }

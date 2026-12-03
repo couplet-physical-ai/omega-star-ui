@@ -157,6 +157,7 @@ impl DataHost for OsHost {
     /// Back from the browser: bring the app forward (the tab says it can be closed).
     fn sign_in_ended(&self) {
         if let Some(main) = self.app.get_webview_window("main") {
+            #[cfg(not(target_os = "android"))]
             let _ = main.unminimize();
             let _ = main.set_focus();
         }

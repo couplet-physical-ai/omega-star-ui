@@ -32,11 +32,20 @@ mod omegastar;
 mod glass;
 mod plugins; // plugin bundles: plugins_sync and the omegaplugin:// scheme (crates/omega-data plugins)
 mod room_ws; // the y-websocket relay canvas_ws.rs and docs_ws.rs share
+#[cfg(not(target_os = "android"))]
 mod secrets;
 mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
+#[cfg(not(target_os = "android"))]
+mod updates;
+#[cfg(target_os = "android")]
+#[path = "updates_mobile.rs"]
 mod updates;
 mod vault; // saved logins: Settings › Passwords, the picker, omega_sign_in (crates/omega-vault)
+#[cfg(not(target_os = "android"))]
+mod webtabs;
+#[cfg(target_os = "android")]
+#[path = "webtabs_mobile.rs"]
 mod webtabs;
 
 use std::path::{Path, PathBuf};
@@ -325,7 +334,15 @@ fn secrets_store() -> Arc<dyn Secrets> {
         tracing::info!("secrets: in memory for this run (OMEGA_STAR_SECRETS=memory); the OS keychain isn't opened");
         return Arc::new(omega_core::settings::MemorySecrets::default());
     }
-    Arc::new(secrets::KeychainSecrets::open())
+    #[cfg(target_os = "android")]
+    {
+        tracing::warn!("secrets: Android has no keychain backend; values are kept in memory until Omega Star quits");
+        Arc::new(omega_core::settings::MemorySecrets::default())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Arc::new(secrets::KeychainSecrets::open())
+    }
 }
 
 fn secrets_in_memory(v: Option<&str>) -> bool {
@@ -417,10 +434,10 @@ pub fn run() {
     // First: a second launch (a clicked omegastar:// link) hands its URL over and exits.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| deep_link::focus_main(app)));
+    let builder = builder.plugin(tauri_plugin_deep_link::init()).plugin(tauri_plugin_dialog::init());
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()); // the signed feed (src/updates.rs)
     let app = builder
-        .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build()) // the signed feed (src/updates.rs)
         .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
         .plugin(vault::plugin()) // plugin:omega-vault|page_event + the watcher in web pages (src/vault.rs)
         .setup(move |app| {

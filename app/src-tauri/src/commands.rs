@@ -175,6 +175,7 @@ pub async fn webview_open(app: AppHandle, args: WebviewOpenArgs) -> Res<String> 
     }
     let label = label_for(url.as_str());
     if let Some(w) = app.get_webview_window(&label) {
+        #[cfg(not(target_os = "android"))]
         let _ = w.unminimize();
         let _ = w.show();
         w.set_focus().map_err(|e| e.to_string())?;
