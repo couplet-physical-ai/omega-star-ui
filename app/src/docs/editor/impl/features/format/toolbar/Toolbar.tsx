@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type 
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
 import { Baseline, Ellipsis, Link, Redo2, Undo2 } from "lucide-react";
+import { DictateButton } from "../../../../../../shell/dictation/DictateButton";
+import { isMobileApp } from "../../../../../../omega/platform";
 import { formatStorage } from "../extension";
 import { useFormat } from "../state";
 import { ColorPicker } from "../ui/ColorPicker";
@@ -21,7 +23,7 @@ const RENDER: Record<GroupId, ComponentType<GroupProps>> = {
   history: HistoryGroup, block: BlockGroup, marks: MarksGroup, color: ColorGroup, lists: ListsGroup, align: AlignGroup, link: LinkGroup, insert: InsertGroup,
 };
 
-const ITEMS = "[data-tb-item]:not(:disabled)";
+const ITEMS = "[data-tb-item]:not(:disabled), .dictate-button:not(:disabled)";
 
 function markToggles(): ToggleSpec[] {
   return MARK_BUTTONS.map((m) => ({ id: m.id, label: m.label, icon: m.icon, shortcut: m.shortcut, active: (f) => f.marks[m.id], run: m.run }));
@@ -97,7 +99,7 @@ export function Toolbar({ editor, slot }: { editor: Editor; slot: HTMLElement })
   const [menu, setMenu] = useState<MenuId | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
   const [rowEl, setRowEl] = useState<HTMLDivElement | null>(null);
-  const { hidden, measuring } = useOverflow(row);
+  const { hidden, measuring } = useOverflow(row, isMobileApp ? 48 : 0);
   const roving = useRoving(row);
   useEffect(() => {
     storage.focusToolbar = () => roving.focusAt(roving.current.current);
@@ -138,6 +140,11 @@ export function Toolbar({ editor, slot }: { editor: Editor; slot: HTMLElement })
         );
       })}
       {!measuring && hidden.size ? <MoreMenu p={p} hidden={hidden} /> : null}
+      <DictateButton
+        className="os-fmt-dictate"
+        label="document"
+        onText={(text) => editor.chain().focus().insertContent(text).run()}
+      />
       <TipLayer root={rowEl} />
     </div>
   );

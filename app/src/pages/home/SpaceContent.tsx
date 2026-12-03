@@ -3,9 +3,10 @@
 // Dashboard (open on R&D, which has no live numbers of its own). Signed out or empty, each part says so
 // plainly; nothing is filled in locally.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ChevronRight, FolderGit2, Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { isDesktop } from "../../omega";
+import { DictateButton } from "../../shell/dictation/DictateButton";
 import {
   useLookup, useTable, useWrite, uuidv7,
   type Milestone, type Person, type ProfileLink, type SpaceGoal, type SpaceProfile,
@@ -226,6 +227,7 @@ interface TextEditorProps {
 
 export function TextEditor({ value, label, placeholder, onSave, onCancel }: TextEditorProps) {
   const [draft, setDraft] = useState(value);
+  const area = useRef<HTMLTextAreaElement>(null);
   return (
     <form
       className="home-desc-edit"
@@ -235,6 +237,7 @@ export function TextEditor({ value, label, placeholder, onSave, onCancel }: Text
       }}
     >
       <textarea
+        ref={area}
         className="field"
         autoFocus
         rows={3}
@@ -248,6 +251,7 @@ export function TextEditor({ value, label, placeholder, onSave, onCancel }: Text
         }}
       />
       <div className="home-desc-actions">
+        <DictateButton targetRef={area} label={`dictation for ${label.toLowerCase()}`} />
         <button className="btn primary" type="submit">
           Save
         </button>

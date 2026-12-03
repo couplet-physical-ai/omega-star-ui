@@ -351,15 +351,67 @@ fn err(e: omega_data::ApiError) -> CmdError {
     e.into()
 }
 
+#[cfg(mobile)]
+fn auth_session_error(message: String) -> CmdError {
+    let code = if message == "cancelled" {
+        "cancelled"
+    } else {
+        "auth_session"
+    };
+    CmdError {
+        status: 0,
+        code: code.into(),
+        message,
+        hint: None,
+    }
+}
+
 #[tauri::command]
 pub async fn os_status(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
     Ok(os.status())
 }
 
-/// The browser sign-in; resolves when the browser comes back (5 minutes at most).
+/// The desktop browser sign-in; resolves when the loopback callback arrives.
+#[cfg(not(mobile))]
 #[tauri::command]
 pub async fn os_sign_in(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
     os.inner().clone().sign_in().await.map_err(err)
+}
+
+/// The mobile system-browser sign-in; PKCE state stays in Rust while the native session is open.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn os_sign_in(app: AppHandle, os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
+    let data = os.inner().clone();
+    let mut pending = data.begin_app_sign_in().await.map_err(err)?;
+    let callback = tokio::select! {
+        result = tauri_plugin_auth_session::authenticate(
+            app.clone(),
+            pending.authorize_url.clone(),
+            omega_data::auth::APP_REDIRECT_SCHEME.to_owned(),
+        ) => result.map_err(auth_session_error)?,
+        _ = pending.cancelled() => {
+            let _ = tauri_plugin_auth_session::cancel(app.clone()).await;
+            return Err(CmdError {
+                status: 0,
+                code: "cancelled".into(),
+                message: "the sign-in was cancelled".into(),
+                hint: None,
+            });
+        }
+        _ = tokio::time::sleep(omega_data::auth::SIGN_IN_TIMEOUT) => {
+            let _ = tauri_plugin_auth_session::cancel(app.clone()).await;
+            return Err(CmdError {
+                status: 0,
+                code: "auth_session".into(),
+                message: "the system sign-in session timed out".into(),
+                hint: None,
+            });
+        }
+    };
+    data.finish_app_sign_in(&callback.callback_url, pending)
+        .await
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -434,10 +486,20 @@ pub async fn os_sync_now(os: State<'_, Arc<OmegaData>>) -> Res<()> {
     Ok(())
 }
 
-/// Abort a pending browser sign-in: the loopback listener closes, `os_sign_in` rejects `cancelled`.
+/// Abort the pending desktop browser sign-in; the loopback listener closes and rejects `cancelled`.
+#[cfg(not(mobile))]
 #[tauri::command]
 pub async fn os_sign_in_cancel(os: State<'_, Arc<OmegaData>>) -> Res<()> {
     os.cancel_sign_in();
+    Ok(())
+}
+
+/// Abort the pending mobile sign-in and dismiss the native system authentication session.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn os_sign_in_cancel(app: AppHandle, os: State<'_, Arc<OmegaData>>) -> Res<()> {
+    os.cancel_sign_in();
+    let _ = tauri_plugin_auth_session::cancel(app).await;
     Ok(())
 }
 

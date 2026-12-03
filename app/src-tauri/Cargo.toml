@@ -47,6 +47,10 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 omega-update.workspace = true
 tauri-plugin-updater = "2"
 
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+tauri-plugin-auth-session = { path = "../../crates/tauri-plugin-auth-session" }
+tauri-plugin-phonon = { path = "../../crates/tauri-plugin-phonon" }
+
 # A second launch (a clicked link on Linux/Windows) hands its URL to the running app and exits.
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]

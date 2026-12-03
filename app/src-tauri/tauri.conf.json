@@ -51,7 +51,13 @@
     "iOS": { "developmentTeam": "XXXXXXXXXX" }
   },
   "plugins": {
-    "deep-link": { "desktop": { "schemes": ["omegastar"] } },
+    "deep-link": {
+      "desktop": { "schemes": ["omegastar"] },
+      "mobile": [
+        { "scheme": ["omegastar"] },
+        { "scheme": ["com.exowatt.omegastar"], "host": "oauth", "path": ["/callback"] }
+      ]
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ2RjM3NDVBOTZERDA2QjAKUldTd0J0MldXblR6MWk1VzlDMG9lem5YaWNPUEtDWThieEJabWNuWnlsKy8yMlF3Y3hicGlraGYK",
       "endpoints": [

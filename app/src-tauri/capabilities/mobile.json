@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "mobile",
+  "description": "Native sign-in and on-device dictation permissions for the mobile app.",
+  "windows": ["main"],
+  "platforms": ["iOS", "android"],
+  "permissions": [
+    "auth-session:allow-authenticate",
+    "phonon:default"
+  ]
+}

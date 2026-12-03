@@ -3,6 +3,11 @@
 
 /* Fixed toolbar */
 .os-tb.os-fmt-tb { box-sizing: border-box; width: 100%; padding: 0 var(--s-3); overflow: hidden; flex-wrap: nowrap; font-family: var(--font); }
+.os-fmt-dictate { flex: none; margin-left: auto; }
+.os-fmt-dictate .dictate-level { display: none; }
+.os-fmt-dictate .dictate-state, .os-fmt-dictate .dictate-error {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .os-fmt-group { flex: none; align-self: stretch; display: flex; align-items: center; gap: 2px; }
 .os-fmt-tb .os-ib svg, .os-fmt-bubble .os-ib svg { flex: none; }
 .os-ib.os-fmt-mb { gap: 2px; }

@@ -4,6 +4,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AlertCircle } from "lucide-react";
 import { keys } from "../../../../ui/human";
+import { DictateButton } from "../../../../shell/dictation/DictateButton";
 import { docs } from "../../../data/store";
 import type { Principal } from "../../../data/types";
 import { personId } from "../../../data/people";
@@ -225,6 +226,7 @@ export function Composer(p: ComposerProps) {
       {open && (
         <div className="cm-composer-actions">
           <span className="cm-hint">{keys("mod+enter")} to send</span>
+          <DictateButton targetRef={area} label="comment" disabled={busy} />
           <button type="button" className="btn ghost" onMouseDown={(e) => e.preventDefault()} onClick={cancel}>Cancel</button>
           <button type="button" className="btn primary" disabled={!text.trim() || busy} onMouseDown={(e) => e.preventDefault()} onClick={() => void send()}>
             {busy ? "Saving…" : p.submitLabel}

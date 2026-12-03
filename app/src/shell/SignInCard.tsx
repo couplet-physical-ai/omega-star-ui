@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { data, OsError, useOsStatus } from "../omega/data";
 import { hostOf } from "./osFormat";
-import { asset, isWebDeploy } from "../omega/platform";
+import { asset, isMobileApp, isWebDeploy } from "../omega/platform";
 import "./signin.css";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -94,7 +94,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omega Star", l
       {waiting ? (
         <div className="os-wait" role="status">
           <span className="os-spinner" aria-hidden />
-          <span>{isDesktop ? "Finish in your browser…" : "Signing in…"}</span>
+          <span>{isMobileApp ? "Waiting for Google…" : isDesktop ? "Finish in your browser…" : "Signing in…"}</span>
           <button type="button" className="btn ghost" onClick={cancel}>
             Cancel
           </button>
@@ -102,7 +102,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omega Star", l
       ) : (
         <button type="button" className="btn primary os-primary os-google" onClick={() => void signIn()}>
           <GoogleG />
-          Sign in with Google
+          {isMobileApp ? "Sign in with your Exowatt Google account" : "Sign in with Google"}
         </button>
       )}
       {extra}

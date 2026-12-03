@@ -439,6 +439,10 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init());
+    #[cfg(mobile)]
+    let builder = builder
+        .plugin(tauri_plugin_auth_session::init())
+        .plugin(tauri_plugin_phonon::init());
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()); // the signed feed (src/updates.rs)
     let app = builder

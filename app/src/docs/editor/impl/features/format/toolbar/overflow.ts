@@ -27,7 +27,7 @@ function contentWidth(el: HTMLElement): number {
 }
 
 /** The groups that do not fit in `row` (all of them are rendered once first, to measure). */
-export function useOverflow(row: RefObject<HTMLElement | null>): { hidden: Set<GroupId>; measuring: boolean } {
+export function useOverflow(row: RefObject<HTMLElement | null>, reserveWidth = 0): { hidden: Set<GroupId>; measuring: boolean } {
   const [widths, setWidths] = useState<Partial<Record<GroupId, number>> | null>(null);
   const [avail, setAvail] = useState(Number.POSITIVE_INFINITY);
   useLayoutEffect(() => {
@@ -47,6 +47,6 @@ export function useOverflow(row: RefObject<HTMLElement | null>): { hidden: Set<G
     ro.observe(el);
     return () => ro.disconnect();
   }, [row]);
-  const hidden = useMemo(() => hiddenGroups(widths, avail), [widths, avail]);
+  const hidden = useMemo(() => hiddenGroups(widths, avail - reserveWidth), [widths, avail, reserveWidth]);
   return { hidden, measuring: widths === null };
 }

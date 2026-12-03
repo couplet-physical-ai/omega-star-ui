@@ -59,6 +59,12 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 1.0.0
         CFBundleVersion: "1.0.0"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.exowatt.omegastar
+            CFBundleURLSchemes: [omegastar, com.exowatt.omegastar]
+        NSCameraUsageDescription: Omega Star uses the camera to read the QR label on a P3 when you commission it.
+        NSMicrophoneUsageDescription: Omega Star uses the microphone for on-device dictation; audio never leaves your phone.
+        NSLocationWhenInUseUsageDescription: Omega Star records where a P3 was scanned when you commission it.
     entitlements:
       path: omega-star_iOS/omega-star_iOS.entitlements
     scheme:

@@ -6,6 +6,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, Puzzle, Sparkles, Square, SquarePen, TriangleAlert, X } from "lucide-react";
+import { DictateButton } from "../dictation/DictateButton";
 import type { ShellContext } from "../extensions";
 import { activeTab } from "../session";
 import { TabGlyph } from "../Favicon";
@@ -411,7 +412,13 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
         </div>
       )}
 
-      <div className={`ag-composer ${ready ? "" : "off"}`} onClick={() => input.current?.focus()}>
+      <div
+        className={`ag-composer ${ready ? "" : "off"}`}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest(".dictate-control")) return;
+          input.current?.focus();
+        }}
+      >
         <textarea
           ref={input}
           rows={1}
@@ -441,6 +448,7 @@ export function AgentPane({ ctx, onClose }: { ctx: ShellContext; onClose(): void
               <span>{tab.title || "This page"}</span>
             </button>
           )}
+          <DictateButton targetRef={input} label="message" disabled={!ready} />
           <span className="ag-spacer" />
           {busy ? (
             <button type="button" className="ag-send stop" aria-label="Stop" title="Stop" onClick={(e) => (e.stopPropagation(), void agentApi.stop())}>
