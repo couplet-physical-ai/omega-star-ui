@@ -227,9 +227,9 @@ async function addTester(groupId, email, firstName, lastName) {
   if (!member) throw new Error(`Tester ${email} did not appear in beta group after add`);
   return member;
 }
-async function inviteTester(tester) {
-  let current = (await api('GET', `/v1/betaTesters/${tester.id}`)).data;
-  if (current.attributes.state && current.attributes.state !== 'NOT_INVITED') return current;
+async function inviteTester(groupId, tester) {
+  let current = (await testers(groupId)).find((item) => item.id === tester.id);
+  if (current?.attributes.state && current.attributes.state !== 'NOT_INVITED') return current;
   try {
     await api('POST', '/v1/betaTesterInvitations', {
       data: {
@@ -241,8 +241,8 @@ async function inviteTester(tester) {
     if (error.status !== 409) throw error;
   }
   for (let attempt = 0; attempt < 60; attempt++) {
-    current = (await api('GET', `/v1/betaTesters/${tester.id}`)).data;
-    if (current.attributes.state && current.attributes.state !== 'NOT_INVITED') return current;
+    current = (await testers(groupId)).find((item) => item.id === tester.id);
+    if (current?.attributes.state && current.attributes.state !== 'NOT_INVITED') return current;
     await sleep(5000);
   }
   throw new Error('Beta tester invitation state did not update within five minutes');
@@ -342,7 +342,7 @@ async function setupTestFlight(version, buildNumber, contactFile) {
   }
   internalMember = (await testers(internalGroup.id)).find((item) => item.attributes.email?.toLowerCase() === 'farce@exowatt.com');
   if (!internalMember) throw new Error('Internal beta tester membership did not verify');
-  internalMember = await inviteTester(internalMember);
+  internalMember = await inviteTester(internalGroup.id, internalMember);
   await addTester(externalGroup.id, 'farceriv@gmail.com', 'Felipe', 'Arce');
   await attachBuild(internalGroup, buildId);
   const reviewDetailId = await upsertBetaAppReviewDetail(contactFile);
