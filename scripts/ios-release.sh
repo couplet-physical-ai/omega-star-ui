@@ -244,7 +244,22 @@ export PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
 export DEVELOPMENT_TEAM=XXXXXXXXXX
 export CI=true
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-export PATH="$DEVELOPER_DIR/usr/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
+BUILD_BIN="$WORK/bin"
+mkdir -m 700 "$BUILD_BIN"
+cat > "$BUILD_BIN/xcodebuild" <<'XCODEBUILD_SHIM'
+#!/bin/bash
+set -euo pipefail
+needs_signing=0
+for argument in "$@"; do
+  case "$argument" in build|archive) needs_signing=1 ;; esac
+done
+if [[ "$needs_signing" == 1 ]]; then
+  exec "$DEVELOPER_DIR/usr/bin/xcodebuild" "$@" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
+fi
+exec "$DEVELOPER_DIR/usr/bin/xcodebuild" "$@"
+XCODEBUILD_SHIM
+chmod 700 "$BUILD_BIN/xcodebuild"
+export PATH="$BUILD_BIN:$DEVELOPER_DIR/usr/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
 timeout 30 xcodebuild -version
 timeout 30 xcrun --sdk iphoneos --show-sdk-path >/dev/null
 mkdir -p "$CARGO_TARGET_DIR"
