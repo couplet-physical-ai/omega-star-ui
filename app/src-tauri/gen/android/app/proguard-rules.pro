@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Tauri's JNI bridge calls this getter reflectively; R8 cannot see that call.
+-keepclassmembers class com.exowatt.omegastar.TauriActivity {
+    public app.tauri.plugin.PluginManager getPluginManager();
+}

@@ -1,0 +1,18 @@
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Sign in with Google"
+- assertVisible: "Explore a demo workspace"
+- takeScreenshot: "evidence-sign-in"
+- tapOn: "Sign in with Google"
+- assertVisible: "Continue"
+- takeScreenshot: "evidence-auth-confirmation"
+- tapOn: "Continue"
+- waitForAnimationToEnd
+- waitForAnimationToEnd
+- takeScreenshot: "evidence-auth-session-google"
+- tapOn:
+    point: "8%,10%"
+- waitForAnimationToEnd
+- assertVisible: "Explore a demo workspace"

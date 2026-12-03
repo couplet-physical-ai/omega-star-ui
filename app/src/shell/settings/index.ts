@@ -32,7 +32,8 @@ registerSettingsSection({
   blurb: "Your changes to spaces, pages and sections, and the layouts that apply to you.",
   keywords: ["layout", "customize", "customise", "arrange", "reorder", "hide", "show", "sidebar", "nav", "sections", "overlay", "reset"],
 });
-registerSettingsSection({
+// The phone app has no keyboard shortcuts to list.
+if (!isMobileApp) registerSettingsSection({
   id: "keyboard", aliases: ["shortcuts"], title: "Keyboard", group: "General", order: 20, icon: Keyboard, component: KeyboardSection,
   blurb: "Every keyboard shortcut.",
   keywords: ["shortcuts", "keys", "hotkeys", "bindings", "copy link"],

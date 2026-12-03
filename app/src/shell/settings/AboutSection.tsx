@@ -2,7 +2,7 @@
 // look for help, and, in a browser only, where its links open and starting over.
 
 import { omega } from "../../omega";
-import { asset, isWebDeploy } from "../../omega/platform";
+import { asset, isMobileApp, isWebDeploy } from "../../omega/platform";
 import { useUpdates } from "../updates/state";
 import { useState } from "react";
 import { ConfirmDialog, keys as shortcut } from "../../ui/human";
@@ -52,11 +52,13 @@ export function AboutSection() {
             </button>
           </Line>
         )}
-        <Line title="Keyboard shortcuts" sub={`Every shortcut, and ${shortcut("mod+k")} to find any command`}>
-          <button type="button" className="btn ghost" onClick={() => openSection("keyboard")}>
-            Show
-          </button>
-        </Line>
+        {!isMobileApp && (
+          <Line title="Keyboard shortcuts" sub={`Every shortcut, and ${shortcut("mod+k")} to find any command`}>
+            <button type="button" className="btn ghost" onClick={() => openSection("keyboard")}>
+              Show
+            </button>
+          </Line>
+        )}
         <Line title="Source and issues" sub="github.com/Exowatt-PhysicalAI/omega-star">
           <a className="btn ghost" href="https://github.com/Exowatt-PhysicalAI/omega-star" target="_blank" rel="noreferrer">
             Open
