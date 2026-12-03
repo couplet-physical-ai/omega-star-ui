@@ -7,12 +7,14 @@ import { isWebDeploy } from "../../omega/platform";
 import { glassSupported, previewAppearance, setAppearance, SIDEBAR_MAX, SIDEBAR_MIN, useAppearance } from "../appearance";
 import { Card, Line, Seg, Slider, Switch } from "./Card";
 import { RecentLine } from "./RecentLine";
+import { useNarrow } from "../narrow";
 
 const pct = (v: number) => `${v}%`;
 const toneLabel = (v: number) => (v === 0 ? "Normal" : `${v < 0 ? "−" : "+"}${Math.abs(v)}`);
 const tintLabel = (v: number) => (v === 0 ? "None" : v === 50 ? "Default" : `${v}%`);
 
 export function LookSection() {
+  const narrow = useNarrow(); // the phone drawer has no edge to drag: no sidebar width
   const look = useAppearance();
   const canGlass = glassSupported();
   const glassOn = canGlass && look.glass;
@@ -33,7 +35,7 @@ export function LookSection() {
         <Line title="Style" sub={look.chrome === "galaxy" ? "Dark, with a starfield, in the light theme too" : "Calm, in each space's colour"}>
           <Seg label="Sidebar" value={look.chrome} options={[["space", "Tinted"], ["galaxy", "Galaxy"]]} onChange={(chrome) => setAppearance({ chrome })} />
         </Line>
-        <Line title="Width" sub="Or drag its edge; double-click to reset" labelFor="set-side-w">
+        {!narrow && <Line title="Width" sub="Or drag its edge; double-click to reset" labelFor="set-side-w">
           <Slider
             id="set-side-w"
             label="Sidebar width"
@@ -45,7 +47,7 @@ export function LookSection() {
             onInput={(sidebarWidth) => previewAppearance({ sidebarWidth })}
             onCommit={(sidebarWidth) => setAppearance({ sidebarWidth })}
           />
-        </Line>
+        </Line>}
         <RecentLine />
       </Card>
 

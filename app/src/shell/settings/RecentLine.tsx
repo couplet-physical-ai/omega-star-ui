@@ -9,6 +9,9 @@ import { Line } from "./Card";
 
 const LABEL: Record<ArchiveAfter, string> = { "12h": "12 hours", "24h": "24 hours", "48h": "48 hours", "7d": "7 days", never: "Never" };
 
+/** A touch screen (no keyboard to name shortcuts on). */
+const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 export function RecentLine() {
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => {
@@ -22,7 +25,7 @@ export function RecentLine() {
   }, []);
   const value = settings?.tabs.archiveAfter ?? "24h";
   return (
-    <Line title="Clear Recent after" labelFor="tabs-archive" sub={`Unvisited records drop off; ${shownKeys("mod+shift+t")} brings one back`}>
+    <Line title="Clear Recent after" labelFor="tabs-archive" sub={coarse() ? "Unvisited records drop off" : `Unvisited records drop off; ${shownKeys("mod+shift+t")} brings one back`}>
       <select
         id="tabs-archive"
         className="field"
