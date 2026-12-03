@@ -200,6 +200,20 @@
 			path = Externals;
 			sourceTree = "<group>";
 		};
+		"TEMP_955545CE-DDC0-4094-B0DC-76FC602538DF" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_CAA7CC01-70B5-4DC5-8AAA-7B9E7CCDD61F" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -230,7 +244,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					FBFF909B10A73FBA9410E9C9 = {
 						DevelopmentTeam = XXXXXXXXXX;
@@ -434,7 +448,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "omega-star_iOS/omega-star_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "XXXXXXXXXX";
+				DEVELOPMENT_TEAM = XXXXXXXXXX;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -451,7 +465,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.exowatt.omegastar;
 				PRODUCT_NAME = "Omega Star";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1";
+				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = arm64;
 			};
 			name = debug;
@@ -466,7 +480,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "omega-star_iOS/omega-star_iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "XXXXXXXXXX";
+				DEVELOPMENT_TEAM = XXXXXXXXXX;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -483,7 +497,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.exowatt.omegastar;
 				PRODUCT_NAME = "Omega Star";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1";
+				TARGETED_DEVICE_FAMILY = 1;
 				VALID_ARCHS = arm64;
 			};
 			name = release;
