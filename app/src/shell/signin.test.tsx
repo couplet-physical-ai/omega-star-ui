@@ -11,6 +11,12 @@ import { clock, initials } from "./osFormat";
 import { setDocsOwner } from "./docsHost";
 import { DEMO_STORAGE_KEY } from "../demo/mode";
 
+const platformState = vi.hoisted(() => ({ mobile: false }));
+vi.mock("../omega/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../omega/platform")>();
+  return { ...actual, get isMobileApp() { return platformState.mobile; } };
+});
+
 let fake: FakeData;
 const page = <div data-testid="page">page body</div>;
 const withData = { seq: 7, entities: { parts: [{ id: "a" }] } };
@@ -23,6 +29,7 @@ function setup(status = signedInStatus({ seq: 7 }), m: OsMirror = withData) {
 beforeEach(() => {
   mirror.dispose();
   localStorage.clear();
+  platformState.mobile = false;
 });
 afterEach(() => {
   cleanup();
@@ -71,6 +78,15 @@ describe("SignInGate", () => {
     expect(screen.queryByLabelText("API key")).toBeNull();
     expect(screen.queryByText(/Continue without data/)).toBeNull();
     expect(screen.queryByTestId("page")).toBeNull();
+  });
+
+  it("on mobile, gives one short account instruction and a distinct Google button", async () => {
+    platformState.mobile = true;
+    setup({ ...SIGNED_OUT });
+    render(<SignInGate>{page}</SignInGate>);
+    expect(await screen.findByText("Use your @exowatt.com account.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
+    expect(screen.queryByText("Sign in with your Exowatt Google account.")).toBeNull();
   });
 
   it("signed in with an empty mirror: nothing for 120 ms, then the skeleton, then the page", async () => {
