@@ -36,13 +36,16 @@ async fn mobile_client_registration_is_separate_from_desktop_loopback() {
     let flow = d.begin_app_sign_in().await.unwrap();
     let authorize = url::Url::parse(&flow.authorize_url).unwrap();
     let query: std::collections::HashMap<_, _> = authorize.query_pairs().into_owned().collect();
-    assert_eq!(query["redirect_uri"], "omegastar://oauth/callback");
+    assert_eq!(
+        query["redirect_uri"],
+        "com.exowatt.omegastar://oauth/callback"
+    );
     assert_eq!(query["client_id"], "client-0");
     assert_eq!(
         mock.registered_redirects("client-0"),
         vec![
             "http://127.0.0.1/callback".to_owned(),
-            "omegastar://oauth/callback".to_owned(),
+            "com.exowatt.omegastar://oauth/callback".to_owned(),
         ]
     );
     assert!(host.saved.lock().unwrap().client_id.is_none());

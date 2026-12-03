@@ -23,7 +23,8 @@ use crate::api::{Api, ApiError};
 
 pub const REDIRECT_REGISTERED: &str = "http://127.0.0.1/callback";
 /// Private-use redirect handled by the mobile app's deep-link registration.
-pub const APP_REDIRECT_REGISTERED: &str = "omegastar://oauth/callback";
+pub const APP_REDIRECT_SCHEME: &str = "com.exowatt.omegastar";
+pub const APP_REDIRECT_REGISTERED: &str = "com.exowatt.omegastar://oauth/callback";
 pub const APP_REDIRECT_URIS: [&str; 2] = [REDIRECT_REGISTERED, APP_REDIRECT_REGISTERED];
 pub const SCOPE: &str = "omegastar";
 /// How long a browser sign-in may take before it gives up.
@@ -198,7 +199,7 @@ pub fn begin_app_flow(
         .map_err(|_| ApiError::invalid("the mobile OAuth redirect isn't a URL"))?;
     if !is_app_redirect(redirect, &parsed) || parsed.query().is_some() {
         return Err(ApiError::invalid(
-            "the mobile OAuth redirect must be omegastar://oauth/callback",
+            "the mobile OAuth redirect must be com.exowatt.omegastar://oauth/callback",
         ));
     }
     let pkce = Pkce::new();
@@ -216,9 +217,9 @@ pub fn begin_app_flow(
 
 fn is_app_redirect(raw: &str, url: &url::Url) -> bool {
     let authority = raw
-        .strip_prefix("omegastar://")
+        .strip_prefix("com.exowatt.omegastar://")
         .and_then(|rest| rest.split('/').next());
-    url.scheme() == "omegastar"
+    url.scheme() == APP_REDIRECT_SCHEME
         && url.host_str() == Some("oauth")
         && authority == Some("oauth")
         && url.path() == "/callback"
@@ -625,7 +626,7 @@ mod tests {
     #[test]
     fn app_callback_rejects_a_state_mismatch() {
         let error = app_callback_code(
-            "omegastar://oauth/callback?code=secret-code&state=wrong",
+            "com.exowatt.omegastar://oauth/callback?code=secret-code&state=wrong",
             "expected",
         )
         .unwrap_err();
@@ -636,7 +637,7 @@ mod tests {
     #[test]
     fn app_callback_handles_access_denied_without_exposing_a_code() {
         let error = app_callback_code(
-            "omegastar://oauth/callback?error=access_denied&error_description=private-description&state=s",
+            "com.exowatt.omegastar://oauth/callback?error=access_denied&error_description=private-description&state=s",
             "s",
         )
         .unwrap_err();
@@ -650,12 +651,14 @@ mod tests {
             APP_REDIRECT_URIS,
             [REDIRECT_REGISTERED, APP_REDIRECT_REGISTERED]
         );
+        assert_ne!(APP_REDIRECT_SCHEME, "omegastar");
         let valid = url::Url::parse(APP_REDIRECT_REGISTERED).unwrap();
         assert!(is_app_redirect(APP_REDIRECT_REGISTERED, &valid));
         for wrong in [
-            "omegastar://oauth/not-callback",
-            "omegastar://other/callback",
-            "omegastar://@oauth/callback",
+            "com.exowatt.omegastar://oauth/not-callback",
+            "com.exowatt.omegastar://other/callback",
+            "com.exowatt.omegastar://@oauth/callback",
+            "omegastar://oauth/callback",
             "com.exowatt.omegastar:/oauth/callback",
         ] {
             let url = url::Url::parse(wrong).unwrap();
@@ -668,7 +671,7 @@ mod tests {
                 registration_endpoint: None,
             },
             "cid",
-            "omegastar://oauth/not-callback",
+            "com.exowatt.omegastar://oauth/not-callback",
         )
         .is_err());
     }

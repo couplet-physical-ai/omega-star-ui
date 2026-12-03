@@ -141,7 +141,13 @@ impl Mock {
     }
 
     pub fn registered_redirects(&self, client_id: &str) -> Vec<String> {
-        self.db.lock().unwrap().redirects.get(client_id).cloned().unwrap_or_default()
+        self.db
+            .lock()
+            .unwrap()
+            .redirects
+            .get(client_id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn failing(&self) -> bool {
@@ -212,7 +218,10 @@ async fn register(State(m): State<Arc<Mock>>, Json(body): Json<Value>) -> Respon
     assert!(
         body["redirect_uris"] == json!(["http://127.0.0.1/callback"])
             || body["redirect_uris"]
-                == json!(["http://127.0.0.1/callback", "omegastar://oauth/callback"]),
+                == json!([
+                    "http://127.0.0.1/callback",
+                    "com.exowatt.omegastar://oauth/callback"
+                ]),
         "unexpected redirect registrations: {}",
         body["redirect_uris"]
     );
