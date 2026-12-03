@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import type { PageRef } from "../../../../omega";
 import { Menu } from "../../../../shell/Menus";
+import { isNarrowNow } from "../../../../shell/narrow";
 import { useMe, useTree } from "../../../data/hooks";
 import { ancestorsOf, visibleRows, type Row, type TreeIndex } from "../../../data/tree";
 import type { SpaceTree } from "../../../data/types";
@@ -164,6 +165,8 @@ function Tree(p: TreeProps) {
     setFocusId(id);
     if (!isPlainClick(e)) return;
     e.preventDefault();
+    // In the phone drawer a page with sub-pages also opens in place, so you can keep drilling down.
+    if (isNarrowNow() && rows.some((r) => r.node.id === id && r.hasChildren) && !exp.open.has(id)) exp.expand([id]);
     open(id);
   }
 

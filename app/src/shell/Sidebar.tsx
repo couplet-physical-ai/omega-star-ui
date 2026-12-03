@@ -4,7 +4,7 @@
 // (./nav.ts: catalog/spaces.json plus the org's and your overlays; hidden ones are left out except
 // while customizing). Under the hood every row is a tab (agents and MCP depend on that); the words
 // never say so.
-import { lazy, memo, Suspense, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { lazy, memo, Suspense, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type TouchEvent } from "react";
 import { MoreHorizontal, PanelLeft, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { keys as shortcut } from "../ui/human";
@@ -296,6 +296,35 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       menu: (id, ev) => session.tabsById[id] && onRowMenu?.(session.tabsById[id], ev, true),
     });
 
+  // The drawer stays up while you drill down: a row with children (a space, a Docs page with sub-pages) opens
+  // its children in place; a leaf (a page, a record, a Docs view) takes you there and closes the drawer.
+  // The scrim, the close button, Escape and a swipe close it too. Row buttons (…, ×, ›) never close it.
+  const onDrawerClick = (e: MouseEvent<HTMLElement>) => {
+    if (!drawer) return;
+    const t = e.target as Element;
+    if (!nav.current?.contains(t)) return; // a menu or dialog portalled out of the drawer
+    if (t.closest(".row-more, .tx, .pt-chev, .pt-add, .pt-new, .docs-sec-add, .docs-sec-toggle, input, textarea, [contenteditable]")) return;
+    const row = t.closest(".tab, .pt-row, .space-row");
+    if (!row || row.hasAttribute("aria-expanded")) return;
+    onCloseDrawer?.();
+  };
+
+  // A swipe toward the edge (left, mostly sideways) closes the drawer.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: TouchEvent<HTMLElement>) => {
+    const p = e.touches[0];
+    swipe.current = e.touches.length === 1 && p ? { x: p.clientX, y: p.clientY } : null;
+  };
+  const onTouchEnd = (e: TouchEvent<HTMLElement>) => {
+    const s0 = swipe.current;
+    const p = e.changedTouches[0];
+    swipe.current = null;
+    if (!s0 || !p) return;
+    const dx = p.clientX - s0.x;
+    const dy = p.clientY - s0.y;
+    if (dx < -60 && Math.abs(dx) > 1.5 * Math.abs(dy)) onCloseDrawer?.();
+  };
+
   const own = hasOwnWindowControls();
   // While Admin is in front, no page row is lit.
   const admin = useAdminShown();
@@ -310,6 +339,9 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
       aria-modal={drawer || undefined}
       aria-label="Omega Star"
       style={{ ["--space-c" as string]: SWATCH[sp.color] }}
+      onClick={drawer ? onDrawerClick : undefined}
+      onTouchStart={drawer ? onTouchStart : undefined}
+      onTouchEnd={drawer ? onTouchEnd : undefined}
     >
       <div className={`side-top${isMac && !drawer ? " mac" : ""}${own && !drawer ? " own-controls" : ""}`} data-tauri-drag-region="deep">
         <span className="side-id" data-tauri-drag-region="deep">
