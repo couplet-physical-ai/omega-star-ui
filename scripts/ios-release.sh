@@ -30,7 +30,7 @@ if [[ -n "$STATUS_JOB" ]]; then
   [[ "$MINI_HOME" == /* && "$MINI_HOME" != *' '* ]] || { echo 'Could not resolve the HOME mini account directory.' >&2; exit 1; }
   REMOTE_PARENT="$MINI_HOME/farm/omega-star-mobile/release"
   REMOTE_OUT="$REMOTE_PARENT/out"
-  timeout 30 ssh -n -T -o BatchMode=yes -o ConnectTimeout=10 "$HOST" /bin/bash -s -- "$REMOTE_PARENT" "$REMOTE_OUT" "$STATUS_JOB" <<'REMOTE_STATUS'
+  timeout 30 ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$HOST" /bin/bash -s -- "$REMOTE_PARENT" "$REMOTE_OUT" "$STATUS_JOB" <<'REMOTE_STATUS'
 set -euo pipefail
 PARENT="$1"; OUT="$2"; JOB="$3"
 LOG="$OUT/build-$JOB.log"
@@ -414,7 +414,7 @@ timeout 45 scp -p -q -o BatchMode=yes -o ConnectTimeout=10 "$REMOTE_SCRIPT_LOCAL
 timeout 45 ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "chmod 700 \"$REMOTE_RUNNER\""
 
 if [[ "$BACKGROUND" == 1 ]]; then
-  timeout 45 ssh -n -T -o BatchMode=yes -o ConnectTimeout=10 "$HOST" /bin/bash -s -- "$REMOTE_PARENT" "$REMOTE_RUNNER" "$BRANCH" "$VERSION" "${BUILD_NUMBER:-auto}" "$BASELINE" "$NONCE" "$REMOTE_WORK" "$REMOTE_OUT" "$REMOTE_CONTACT" "$REMOTE_LOG" "$REMOTE_STATUS" "$REMOTE_PID" <<'REMOTE_LAUNCH'
+  timeout 45 ssh -T -o BatchMode=yes -o ConnectTimeout=10 "$HOST" /bin/bash -s -- "$REMOTE_PARENT" "$REMOTE_RUNNER" "$BRANCH" "$VERSION" "${BUILD_NUMBER:-auto}" "$BASELINE" "$NONCE" "$REMOTE_WORK" "$REMOTE_OUT" "$REMOTE_CONTACT" "$REMOTE_LOG" "$REMOTE_STATUS" "$REMOTE_PID" <<'REMOTE_LAUNCH'
 set -euo pipefail
 PARENT="$1"; RUNNER="$2"; BRANCH="$3"; VERSION="$4"; REQUESTED_BUILD="$5"; BASELINE="$6"; NONCE="$7"; WORK="$8"; OUT="$9"; CONTACT="${10}"; LOG="${11}"; STATUS="${12}"; PIDFILE="${13}"
 [[ "$RUNNER" == "$PARENT/runner-$NONCE.sh" && "$WORK" == "$PARENT/work-$NONCE" && "$OUT" == "$PARENT/out" && "$CONTACT" == "$PARENT/.review-contact-$NONCE.json" ]] || { echo 'Unexpected release job paths.' >&2; exit 2; }
