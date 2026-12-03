@@ -134,6 +134,31 @@ done
 ASC_ISSUER="$(tr -d '\n' < "$ASC_ISSUER_FILE")"
 [[ "$ASC_ISSUER" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo 'App Store Connect issuer-id file is malformed.' >&2; exit 1; }
 
+# Validate the original P12, its paired PEM key/certificate, and the App Store profile before
+# making any ASC changes or creating/importing a signing identity.
+CERT_SHA1="$(openssl x509 -in "$CERT" -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
+P12_CERT_SHA1="$(openssl pkcs12 -in "$P12" -passin "file:$P12_PASSWORD_FILE" -clcerts -nokeys 2>/dev/null | openssl x509 -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
+P12_PUBLIC="$(openssl pkcs12 -in "$P12" -passin "file:$P12_PASSWORD_FILE" -nocerts -nodes 2>/dev/null | openssl pkey -pubout 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')"
+PEM_PUBLIC="$(openssl pkey -in "$SIGNING_DIR/dist/distribution.key.pem" -pubout 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')"
+CERT_PUBLIC="$(openssl x509 -in "$CERT" -pubkey -noout | openssl dgst -sha256 | awk '{print $NF}')"
+[[ -n "$CERT_SHA1" && "$P12_CERT_SHA1" == "$CERT_SHA1" && "$P12_PUBLIC" == "$PEM_PUBLIC" && "$PEM_PUBLIC" == "$CERT_PUBLIC" ]] || { echo 'The supplied distribution p12, certificate and private key do not match.' >&2; exit 1; }
+PROFILE_DECODED="$WORK/profile.plist"
+security cms -D -i "$PROFILE_SOURCE" > "$PROFILE_DECODED"
+TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_DECODED")"
+APP_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$PROFILE_DECODED")"
+PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_DECODED")"
+PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_DECODED")"
+[[ "$TEAM" == XXXXXXXXXX && "$APP_IDENTIFIER" == XXXXXXXXXX.com.exowatt.omegastar && "$PROFILE_NAME" == 'Omega Star iOS App Store' && "$PROFILE_UUID" =~ ^[A-F0-9-]{36}$ ]] || { echo 'App Store provisioning profile does not match this app and team.' >&2; exit 1; }
+PROFILE_HAS_CERT="$(python3 - "$PROFILE_DECODED" "$CERT_SHA1" <<'PY'
+import hashlib, plistlib, sys
+with open(sys.argv[1], 'rb') as stream:
+    profile = plistlib.load(stream)
+expected = sys.argv[2].upper()
+print('yes' if any(hashlib.sha1(cert).hexdigest().upper() == expected for cert in profile.get('DeveloperCertificates', [])) else 'no')
+PY
+)"
+[[ "$PROFILE_HAS_CERT" == yes ]] || { echo 'Distribution certificate is not included in the App Store provisioning profile.' >&2; exit 1; }
+
 # Align the existing draft App Store version, then select/verify a unique monotonic build id.
 node "$REPO/scripts/ios-asc.mjs" align-version "$VERSION"
 if [[ "$REQUESTED_BUILD" == auto ]]; then
@@ -157,35 +182,45 @@ security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 security set-keychain-settings -lut 3600 "$KEYCHAIN"
 security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 security list-keychains -d user -s "$KEYCHAIN" "${ORIGINAL_KEYCHAINS[@]}"
-P12_PASSWORD="$(cat "$P12_PASSWORD_FILE")"
-security import "$P12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+# macOS Keychain rejects the supplied AES PKCS#12 encoding. The source P12 is validated above
+# against its companion PEM certificate/key, then rewrapped with Apple's public WWDR G3
+# intermediate in legacy format so codesign can build the trust chain. All copies are temporary.
+WWDR_DER="$WORK/AppleWWDRCAG3.cer"
+WWDR_PEM="$WORK/AppleWWDRCAG3.pem"
+ROOT_BUNDLE="$WORK/apple-root-certs.pem"
+ROOT_PEM="$WORK/apple-root-ca.pem"
+timeout 60 curl -fsSL --connect-timeout 10 --max-time 30 -o "$WWDR_DER" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+openssl x509 -inform DER -in "$WWDR_DER" -out "$WWDR_PEM"
+WWDR_SUBJECT="$(openssl x509 -in "$WWDR_PEM" -noout -subject -nameopt RFC2253)"
+WWDR_ISSUER="$(openssl x509 -in "$WWDR_PEM" -noout -issuer -nameopt RFC2253)"
+[[ "$WWDR_SUBJECT" == *'CN=Apple Worldwide Developer Relations Certification Authority'* && "$WWDR_SUBJECT" == *'OU=G3'* && "$WWDR_ISSUER" == *'CN=Apple Root CA'* ]] || { echo 'Downloaded certificate is not Apple WWDR G3 intermediate.' >&2; exit 1; }
+security find-certificate -a -c 'Apple Root CA' -p /System/Library/Keychains/SystemRootCertificates.keychain > "$ROOT_BUNDLE"
+python3 - "$ROOT_BUNDLE" "$ROOT_PEM" <<'PY'
+import pathlib, re, subprocess, sys
+bundle, output = map(pathlib.Path, sys.argv[1:])
+for block in re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', bundle.read_text(), re.S):
+    candidate = output.with_suffix('.candidate.pem')
+    candidate.write_text(block + '\n')
+    subject = subprocess.check_output(['openssl', 'x509', '-in', str(candidate), '-noout', '-subject', '-nameopt', 'RFC2253'], text=True)
+    if 'CN=Apple Root CA' in subject and 'Root CA - G' not in subject:
+        candidate.replace(output)
+        break
+else:
+    raise SystemExit('Trusted Apple Root CA certificate not found in SystemRootCertificates.keychain')
+PY
+openssl verify -CAfile "$ROOT_PEM" "$WWDR_PEM" >/dev/null
+PKCS12_IMPORT_PASSWORD="$(openssl rand -hex 32)"
+PKCS12_IMPORT_PASSWORD_FILE="$WORK/p12-import.pass"
+PKCS12_IMPORT_FILE="$WORK/distribution-legacy.p12"
+printf '%s' "$PKCS12_IMPORT_PASSWORD" > "$PKCS12_IMPORT_PASSWORD_FILE"
+chmod 600 "$PKCS12_IMPORT_PASSWORD_FILE"
+openssl pkcs12 -export -legacy -inkey "$SIGNING_DIR/dist/distribution.key.pem" -in "$CERT" -certfile "$WWDR_PEM" -out "$PKCS12_IMPORT_FILE" -passout "file:$PKCS12_IMPORT_PASSWORD_FILE" >/dev/null 2>&1
+security import "$PKCS12_IMPORT_FILE" -k "$KEYCHAIN" -P "$PKCS12_IMPORT_PASSWORD" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
 IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null)"
 [[ "$IDENTITIES" == *'Apple Distribution'* ]] || { echo 'Temporary signing keychain has no Apple Distribution identity.' >&2; exit 1; }
-unset IDENTITIES P12_PASSWORD KEYCHAIN_PASSWORD
+unset IDENTITIES PKCS12_IMPORT_PASSWORD KEYCHAIN_PASSWORD
 
-PROFILE_DECODED="$WORK/profile.plist"
-security cms -D -i "$PROFILE_SOURCE" > "$PROFILE_DECODED"
-TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_DECODED")"
-APP_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$PROFILE_DECODED")"
-PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_DECODED")"
-PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_DECODED")"
-[[ "$TEAM" == XXXXXXXXXX && "$APP_IDENTIFIER" == XXXXXXXXXX.com.exowatt.omegastar && "$PROFILE_NAME" == 'Omega Star iOS App Store' && "$PROFILE_UUID" =~ ^[A-F0-9-]{36}$ ]] || { echo 'App Store provisioning profile does not match this app and team.' >&2; exit 1; }
-CERT_SHA1="$(openssl x509 -in "$CERT" -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
-P12_CERT_SHA1="$(openssl pkcs12 -in "$P12" -passin "file:$P12_PASSWORD_FILE" -clcerts -nokeys 2>/dev/null | openssl x509 -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
-P12_PUBLIC="$(openssl pkcs12 -in "$P12" -passin "file:$P12_PASSWORD_FILE" -nocerts -nodes 2>/dev/null | openssl pkey -pubout 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')"
-PEM_PUBLIC="$(openssl pkey -in "$SIGNING_DIR/dist/distribution.key.pem" -pubout 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')"
-CERT_PUBLIC="$(openssl x509 -in "$CERT" -pubkey -noout | openssl dgst -sha256 | awk '{print $NF}')"
-[[ -n "$CERT_SHA1" && "$P12_CERT_SHA1" == "$CERT_SHA1" && "$P12_PUBLIC" == "$PEM_PUBLIC" && "$PEM_PUBLIC" == "$CERT_PUBLIC" ]] || { echo 'The supplied distribution p12, certificate and private key do not match.' >&2; exit 1; }
-PROFILE_HAS_CERT="$(python3 - "$PROFILE_DECODED" "$CERT_SHA1" <<'PY'
-import hashlib, plistlib, sys
-with open(sys.argv[1], 'rb') as stream:
-    profile = plistlib.load(stream)
-expected = sys.argv[2].upper()
-print('yes' if any(hashlib.sha1(cert).hexdigest().upper() == expected for cert in profile.get('DeveloperCertificates', [])) else 'no')
-PY
-)"
-[[ "$PROFILE_HAS_CERT" == yes ]] || { echo 'Distribution certificate is not included in the App Store provisioning profile.' >&2; exit 1; }
 PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
 mkdir -p "$PROFILE_DIR"
 PROFILE_DEST="$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
