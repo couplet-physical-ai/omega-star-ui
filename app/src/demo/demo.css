@@ -1,0 +1,72 @@
+.demo-entry {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  text-align: center;
+}
+
+.demo-entry-link {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2, #555);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.demo-entry-link:hover:not(:disabled) { color: var(--ink, #111); }
+.demo-entry-link:focus-visible { outline: 2px solid var(--line, #777); outline-offset: 2px; }
+.demo-entry-link:disabled { cursor: progress; opacity: 0.7; }
+.demo-entry p { margin: 0; color: var(--ink-3, #777); font-size: 11px; line-height: 1.4; }
+.demo-entry .demo-entry-error { color: var(--ink-2, #555); }
+
+.demo-chip {
+  position: fixed;
+  z-index: 50;
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + 8px);
+  inset-inline-end: 104px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3, #777);
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.demo-chip-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.demo-chip button {
+  min-width: 44px;
+  min-height: 36px;
+  margin-inline-start: 2px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2, #555);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.demo-chip button:hover { color: var(--ink, #111); }
+.demo-chip button:focus-visible { outline: 2px solid var(--line, #777); outline-offset: 1px; }
+
+@media (max-width: 900px) {
+  .demo-chip { inset-inline-end: 96px; gap: 4px; font-size: 11px; }
+  .demo-chip-full { display: none; }
+  .demo-chip button { min-width: 32px; padding-inline: 4px; }
+}

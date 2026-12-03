@@ -1,6 +1,7 @@
 // Who is at the board: the Omegastar sign-in (the desktop app, or the web app's SSO session), or nobody
 // (a dev browser without a server, tests), in which case the Canvas page keeps its local, per-tab board.
 
+import { isDemoMode } from "../../demo/mode";
 import { isDesktop } from "../../omega";
 import { isWebDeploy } from "../../omega/platform";
 import { useOsStatus } from "../../omega/data/hooks";
@@ -38,5 +39,8 @@ const noIdentity = (): CanvasIdentity | null => null;
 /** Whether this build reaches the server's canvases: the desktop app (through Rust) or the web app (same origin). */
 export const reachesServer = (desktop = isDesktop, web = isWebDeploy) => desktop || web;
 
-/** Null where canvases can't reach the server (a dev browser without the server, tests). */
-export const useCanvasIdentity: () => CanvasIdentity | null = reachesServer() ? useServerIdentity : noIdentity;
+/** Demo boards always stay local; other builds keep their existing server reachability rule. */
+export function useCanvasIdentity(): CanvasIdentity | null {
+  const identity = reachesServer() ? useServerIdentity() : noIdentity();
+  return isDemoMode() ? null : identity;
+}

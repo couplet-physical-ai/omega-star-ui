@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { data, OsError, useOsStatus } from "../omega/data";
 import { hostOf } from "./osFormat";
 import { asset, isWebDeploy } from "../omega/platform";
+import { DemoEntry } from "../demo/DemoEntry";
 import "./signin.css";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -105,6 +106,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omega Star", l
           Sign in with Google
         </button>
       )}
+      {!compact && !waiting && <DemoEntry />}
       {extra}
       {shown && (
         <div className="os-error" role="alert">

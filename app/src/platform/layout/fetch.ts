@@ -4,13 +4,14 @@ import { isDesktop } from "../../omega";
 import { ConnectError, devProxy, failure } from "../../omega/connect";
 import { isWebDeploy } from "../../omega/platform";
 import * as api from "../api";
+import { isDemoMode } from "../../demo/mode";
 import type { LayoutInputs } from "./types";
 
 const PATH = "/api/v1/platform/layout";
 const TIMEOUT_MS = 20_000;
 
 /** The same-origin web build, not the dev proxy: the one place this window can send its own headers. */
-const conditional = () => isWebDeploy && !isDesktop && !devProxy();
+const conditional = () => !isDemoMode() && isWebDeploy && !isDesktop && !devProxy();
 
 /** The inputs, or null when the server says they are still `etag` (304). */
 export async function fetchLayoutInputs(etag?: string): Promise<LayoutInputs | null> {

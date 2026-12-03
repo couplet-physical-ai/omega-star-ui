@@ -41,12 +41,13 @@ export function identityOf(status: OsStatus, person: Person | null, bingo: Accou
   if (!acct) return { signedIn: false, name: null, email: null, picture: null, profileUrl: null, bingoLinked: false, named: false, status };
   const email = acct.email || person?.email || null;
   const name = person?.name || acct.name || (email ? email.split("@")[0] : null);
-  const bingoLinked = bingo.signedIn && sameEmail(bingo.email, email);
+  const demo = status.via === "demo";
+  const bingoLinked = !demo && bingo.signedIn && sameEmail(bingo.email, email);
   const base = (bingo.bingoUrl || BINGO_URL).replace(/\/+$/, "");
-  const profileUrl =
+  const profileUrl = demo ? null :
     (bingoLinked && bingo.profileUrl) ||
     (person?.bingo_id ? `${base}/people/${encodeURIComponent(person.bingo_id)}` : email ? `${base}/?q=${encodeURIComponent(email)}` : null);
-  return { signedIn: true, name, email, picture: bingoLinked ? bingo.picture : web ? WEB_PHOTO_URL : null, profileUrl, bingoLinked, named: !!(person?.name || acct.name), status };
+  return { signedIn: true, name, email, picture: demo ? null : bingoLinked ? bingo.picture : web ? WEB_PHOTO_URL : null, profileUrl, bingoLinked, named: !!(person?.name || acct.name), status };
 }
 
 export function useIdentity(): Identity {

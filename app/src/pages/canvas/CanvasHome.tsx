@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CloudUpload, Plus, X } from "lucide-react";
 import { store } from "../../omega/store";
+import { isDemoMode } from "../../demo/mode";
 import { copyViewLink } from "../../shell/share/copy";
 import { ConfirmDialog, relText, when } from "../../ui/human";
 import { Empty, ErrorLine, FlowPage, Group, PageHeader, Row } from "../../ui/flow";
@@ -126,7 +127,7 @@ export function CanvasHome(p: Props) {
       )}
       {pendingInvite && <InviteList invites={invites.invites} onRespond={respond} />}
       {empty ? (
-        <Empty>No canvases yet</Empty>
+        <Empty>{isDemoMode() ? "Shared canvases aren't available in the offline demo workspace." : "No canvases yet"}</Empty>
       ) : (
         <div className="f-glist" role="region" aria-label="Canvases">
           {/* Mine / Shared with you: two groups, so the first opens; invitations above say they need a look. */}
