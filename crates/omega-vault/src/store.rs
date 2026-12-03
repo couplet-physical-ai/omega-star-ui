@@ -50,12 +50,14 @@ impl SecretBox for MemoryBox {
 
 /// The OS keychain through the `keyring` crate, falling back to memory (with a warning) when
 /// there is none.
+#[cfg(not(target_os = "android"))]
 pub struct KeyringBox {
     service: String,
     memory: MemoryBox,
     unavailable: Mutex<Option<String>>,
 }
 
+#[cfg(not(target_os = "android"))]
 impl KeyringBox {
     pub fn open(service: &str) -> KeyringBox {
         let b = KeyringBox { service: service.into(), memory: MemoryBox::default(), unavailable: Mutex::new(None) };
@@ -79,6 +81,7 @@ impl KeyringBox {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl SecretBox for KeyringBox {
     fn get(&self, account: &str) -> Result<Option<Zeroizing<String>>, String> {
         if self.memory_only() {
@@ -116,6 +119,17 @@ impl SecretBox for KeyringBox {
         } else {
             "keychain"
         }
+    }
+}
+
+/// Android has no keyring backend; preserve the public type as an in-memory store.
+#[cfg(target_os = "android")]
+pub type KeyringBox = MemoryBox;
+
+#[cfg(target_os = "android")]
+impl MemoryBox {
+    pub fn open(_service: &str) -> MemoryBox {
+        MemoryBox::default()
     }
 }
 

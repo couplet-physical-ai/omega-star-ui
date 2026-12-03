@@ -24,7 +24,9 @@ use omega_core::Settings;
 use omega_mcp::{BoxFuture, SessionHost};
 use omega_vault::fill::{web_init_script, FillReport, PageEvent};
 use omega_vault::import::{self, Hint};
-use omega_vault::store::{KeyringBox, MemoryBox, SecretBox, SERVICE};
+use omega_vault::store::{MemoryBox, SecretBox};
+#[cfg(not(target_os = "android"))]
+use omega_vault::store::{KeyringBox, SERVICE};
 use omega_vault::tools::{fill_login, FillHost, FillTarget};
 use omega_vault::vault::{ImportSummary, Listed, SaveOutcome, VaultStatus};
 use omega_vault::{copper, site, AgentAccess, CredentialId, Policy, Source, Vault, VaultConfig, VaultTools};
@@ -73,8 +75,13 @@ fn policy(p: &PasswordsSettings) -> Policy {
 /// Make the vault (passwords in the keychain, or memory with `OMEGA_STAR_SECRETS=memory`),
 /// register its tools, follow the settings, start the managers and the minute tick.
 pub fn setup(app: &AppHandle, core: &Arc<Core>, dir: &Path) -> Arc<VaultApp> {
-    let memory = std::env::var("OMEGA_STAR_SECRETS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("memory"));
-    let secrets: Arc<dyn SecretBox> = if memory { Arc::new(MemoryBox::default()) } else { Arc::new(KeyringBox::open(SERVICE)) };
+    #[cfg(target_os = "android")]
+    let secrets: Arc<dyn SecretBox> = Arc::new(MemoryBox::default());
+    #[cfg(not(target_os = "android"))]
+    let secrets: Arc<dyn SecretBox> = {
+        let memory = std::env::var("OMEGA_STAR_SECRETS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("memory"));
+        if memory { Arc::new(MemoryBox::default()) } else { Arc::new(KeyringBox::open(SERVICE)) }
+    };
     let settings = core.settings();
     let vault = Vault::open(VaultConfig {
         dir: dir.join("passwords"),
