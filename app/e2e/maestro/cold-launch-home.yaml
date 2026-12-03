@@ -22,5 +22,5 @@ appId: com.exowatt.omegastar
     clearState: false
 - waitForAnimationToEnd
 - assertNotVisible: "Sample inspection record for the PMMA lens lot on hold. All values are fictional."
-- assertVisible: "Needs attention"
+- assertVisible: "Home"
 - takeScreenshot: "cold-1-relaunch-home"
