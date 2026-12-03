@@ -119,8 +119,9 @@ async function assertBuildNumber(version, buildNumber, baseline) {
 async function alignVersion(version) {
   requireVersion(version);
   await verifyApp();
-  let record = (await api('GET', `/v1/appStoreVersions/${VERSION_ID}`)).data;
-  if (record.attributes.platform !== 'IOS' || record.relationships?.app?.data?.id !== APP_ID) {
+  const ownedVersions = await all(`/v1/apps/${APP_ID}/appStoreVersions`);
+  let record = ownedVersions.find((item) => item.id === VERSION_ID);
+  if (!record || record.attributes.platform !== 'IOS') {
     throw new Error('ASC version-record guard failed; refusing to modify a different app version');
   }
   if (record.attributes.versionString !== version) {
@@ -130,9 +131,9 @@ async function alignVersion(version) {
     await api('PATCH', `/v1/appStoreVersions/${VERSION_ID}`, {
       data: { type: 'appStoreVersions', id: VERSION_ID, attributes: { versionString: version } },
     });
-    record = (await api('GET', `/v1/appStoreVersions/${VERSION_ID}`)).data;
+    record = (await all(`/v1/apps/${APP_ID}/appStoreVersions`)).find((item) => item.id === VERSION_ID);
   }
-  if (record.attributes.versionString !== version) throw new Error('ASC versionString did not verify');
+  if (record?.attributes.versionString !== version) throw new Error('ASC versionString did not verify');
   console.log(JSON.stringify({ appId: APP_ID, versionRecordId: VERSION_ID, versionString: record.attributes.versionString, state: record.attributes.appStoreState }));
 }
 async function waitValid(version, buildNumber, timeoutMinutes = 60) {
@@ -305,9 +306,9 @@ async function submitBetaReview(buildId) {
   }
 }
 async function attachToStoreVersion(buildId, version) {
-  const current = (await api('GET', `/v1/appStoreVersions/${VERSION_ID}`)).data;
-  if (current.attributes.platform !== 'IOS' || current.attributes.versionString !== version || current.relationships?.app?.data?.id !== APP_ID) {
-    throw new Error('App Store version changed before build attachment; refusing to proceed');
+  const current = (await all(`/v1/apps/${APP_ID}/appStoreVersions`)).find((item) => item.id === VERSION_ID);
+  if (!current || current.attributes.platform !== 'IOS' || current.attributes.versionString !== version) {
+    throw new Error('App Store version changed or is not owned by the expected app; refusing to proceed');
   }
   await api('PATCH', `/v1/appStoreVersions/${VERSION_ID}/relationships/build`, { data: rel('builds', buildId).data });
   const relationship = await api('GET', `/v1/appStoreVersions/${VERSION_ID}/build`);
