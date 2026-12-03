@@ -6,6 +6,7 @@ import { useArchiveSweep } from "./archive";
 import { usePrefetchFavicons } from "./favicons";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
+import { DemoChip } from "../demo/DemoChip";
 import { PanelLeft } from "lucide-react";
 import { activeSpace, isMac, orderedTabs, useSession } from "./session";
 import { keys as shortcut } from "../ui/human";
@@ -452,6 +453,7 @@ export function App() {
         </Suspense>
       )}
       <UndoToast />
+      <DemoChip />
       {!isDesktop && <DocumentTitle session={session} />}
       <LearnRecordCodes />
       {error && (

@@ -79,6 +79,13 @@ describe("identityOf", () => {
     const me = identityOf(os, ADA, bingo({ email: "crijock@exowatt.com", name: "Collin Rijock" }));
     expect(me).toMatchObject({ name: "Ada Lovelace", picture: null, bingoLinked: false, profileUrl: "https://bingo.apps.exowatt.com/people/b-ada" });
   });
+  it("the demo reviewer has no Bingo photo or profile link, even in a web build", () => {
+    const person = { ...ADA, id: "demo-person", email: "demo@exowatt.com", name: "Demo Reviewer", bingo_id: "demo-person" };
+    const demoStatus = signedInStatus({ via: "demo", account: { email: "demo@exowatt.com", name: "Demo Reviewer", personId: person.id } });
+    expect(identityOf(demoStatus, person, bingo({ email: "demo@exowatt.com" }), true)).toMatchObject({
+      name: "Demo Reviewer", email: "demo@exowatt.com", picture: null, profileUrl: null, bingoLinked: false,
+    });
+  });
 });
 
 describe("AccountRow", () => {

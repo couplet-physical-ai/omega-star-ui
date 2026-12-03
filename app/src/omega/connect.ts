@@ -2,12 +2,14 @@
 // Calls go through Rust (app/src-tauri/src/connections.rs): Omegastar sends no CORS headers, a
 // site EMS is often https://<ip> with its own CA, and keys stay in the keychain. In a plain
 // browser there is no Rust, so live calls fail with code "needs_desktop" and the pages say so (demo
-// mode is retired). The web build (served by Omegastar at /app/) calls Omegastar on its own origin instead,
+// the offline demo uses a local backend). The web build (served by Omegastar at /app/) calls Omegastar on its own origin instead,
 // signed in by the SSO cookie; the site EMS still needs the desktop app there. On the devbox's dev
 // server with OMEGA_DEV_PROXY=1, calls go through its proxy (devProxy.ts).
 
 import { isDesktop } from ".";
 import { isWebDeploy } from "./platform";
+import { isDemoMode } from "../demo/mode";
+import { demoRequest } from "../demo/request";
 
 export type Service = "omegastar" | "site-ems";
 
@@ -76,7 +78,7 @@ let dev: DevProxy | null = null;
 /** Asks the dev server whether its proxy is on; in the desktop app or a built page this is null without asking. */
 export async function probeDevProxy(get: (url: string) => Promise<Response> = fetch, isDev: boolean = import.meta.env.DEV): Promise<DevProxy | null> {
   dev = null;
-  if (isDesktop || !isDev) return null;
+  if (isDemoMode() || isDesktop || !isDev) return null;
   try {
     const r = await get("/__dev/status");
     const j = r.ok && (r.headers.get("content-type") ?? "").includes("json") ? ((await r.json()) as DevProxy) : null;
@@ -95,14 +97,14 @@ export const setDevProxy = (d: DevProxy | null) => void (dev = d);
 
 /** The sim driver's events for a system, newest first, through the dev proxy; null where there is none. */
 export async function devSimEvents(systemId: string, limit = 200): Promise<Record<string, unknown>[] | null> {
-  if (!devProxy()?.sim) return null;
+  if (isDemoMode() || !devProxy()?.sim) return null;
   const r = await fetch(`/__dev/simlog?system_id=${encodeURIComponent(systemId)}&limit=${limit}`).catch(() => null);
   return r?.ok ? (((await r.json()) as { items?: Record<string, unknown>[] }).items ?? []) : null;
 }
 
 /** Which systems the sim driver drives (from its state file), through the dev proxy; null where there is none. */
 export async function devSimUnits(): Promise<string[] | null> {
-  if (!devProxy()?.sim) return null;
+  if (isDemoMode() || !devProxy()?.sim) return null;
   const r = await fetch("/__dev/sim/state").catch(() => null);
   return r?.ok ? (((await r.json()) as { units?: string[] }).units ?? []) : null;
 }
@@ -153,7 +155,7 @@ async function viaDevProxy(d: DevProxy, service: Service, method: Method, path: 
  * `npm run dev` in a plain browser (no desktop app, no dev proxy, not the hosted build): Omegastar
  * reads go through the data layer's /os-api proxy, so pages load; writes still need an app.
  */
-export const devBrowserReads = (): boolean => !isDesktop && !isWebDeploy && !devProxy() && !!import.meta.env?.DEV && import.meta.env.MODE !== "test";
+export const devBrowserReads = (): boolean => !isDemoMode() && !isDesktop && !isWebDeploy && !devProxy() && !!import.meta.env?.DEV && import.meta.env.MODE !== "test";
 
 async function devRead(path: string): Promise<Reply> {
   const { data } = await import("./data");
@@ -167,6 +169,11 @@ async function devRead(path: string): Promise<Reply> {
 
 /** One call. Resolves with the 2xx answer; rejects with a ConnectError. `emsSite` picks the site EMS when more than one is reachable. */
 export async function request(service: Service, method: Method, path: string, body?: unknown, opts: { emsSite?: string } = {}): Promise<Reply> {
+  if (isDemoMode()) {
+    const result = demoRequest(service, method, path, body);
+    if ("error" in result) throw new ConnectError(result.error);
+    return result.reply;
+  }
   const d = devProxy();
   if (d) return viaDevProxy(d, service, method, path, body, opts.emsSite);
   if (!isDesktop && isWebDeploy && service === "omegastar") return sameOriginRequest(method, path, body);

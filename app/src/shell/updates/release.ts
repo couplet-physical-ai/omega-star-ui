@@ -1,6 +1,7 @@
 // The web app's "new version" signal (CONTRACT §4): the build's id is baked in and in /app/release.json (webBuild.ts);
 // an open tab checks that file on focus and every 5 min. Desktop has its signed-feed pill; a dev server never asks.
 import { useSyncExternalStore } from "react";
+import { isDemoMode } from "../../demo/mode";
 import { isDesktop } from "../../omega";
 import { isWebDeploy } from "../../omega/platform";
 
@@ -71,18 +72,18 @@ let started = false;
 let lastCheck = 0;
 
 function checkSoon() {
-  if (document.visibilityState === "hidden" || Date.now() - lastCheck < RELEASE_FOCUS_MS) return;
+  if (isDemoMode() || document.visibilityState === "hidden" || Date.now() - lastCheck < RELEASE_FOCUS_MS) return;
   lastCheck = Date.now();
   void releaseWatch.check();
 }
 
 /** Starts watching (idempotent; nothing at all outside a web build). */
 function start() {
-  if (started || typeof window === "undefined" || !BUILD_ID) return;
+  if (started || isDemoMode() || typeof window === "undefined" || !BUILD_ID) return;
   started = true;
   addEventListener("focus", checkSoon);
   document.addEventListener("visibilitychange", checkSoon);
-  setInterval(() => void releaseWatch.check(), RELEASE_POLL_MS);
+  setInterval(() => { if (!isDemoMode()) void releaseWatch.check(); }, RELEASE_POLL_MS);
 }
 
 function subscribe(fn: () => void): () => void {

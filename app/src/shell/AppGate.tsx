@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { isDesktop, omega } from "../omega";
+import { isDemoMode } from "../demo/mode";
 import { data, useMirrorMeta, useOsStatus, type OsStatus } from "../omega/data";
 import { useAppearance } from "./appearance";
 import { docsForget, docsLeaving } from "./docsLeave";
@@ -26,10 +27,11 @@ export function isSsoSignIn(via: string | null, desktop: boolean): boolean {
   return SSO_VIAS.includes(v) || (!desktop && v === DEV_VIA);
 }
 
-export function appGateState(s: OsStatus, known: boolean, desktop = omega.isDesktop): AppGateState {
+export function appGateState(s: OsStatus, known: boolean, desktop = omega.isDesktop, demoMode = isDemoMode()): AppGateState {
   if (!known) return "pending";
   if (!s.signedIn || !s.account) return "signed-out";
-  return isSsoSignIn(s.via, desktop) && isExowattEmail(s.account.email) ? "ok" : "wrong-account";
+  const demo = demoMode && (s.via ?? "").toLowerCase() === "demo" && (s.account.email ?? "").trim().toLowerCase() === "demo@exowatt.com";
+  return (demo || isSsoSignIn(s.via, desktop)) && isExowattEmail(s.account.email) ? "ok" : "wrong-account";
 }
 
 export function AppGate({ children }: { children: ReactNode }) {
