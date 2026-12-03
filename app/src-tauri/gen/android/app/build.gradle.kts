@@ -14,6 +14,35 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val releaseSigningPropertiesPath = System.getenv("ANDROID_KEYSTORE_PROPERTIES")
+val releaseSigningPropertiesFile = releaseSigningPropertiesPath
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+val releaseSigningProperties = Properties().apply {
+    releaseSigningPropertiesFile?.let { propertiesFile ->
+        require(propertiesFile.isFile) {
+            "ANDROID_KEYSTORE_PROPERTIES is not a file: ${propertiesFile.absolutePath}"
+        }
+        propertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseTaskRequested = gradle.startParameter.taskNames.any { task ->
+    task.contains("release", ignoreCase = true) ||
+        task.equals("assemble", ignoreCase = true) ||
+        task.equals("bundle", ignoreCase = true) ||
+        task.equals("build", ignoreCase = true)
+}
+if (releaseTaskRequested) {
+    require(releaseSigningPropertiesFile != null) {
+        "Set ANDROID_KEYSTORE_PROPERTIES to sign Android release builds."
+    }
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword").forEach { key ->
+        require(!releaseSigningProperties.getProperty(key).isNullOrBlank()) {
+            "$key is missing from ANDROID_KEYSTORE_PROPERTIES"
+        }
+    }
+}
+
 android {
     compileSdk = 37
     namespace = "com.exowatt.omegastar"
@@ -24,6 +53,19 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+    signingConfigs {
+        create("release") {
+            if (releaseSigningPropertiesFile != null) {
+                storeFile = project.file(releaseSigningProperties.getProperty("storeFile"))
+                storePassword = releaseSigningProperties.getProperty("storePassword")
+                keyAlias = releaseSigningProperties.getProperty("keyAlias")
+                keyPassword = releaseSigningProperties.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +81,9 @@ android {
             }
         }
         getByName("release") {
+            if (releaseSigningPropertiesFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }
