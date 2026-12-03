@@ -302,6 +302,7 @@ if ! timeout 600 env CI=true npm ci --registry=https://npm.dev.example.internal/
   echo 'Private npm registry install failed; retrying once with the default registry.' >&2
   timeout 600 env CI=true npm ci
 fi
+timeout 300 ./node_modules/.bin/vitest run --maxWorkers=4 src/shell/WindowControls.test.ts src/shell/signin.test.tsx
 export CARGO_TARGET_DIR="$(dirname "$OUT")/cargo-target"
 export CODE_SIGN_STYLE=Manual
 export CODE_SIGN_IDENTITY='Apple Distribution'

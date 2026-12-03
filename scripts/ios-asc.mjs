@@ -301,9 +301,11 @@ async function upsertAppLocalization() {
   if (!verified || Object.entries(attributes).some(([key, value]) => verified.attributes[key] !== value)) throw new Error('Beta app localization did not verify');
   return verified.id;
 }
-async function upsertBuildLocalization(buildId) {
+async function upsertBuildLocalization(buildId, buildNumber) {
   const locale = 'en-US';
-  const whatsNew = 'First TestFlight build of Omega Star for iPhone: the full workspace adapted for phones, Google sign-in with your Exowatt account, camera capture, on-device dictation, Folio docs, and an offline demo workspace.';
+  const whatsNew = String(buildNumber) === '1'
+    ? 'First TestFlight build of Omega Star for iPhone: the full workspace adapted for phones, Google sign-in with your Exowatt account, camera capture, on-device dictation, Folio docs, and an offline demo workspace.'
+    : 'Mobile refinements: centered sign-in with clearer demo-workspace copy, mobile-appropriate controls, and an opaque Settings view. Includes on-device dictation, Folio docs, and the offline demo workspace.';
   const localizations = await all(`/v1/builds/${buildId}/betaBuildLocalizations`);
   let localization = localizations.find((item) => item.attributes.locale === locale);
   if (localization) {
@@ -347,7 +349,7 @@ async function setupTestFlight(version, buildNumber, contactFile) {
   await attachBuild(internalGroup, buildId);
   const reviewDetailId = await upsertBetaAppReviewDetail(contactFile);
   const appLocalizationId = await upsertAppLocalization();
-  await upsertBuildLocalization(buildId);
+  await upsertBuildLocalization(buildId, buildNumber);
   const verifiedBuild = (await api('GET', `/v1/builds/${buildId}`)).data;
   const [internalBuilds, externalBuilds, externalTesters, reviewCheck, appLocalizationCheck, buildLocalizationCheck, storeBuild, reviewSubmission] = await Promise.all([
     all(`/v1/betaGroups/${internalGroup.id}/builds`),
@@ -360,13 +362,14 @@ async function setupTestFlight(version, buildNumber, contactFile) {
     optional(`/v1/builds/${buildId}/betaAppReviewSubmission`),
   ]);
   const invitedTester = externalTesters.find((item) => item.attributes.email?.toLowerCase() === 'farceriv@gmail.com');
+  const isBuildOne = String(buildNumber) === '1';
   if (verifiedBuild.attributes.processingState !== 'VALID' || verifiedBuild.attributes.usesNonExemptEncryption !== false) throw new Error('Final ASC build verification failed');
   if (!internalBuilds.some((item) => item.id === buildId)) throw new Error('Build was not present in internal beta group Exowatt');
-  if (externalGroup.attributes.hasAccessToAllBuilds === true || externalBuilds.some((item) => item.id === buildId)) throw new Error('Build 1 must remain internal-only and absent from the external beta group');
-  if (String(buildNumber) === '1' && externalBuilds.length !== 0) throw new Error('Build 1 setup requires an empty external beta group');
-  if (!invitedTester) throw new Error('External beta tester did not appear in group after invitation');
-  if (reviewSubmission?.data) throw new Error('A Beta App Review submission exists; refusing to proceed with an external review');
-  if (storeBuild?.data?.id === buildId) throw new Error('Build 1 must not be attached to the App Store version');
+  if (externalGroup.attributes.hasAccessToAllBuilds === true) throw new Error('External beta group has blanket access; refusing release verification');
+  if (isBuildOne && (externalBuilds.length !== 0 || externalBuilds.some((item) => item.id === buildId))) throw new Error('Build 1 must remain absent from the external beta group');
+  if (!invitedTester) throw new Error('External beta tester did not appear in group');
+  if (isBuildOne && reviewSubmission?.data) throw new Error('Build 1 must not have a Beta App Review submission');
+  if (isBuildOne && storeBuild?.data?.id === buildId) throw new Error('Build 1 must not be attached to the App Store version');
   if (!reviewCheck.data?.id || reviewCheck.data.id !== reviewDetailId) throw new Error('Beta review detail did not verify');
   if (!appLocalizationCheck.some((item) => item.id === appLocalizationId)) throw new Error('Beta app localization did not verify');
   if (!buildLocalizationCheck.some((item) => item.attributes.locale === 'en-US')) throw new Error('Beta build localization did not verify');
@@ -379,15 +382,122 @@ async function setupTestFlight(version, buildNumber, contactFile) {
     processingState: verifiedBuild.attributes.processingState,
     usesNonExemptEncryption: verifiedBuild.attributes.usesNonExemptEncryption,
     groups: [
-      { id: internalGroup.id, name: internalGroup.attributes.name, internal: true, buildAttached: true, testerEmail: 'farce@exowatt.com', testerState: internalMember.attributes.state || 'ACTIVE' },
-      { id: externalGroup.id, name: externalGroup.attributes.name, internal: false, buildAttached: false, testerEmail: 'farceriv@gmail.com', testerState: invitedTester.attributes.state || 'INVITED', inviteType: invitedTester.attributes.inviteType || null },
+      { id: internalGroup.id, name: internalGroup.attributes.name, internal: true, buildAttached: internalBuilds.some((item) => item.id === buildId), testerEmail: 'farce@exowatt.com', testerState: internalMember.attributes.state || 'ACTIVE' },
+      { id: externalGroup.id, name: externalGroup.attributes.name, internal: false, buildAttached: externalBuilds.some((item) => item.id === buildId), testerEmail: 'farceriv@gmail.com', testerState: invitedTester.attributes.state || 'NOT_INVITED', inviteType: invitedTester.attributes.inviteType || null },
     ],
     betaAppReviewDetailId: reviewDetailId,
     betaAppLocalizationId: appLocalizationId,
-    betaReviewSubmissionId: null,
-    betaReviewState: 'NOT_SUBMITTED',
-    storeVersionBuildLinked: false,
+    betaReviewSubmissionId: reviewSubmission?.data?.id || null,
+    betaReviewState: reviewSubmission?.data?.attributes?.betaReviewState || 'NOT_SUBMITTED',
+    storeVersionBuildLinked: storeBuild?.data?.id === buildId,
   }));
+}
+async function appStoreVersionRecord(version) {
+  const record = (await all(`/v1/apps/${APP_ID}/appStoreVersions`)).find((item) => item.id === VERSION_ID);
+  if (!record || record.attributes.platform !== 'IOS' || record.attributes.versionString !== version) {
+    throw new Error('ASC App Store version guard failed; refusing to link a build to a different version');
+  }
+  return record;
+}
+async function linkBuildToAppStoreVersion(version, buildId) {
+  const record = await appStoreVersionRecord(version);
+  if (record.attributes.appStoreState !== 'PREPARE_FOR_SUBMISSION') {
+    throw new Error(`App Store version is ${record.attributes.appStoreState}; refusing to link or submit it`);
+  }
+  let current = await optional(`/v1/appStoreVersions/${VERSION_ID}/build`);
+  if (current?.data && current.data.id !== buildId) throw new Error('App Store version already references a different build; refusing to overwrite');
+  if (!current?.data) {
+    await api('PATCH', `/v1/appStoreVersions/${VERSION_ID}/relationships/build`, { data: rel('builds', buildId).data });
+  }
+  current = await optional(`/v1/appStoreVersions/${VERSION_ID}/build`);
+  if (current?.data?.id !== buildId) throw new Error('App Store version build relationship did not verify');
+  return { record, build: current.data };
+}
+async function ensureBetaReviewSubmission(buildId) {
+  let current = await optional(`/v1/builds/${buildId}/betaAppReviewSubmission`);
+  if (!current?.data) {
+    await api('POST', '/v1/betaAppReviewSubmissions', {
+      data: { type: 'betaAppReviewSubmissions', relationships: { build: rel('builds', buildId) } },
+    });
+  }
+  for (let attempt = 0; attempt < 12; attempt++) {
+    current = await optional(`/v1/builds/${buildId}/betaAppReviewSubmission`);
+    const state = current?.data?.attributes?.betaReviewState;
+    if (current?.data?.id && state) return current.data;
+    await sleep(5000);
+  }
+  throw new Error('Beta App Review submission did not appear with a state within one minute');
+}
+async function promoteTestFlight(version, buildNumber) {
+  await verifyApp();
+  requireVersion(version);
+  requireBuildNumber(buildNumber);
+  if (Number(buildNumber) <= 1) throw new Error('Promotion is only available for build 2 or later');
+  const buildId = await waitValid(version, buildNumber, 60);
+  const internalGroup = await findOrCreateGroup('Exowatt', true);
+  const externalGroup = await findOrCreateGroup('Exowatt testers', false);
+  await attachBuild(internalGroup, buildId);
+  await attachBuild(externalGroup, buildId);
+  let externalTester = await addTester(externalGroup.id, 'farceriv@gmail.com', 'Felipe', 'Arce');
+  const reviewDetail = (await api('GET', `/v1/apps/${APP_ID}/betaAppReviewDetail`)).data;
+  const appLocalization = (await all(`/v1/apps/${APP_ID}/betaAppLocalizations`)).find((item) => item.attributes.locale === 'en-US');
+  const buildLocalization = (await all(`/v1/builds/${buildId}/betaBuildLocalizations`)).find((item) => item.attributes.locale === 'en-US');
+  if (!reviewDetail?.attributes || reviewDetail.attributes.demoAccountRequired !== false || !appLocalization || !buildLocalization) {
+    throw new Error('Beta App Review metadata/localization is incomplete');
+  }
+  const submission = await ensureBetaReviewSubmission(buildId);
+  const reviewState = submission.attributes.betaReviewState;
+  if (!['WAITING_FOR_REVIEW', 'IN_REVIEW', 'APPROVED'].includes(reviewState)) {
+    throw new Error(`Unexpected Beta App Review state: ${reviewState}`);
+  }
+  const linked = await linkBuildToAppStoreVersion(version, buildId);
+  if (reviewState === 'APPROVED') externalTester = await inviteTester(externalGroup.id, externalTester);
+  const [internalBuilds, externalBuilds, storeBuild] = await Promise.all([
+    all(`/v1/betaGroups/${internalGroup.id}/builds`),
+    all(`/v1/betaGroups/${externalGroup.id}/builds`),
+    optional(`/v1/appStoreVersions/${VERSION_ID}/build`),
+  ]);
+  if (!internalBuilds.some((item) => item.id === buildId) || !externalBuilds.some((item) => item.id === buildId)) throw new Error('Build 2 did not verify in both beta groups');
+  if (storeBuild?.data?.id !== buildId || linked.build.id !== buildId) throw new Error('Build 2 did not verify on the App Store version');
+  if (linked.record.attributes.appStoreState !== 'PREPARE_FOR_SUBMISSION') throw new Error('App Store version left draft state; refusing further action');
+  console.log(JSON.stringify({
+    appId: APP_ID,
+    versionRecordId: VERSION_ID,
+    version,
+    buildNumber: String(buildNumber),
+    buildId,
+    processingState: 'VALID',
+    groups: [
+      { id: internalGroup.id, name: internalGroup.attributes.name, internal: true, buildAttached: true },
+      { id: externalGroup.id, name: externalGroup.attributes.name, internal: false, buildAttached: true },
+    ],
+    betaReviewSubmissionId: submission.id,
+    betaReviewState: reviewState,
+    externalTesterState: externalTester.attributes.state || 'NOT_INVITED',
+    storeVersionBuildId: storeBuild.data.id,
+    appStoreState: linked.record.attributes.appStoreState,
+    appStoreVersionSubmittedForReview: false,
+  }));
+}
+async function inviteExternalTester(version, buildNumber) {
+  await verifyApp();
+  requireVersion(version);
+  requireBuildNumber(buildNumber);
+  if (Number(buildNumber) <= 1) throw new Error('External invite is only available for build 2 or later');
+  const buildId = await waitValid(version, buildNumber, 60);
+  const submission = await optional(`/v1/builds/${buildId}/betaAppReviewSubmission`);
+  const reviewState = submission?.data?.attributes?.betaReviewState || 'NOT_SUBMITTED';
+  if (reviewState !== 'APPROVED') {
+    console.log(JSON.stringify({ buildId, betaReviewState: reviewState, externalInvitation: 'deferred_until_approved' }));
+    return;
+  }
+  const group = await findOrCreateGroup('Exowatt testers', false);
+  const groupBuilds = await all(`/v1/betaGroups/${group.id}/builds`);
+  if (!groupBuilds.some((item) => item.id === buildId)) throw new Error('Approved build is not attached to the external beta group');
+  const tester = await addTester(group.id, 'farceriv@gmail.com', 'Felipe', 'Arce');
+  const invited = await inviteTester(group.id, tester);
+  if (!['INVITED', 'ACCEPTED'].includes(invited.attributes.state)) throw new Error('External tester invitation did not verify after Beta App Review approval');
+  console.log(JSON.stringify({ buildId, betaReviewState: reviewState, externalTesterState: invited.attributes.state, groupId: group.id }));
 }
 const [command, ...args] = process.argv.slice(2);
 try {
@@ -395,8 +505,10 @@ try {
   else if (command === 'next-build-number') console.log(await nextBuildNumber(args[0], args[1]));
   else if (command === 'assert-build-number') await assertBuildNumber(args[0], args[1], args[2]);
   else if (command === 'setup-testflight') await setupTestFlight(args[0], args[1], args[2]);
+  else if (command === 'promote-testflight') await promoteTestFlight(args[0], args[1]);
+  else if (command === 'invite-external') await inviteExternalTester(args[0], args[1]);
   else {
-    console.error('usage: ios-asc.mjs align-version VERSION | next-build-number VERSION BASELINE | assert-build-number VERSION BUILD_NUMBER BASELINE | setup-testflight VERSION BUILD_NUMBER REVIEW_CONTACT_FILE');
+    console.error('usage: ios-asc.mjs align-version VERSION | next-build-number VERSION BASELINE | assert-build-number VERSION BUILD_NUMBER BASELINE | setup-testflight VERSION BUILD_NUMBER REVIEW_CONTACT_FILE | promote-testflight VERSION BUILD_NUMBER | invite-external VERSION BUILD_NUMBER');
     process.exitCode = 2;
   }
 } catch (error) {
