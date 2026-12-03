@@ -148,7 +148,7 @@ TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_DECODED")
 APP_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$PROFILE_DECODED")"
 PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_DECODED")"
 PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_DECODED")"
-[[ "$TEAM" == XXXXXXXXXX && "$APP_IDENTIFIER" == XXXXXXXXXX.com.exowatt.omegastar && "$PROFILE_NAME" == 'Omega Star iOS App Store' && "$PROFILE_UUID" =~ ^[A-F0-9-]{36}$ ]] || { echo 'App Store provisioning profile does not match this app and team.' >&2; exit 1; }
+[[ "$TEAM" == XXXXXXXXXX && "$APP_IDENTIFIER" == XXXXXXXXXX.com.exowatt.omegastar && "$PROFILE_NAME" == 'Omega Star iOS App Store' && "$PROFILE_UUID" =~ ^[A-Fa-f0-9-]{36}$ ]] || { echo 'App Store provisioning profile does not match this app and team.' >&2; exit 1; }
 PROFILE_HAS_CERT="$(python3 - "$PROFILE_DECODED" "$CERT_SHA1" <<'PY'
 import hashlib, plistlib, sys
 with open(sys.argv[1], 'rb') as stream:
