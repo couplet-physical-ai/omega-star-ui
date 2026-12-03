@@ -32,7 +32,14 @@ const { default: CadViewer, missingTrouble, stageText, troubleFor } = await impo
 const tab = (params: Record<string, string>): Tab =>
   ({ id: "t-cad", page: { kind: "cad.viewer", params }, title: "CAD", parent: null, createdAt: "", lastSeen: "" }) as Tab;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.doUnmock("../../../omega");
+  vi.doUnmock("../../../omega/platform");
+  vi.doUnmock("@tauri-apps/plugin-dialog");
+  vi.restoreAllMocks();
+  vi.resetModules();
+});
 
 describe("CadViewer", () => {
   it("empty: Open file…, no sample, even for an old sample=1 tab", () => {
@@ -57,6 +64,28 @@ describe("CadViewer", () => {
     const props = { tab: tab({ path: "/Users/olga/models/bracket.step" }), setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true } as unknown as PageProps;
     render(<CadViewer {...props} />);
     expect(screen.getByText("bracket.step is on someone else's computer")).toBeTruthy();
+  });
+
+  it("a Tauri mobile app opens files and folders through mobile file inputs, not native path dialogs", async () => {
+    vi.resetModules();
+    const nativeOpen = vi.fn(async () => "/tmp/model.step");
+    vi.doMock("../../../omega", () => ({ omega: { isDesktop: true, readFile: vi.fn() } }));
+    vi.doMock("../../../omega/platform", async () => {
+      const actual = await vi.importActual<typeof import("../../../omega/platform")>("../../../omega/platform");
+      return { ...actual, isMobileApp: true, caps: { ...actual.caps, nativePaths: false } };
+    });
+    vi.doMock("@tauri-apps/plugin-dialog", () => ({ open: nativeOpen }));
+    const { default: MobileCadViewer } = await import("../CadViewer");
+    const props = { tab: tab({}), setParams: vi.fn(), setTitle: vi.fn(), open: vi.fn(), visible: true } as unknown as PageProps;
+    render(<MobileCadViewer {...props} />);
+
+    const modelInput = screen.getByLabelText("Model files") as HTMLInputElement;
+    const modelClick = vi.spyOn(modelInput, "click").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Open file…" }));
+    expect(modelClick).toHaveBeenCalledOnce();
+
+    expect((screen.getByLabelText("Model folder") as HTMLInputElement).hasAttribute("webkitdirectory")).toBe(true);
+    expect(nativeOpen).not.toHaveBeenCalled();
   });
 });
 

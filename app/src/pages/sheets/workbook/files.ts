@@ -3,6 +3,7 @@
 // <input type=file> and a download link. Cancelling any of them is quiet (null).
 
 import { omega } from "../../../omega";
+import { caps } from "../../../omega/platform";
 
 export interface PickedFile {
   name: string;
@@ -58,7 +59,7 @@ async function tryPicker<T>(run: (() => Promise<T>) | undefined): Promise<T | nu
 }
 
 export async function pickFile(extensions: string[], label = "Spreadsheets"): Promise<PickedFile | null> {
-  if (omega.isDesktop) {
+  if (caps.nativePaths) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const path = await open({ multiple: false, directory: false, filters: [{ name: label, extensions }] });
     if (!path || Array.isArray(path)) return null;
@@ -99,7 +100,7 @@ function pickWithInput(extensions: string[]): Promise<PickedFile | null> {
 /** Saves bytes under a suggested name. Returns where it went (a path, or the file's name), or null if cancelled. */
 export async function saveFile(suggested: string, bytes: Uint8Array): Promise<string | null> {
   const ext = suggested.split(".").pop() ?? "";
-  if (omega.isDesktop) {
+  if (caps.nativePaths) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const path = await save({ defaultPath: suggested, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (!path) return null;

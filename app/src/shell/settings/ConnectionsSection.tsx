@@ -7,7 +7,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { isDesktop, type Settings, type SettingsPatch } from "../../omega";
-import { isWebDeploy } from "../../omega/platform";
+import { caps, isMobileApp, isWebDeploy } from "../../omega/platform";
 import { asConnectError, request, resetSiteLogin } from "../../omega/connect";
 import { hasOmegastarKey, type SiteAuth } from "../../omega/settings";
 import { useSettings } from "../agent/store";
@@ -115,10 +115,11 @@ export function ConnectionsSection({ web = isWebDeploy }: { web?: boolean } = {}
     setBusy("");
   };
   const testing = { busy, onTest: (w: Which) => void test(w) };
+  const mobileRelay = isMobileApp && !caps.directSiteEms;
   return (
     <div className="ag-set cx" aria-label="Connections settings">
       {web ? <WebData result={tests.omegastar} {...testing} /> : <DesktopData s={s} patch={patch} result={tests.omegastar} {...testing} />}
-      {web ? <SiteRelay /> : <DesktopSite s={s} patch={patch} result={tests.site} {...testing} />}
+      {web || mobileRelay ? <SiteRelay mobile={mobileRelay} /> : <DesktopSite s={s} patch={patch} result={tests.site} {...testing} />}
       <Scans s={s} patch={patch} />
     </div>
   );
@@ -149,15 +150,19 @@ function WebData({ result, busy, onTest }: CardProps) {
 }
 
 /** The web app can't reach a site controller (site network, its own certificate): the site relay does. */
-function SiteRelay() {
+function SiteRelay({ mobile = false }: { mobile?: boolean }) {
   return (
     <section className="cx-card" aria-label="Site EMS">
       <header className="cx-head">
         <h3>Site EMS</h3>
         <Status tone="off" text="Through the site relay" />
       </header>
-      <p className="ag-set-hint">In a browser, Commission and Sites go through the site relay next to each site controller: your scans go to Omegastar and the relay enrolls the units.</p>
-      <p className="ag-set-hint">Connecting straight to a site controller needs the site network, so it is set up in the Omega Star desktop app.</p>
+      <p className="ag-set-hint">
+        {mobile ? "On mobile, Commission and Sites go through the site relay next to each site controller: your scans go to Omegastar and the relay enrolls the units." : "In a browser, Commission and Sites go through the site relay next to each site controller: your scans go to Omegastar and the relay enrolls the units."}
+      </p>
+      <p className="ag-set-hint">
+        {mobile ? "Connecting straight to a site controller isn't available in the mobile app." : "Connecting straight to a site controller needs the site network, so it is set up in the Omega Star desktop app."}
+      </p>
     </section>
   );
 }

@@ -10,6 +10,7 @@ import { useSettings } from "../agent/store";
 import { Callout, SecretField, Segmented } from "../agent/SettingsKit";
 import { ProvidedKeys } from "./ProvidedKeys";
 import { humanError } from "../../ui/human";
+import { caps, isMobileApp } from "../../omega/platform";
 
 export function IntelligenceSection() {
   const [s, patch] = useSettings();
@@ -17,6 +18,7 @@ export function IntelligenceSection() {
   const [testing, setTesting] = useState(false);
   if (!s) return null;
   const a = s.agent;
+  const modelLanes: ("gateway" | "anthropic")[] = isMobileApp && !caps.localMcp ? ["gateway"] : ["gateway", "anthropic"];
 
   const setName = (lane: "gateway" | "anthropic", tier: ModelTier, name: string) =>
     patch({ agent: { modelNames: { ...a.modelNames, [lane]: { ...a.modelNames[lane], [tier]: name } } } });
@@ -37,7 +39,7 @@ export function IntelligenceSection() {
   return (
     <div className="ag-set" aria-label="Intelligence settings">
       <ProvidedKeys label="Access" />
-      {agentApi.isDesktop ? (
+      {agentApi.isDesktop && caps.localMcp ? (
         <Segmented label="Model access" value={a.lane} options={LANES} onChange={(lane) => patch({ agent: { lane } })} />
       ) : (
         <>
@@ -45,10 +47,10 @@ export function IntelligenceSection() {
             <label>Model access</label>
             <span className="ag-set-provided">{LANES[0].title}</span>
           </div>
-          <p className="ag-set-hint">{OWN_KEY_DESKTOP_ONLY}</p>
+          <p className="ag-set-hint">{isMobileApp ? "Custom model access is unavailable in the mobile app." : OWN_KEY_DESKTOP_ONLY}</p>
         </>
       )}
-      {agentApi.isDesktop && a.lane === "anthropic" && (
+      {agentApi.isDesktop && caps.localMcp && a.lane === "anthropic" && (
         <>
           <SecretField label="Anthropic key" name="anthropicKey" saved={s.secrets.anthropicKey} />
           <p className="ag-set-hint">Used only when Exowatt's access isn't ready; Exowatt's comes first.</p>
@@ -68,14 +70,14 @@ export function IntelligenceSection() {
           <tr>
             <th>Model</th>
             <th>Exowatt name</th>
-            <th>Anthropic name</th>
+            {modelLanes.includes("anthropic") && <th>Anthropic name</th>}
           </tr>
         </thead>
         <tbody>
           {TIERS.map((t) => (
             <tr key={t.id}>
               <td>{t.title}</td>
-              {(["gateway", "anthropic"] as const).map((lane) => (
+              {modelLanes.map((lane) => (
                 <td key={lane}>
                   <NameCell value={a.modelNames[lane][t.id]} label={`${t.title} on ${lane}`} onCommit={(v) => setName(lane, t.id, v)} />
                 </td>

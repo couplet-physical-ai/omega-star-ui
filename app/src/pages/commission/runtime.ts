@@ -4,7 +4,7 @@
 
 import { isDesktop } from "../../omega";
 import { devBrowserReads, devProxy, request } from "../../omega/connect";
-import { isWebDeploy } from "../../omega/platform";
+import { caps, isMobileApp, isWebDeploy } from "../../omega/platform";
 import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
 import { ONLINE_WAIT, RELAY_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
@@ -17,11 +17,11 @@ export const devReads = devBrowserReads;
 export const liveTransport: Transport = { mode: "live", call: request };
 
 /**
- * Where the site relay enrolls a scanned unit and the page waits on Omegastar for it: a browser
- * (the hosted app's session, or the dev proxy) never reaches a site EMS, and a desktop with no
- * site EMS in Settings › Connections doesn't either.
+ * Where the site relay enrolls a scanned unit and the page waits on Omegastar for it: browsers and
+ * the mobile app cannot call a site EMS directly, and a desktop with no site EMS in Settings › Connections doesn't either.
  */
-export const viaRelay = (s?: Settings | null): boolean => (isDesktop ? !!s && !s.siteEms.url : isWebDeploy || !!devProxy()?.omegastar);
+export const viaRelay = (s?: Settings | null): boolean =>
+  caps.directSiteEms ? !!s && !s.siteEms.url : isMobileApp || isWebDeploy || !!devProxy()?.omegastar;
 
 /** Is everything the live flow needs set up? Lists what's missing. */
 export function liveGaps(s: Settings | null): string[] {
@@ -42,9 +42,9 @@ export function liveGaps(s: Settings | null): string[] {
 
 
 const DEVICE_KEY = "omega.commission.device";
-/** A touch screen in a browser (an iPad or phone at the unit) records as a phone; everything else as a desktop. */
+/** A mobile app or a touch screen in a browser (an iPad or phone at the unit) records as a phone. */
 export const deviceKind = (): "phone" | "desktop" =>
-  !isDesktop && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1 ? "phone" : "desktop";
+  isMobileApp || (!isDesktop && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1) ? "phone" : "desktop";
 
 export function deviceId(): string {
   try {

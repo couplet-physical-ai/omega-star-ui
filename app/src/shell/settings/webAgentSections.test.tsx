@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "../../omega/settings";
 import { EMPTY_STATE, NO_KEYS, type KeysStatus } from "../agent/types";
 
-const h = vi.hoisted(() => ({ settings: null as unknown as Settings }));
+const h = vi.hoisted(() => ({ settings: null as unknown as Settings, desktop: false }));
 vi.mock("../agent/api", () => ({
   agentApi: {
-    isDesktop: false,
+    get isDesktop() { return h.desktop; },
     settings: vi.fn(async () => h.settings),
     setSettings: vi.fn(async () => h.settings),
     onSettings: vi.fn(() => () => {}),
@@ -41,10 +41,13 @@ const mount = async (ui: React.ReactElement) => {
 
 beforeEach(() => {
   h.settings = structuredClone(DEFAULT_SETTINGS);
+  h.desktop = false;
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
+  vi.doUnmock("../../omega/platform");
+  vi.resetModules();
 });
 
 describe("the web build's settings", () => {
@@ -85,6 +88,24 @@ describe("the web build's settings", () => {
     expect(screen.queryByRole("button", { name: "Edit the list" })).toBeNull();
     expect(screen.getByText(/your own MCP servers from mcp\.json/)).toBeTruthy();
     expect(screen.getByLabelText("Step limit")).toBeTruthy();
+  });
+
+  it("mobile keeps the Rust-backed agent step limit but hides local MCP controls", async () => {
+    h.desktop = true;
+    vi.resetModules();
+    vi.doMock("../../omega/platform", async () => {
+      const actual = await vi.importActual<typeof import("../../omega/platform")>("../../omega/platform");
+      return { ...actual, isMobileApp: true, caps: { ...actual.caps, localMcp: false } };
+    });
+    const { AgentsSection: MobileAgentsSection } = await import("./AgentsSection");
+
+    await mount(<MobileAgentsSection />);
+
+    expect(screen.getByLabelText("Step limit")).toBeTruthy();
+    expect(screen.queryByLabelText("Port")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit the list" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your developer tools (MCP)" })).toBeNull();
+    expect(screen.queryByText(`${location.origin}/mcp`)).toBeNull();
   });
 
   it("Jev: the same budgets and switch as the desktop app", async () => {

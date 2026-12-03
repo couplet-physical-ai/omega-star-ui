@@ -14,6 +14,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.doUnmock("./index");
+  vi.doUnmock("./platform");
+  vi.doUnmock("@tauri-apps/api/core");
   vi.resetModules();
 });
 
@@ -65,5 +68,23 @@ describe("connect in the web build: Omegastar on this origin, with the session c
     await expect(web.request("omegastar", "GET", "/api/v1/sites")).resolves.toMatchObject({ status: 200, body: { items: [] } });
     expect(seen.at(-1)!.url).toBe("/api/v1/sites");
     await expect(web.request("site-ems", "GET", "/api/v1/enrollments/capabilities")).rejects.toMatchObject({ code: "needs_desktop" });
+  });
+
+  it("a mobile Rust bridge cannot directly call the site EMS or reset its connection", async () => {
+    vi.resetModules();
+    const invoke = vi.fn(async () => undefined);
+    vi.doMock("./index", () => ({ isDesktop: true }));
+    vi.doMock("./platform", async () => {
+      const actual = await vi.importActual<typeof import("./platform")>("./platform");
+      return { ...actual, isMobileApp: true, isWebDeploy: false, caps: { ...actual.caps, directSiteEms: false } };
+    });
+    vi.doMock("@tauri-apps/api/core", () => ({ invoke }));
+    const mobile = await import("./connect");
+
+    await expect(mobile.request("site-ems", "GET", "/api/v1/enrollments/capabilities")).rejects.toMatchObject({ code: "needs_desktop" });
+    await expect(mobile.emsRequest("site-1", "GET", "/api/v1/enrollments/capabilities")).rejects.toMatchObject({ code: "needs_desktop" });
+    await expect(mobile.reachableEmsSites()).resolves.toEqual([]);
+    await mobile.resetSiteLogin();
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

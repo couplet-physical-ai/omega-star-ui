@@ -4,14 +4,13 @@
 // Desktop: the default browser (the open_external command, src-tauri/src/commands.rs).
 // Web: a new browser tab, with no handle back to this page.
 
+import { caps } from "../omega/platform";
 import { showLinkToast } from "./share/toast";
-
-const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** Open an http(s) address outside Omega Star. Anything else (javascript:, file:) is ignored. */
 export function openOutside(url: string): void {
   if (!/^https?:\/\//i.test(url.trim())) return;
-  if (!isDesktop) return void openInBrowserTab(url);
+  if (!caps.childWebviews) return void openInBrowserTab(url);
   void import("@tauri-apps/api/core")
     .then(({ invoke }) => invoke("open_external", { args: { url } }))
     .catch((e) => {

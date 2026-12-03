@@ -1,6 +1,7 @@
 // What an embed tab shows, and the bits of it that can be decided without a DOM.
 
 import type { Catalog, CatalogApp } from "../../omega/types";
+import { caps } from "../../omega/platform";
 import { openInBrowserTab } from "../../shell/external";
 
 export interface EmbedTarget {
@@ -204,7 +205,7 @@ export const FLEET_OVERVIEW_URL = "https://cloud-ems.dev.example.internal/fleet"
 
 /** Opens a URL in a window of its own: a desktop webview, or a browser tab. */
 export async function openInWindow(url: string, title: string, desktop: boolean): Promise<void> {
-  if (desktop) {
+  if (desktop && caps.childWebviews) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("webview_open", { args: { url, title } });

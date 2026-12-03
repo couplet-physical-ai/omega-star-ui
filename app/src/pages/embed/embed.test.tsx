@@ -112,7 +112,19 @@ describe("EmbedPage", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../../omega/platform");
+    vi.resetModules();
   });
+
+  async function mobileEmbedPage() {
+    vi.resetModules();
+    vi.doMock("../../omega/platform", async () => {
+      const actual = await vi.importActual<typeof import("../../omega/platform")>("../../omega/platform");
+      return { ...actual, isMobileApp: true, caps: { ...actual.caps, childWebviews: false } };
+    });
+    return (await import("./EmbedPage")).default;
+  }
 
   it("names a catalog app with its blurb (not the agents' description) and, in a browser, sends it to its own window instead of a blank frame", async () => {
     const pop = vi.spyOn(window, "open").mockReturnValue(null);
@@ -130,6 +142,36 @@ describe("EmbedPage", () => {
     expect(screen.queryByLabelText("Address")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Open Gate/ }));
     expect(pop).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+  });
+
+  it("a mobile app tab avoids the native child webview and offers a browser card", async () => {
+    const MobileEmbedPage = await mobileEmbedPage();
+    const pop = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<MobileEmbedPage {...props("app", { app: "gate" })} />);
+
+    expect(screen.getByText("Opens in your browser")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open in browser" }));
+    expect(pop).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+  });
+
+  it("uses the system browser when the Rust bridge exists but child webviews are unavailable", async () => {
+    await mobileEmbedPage();
+    const { openInWindow } = await import("./embed");
+    const pop = vi.spyOn(window, "open").mockReturnValue(null);
+
+    await openInWindow("https://gate.apps.exowatt.com/", "Gate", true);
+
+    expect(pop).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+  });
+
+  it("a mobile app may keep using the web build's iframe path when framing is allowed", async () => {
+    const MobileEmbedPage = await mobileEmbedPage();
+    const pop = vi.spyOn(window, "open").mockReturnValue(null);
+    const { container } = render(<MobileEmbedPage {...props("app", { url: "https://exowatt.zip.com/home", title: "Zip" }, "Zip")} />);
+
+    expect(container.querySelector("iframe")?.getAttribute("src")).toBe("https://exowatt.zip.com/home");
+    fireEvent.click(screen.getByRole("button", { name: "Open in browser" }));
+    expect(pop).toHaveBeenCalledWith("https://exowatt.zip.com/home", "_blank", "noopener,noreferrer");
   });
 
   it("a built-in app tab (P3 Transit) offers its own page instead of framing the web app", () => {

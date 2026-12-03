@@ -4,6 +4,7 @@
 // Settings are omega.settings on web (localStorage; secrets in memory only).
 
 import { isDesktop, omega } from "../../omega";
+import { caps } from "../../omega/platform";
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch, type SecretName } from "../../omega/settings";
 import { NO_KEYS, type AgentState, type DriverEvent, type KeysStatus } from "./types";
 
@@ -71,7 +72,7 @@ export const agentApi = {
   stop: (): Promise<void> => (isDesktop ? invoke("agent_stop") : web().then((rt) => rt.stop())),
   newChat: (): Promise<void> => (isDesktop ? invoke("agent_new_chat") : web().then((rt) => rt.newChat())),
   /** mcp.json servers run in the desktop app; there are none in a browser. */
-  reloadServers: (): Promise<void> => (isDesktop ? invoke("agent_servers_reload") : Promise.resolve()),
+  reloadServers: (): Promise<void> => (caps.localMcp ? invoke("agent_servers_reload") : Promise.resolve()),
   /** Settings › Intelligence › Test: one short ask on the lane in force; returns the model's own name or throws. */
   test: (): Promise<string> => (isDesktop ? invoke<string>("agent_test") : web().then((rt) => rt.test())),
   onState: (fn: (s: AgentState) => void): Unlisten => (isDesktop ? subscribe<AgentState>("agent", fn) : webSubscribe((rt) => rt.onState(fn))),
@@ -111,7 +112,7 @@ export const agentApi = {
     await omega.settings.setSecret(name, value);
   },
   onSettings: (fn: (s: Settings) => void): Unlisten => (isDesktop ? subscribe<Settings>("settings", fn) : omega.settings.onChange(fn)),
-  mcpInfo: (): Promise<{ url: string; token: string } | null> => (isDesktop ? invoke<{ url: string; token: string }>("mcp_info").catch(() => null) : Promise.resolve(null)),
+  mcpInfo: (): Promise<{ url: string; token: string } | null> => (caps.localMcp ? invoke<{ url: string; token: string }>("mcp_info").catch(() => null) : Promise.resolve(null)),
   /** Opens mcp.json in the system editor (writes an empty one first if needed). */
-  openMcpJson: (): Promise<string> => (isDesktop ? invoke<string>("agent_open_mcp_json") : Promise.reject(new Error("Needs the desktop app."))),
+  openMcpJson: (): Promise<string> => (caps.localMcp ? invoke<string>("agent_open_mcp_json") : Promise.reject(new Error("Needs the desktop app."))),
 };

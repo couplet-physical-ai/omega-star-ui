@@ -7,7 +7,7 @@
 // server with OMEGA_DEV_PROXY=1, calls go through its proxy (devProxy.ts).
 
 import { isDesktop } from ".";
-import { isWebDeploy } from "./platform";
+import { caps, isWebDeploy } from "./platform";
 
 export type Service = "omegastar" | "site-ems";
 
@@ -171,7 +171,7 @@ export async function request(service: Service, method: Method, path: string, bo
   if (d) return viaDevProxy(d, service, method, path, body, opts.emsSite);
   if (!isDesktop && isWebDeploy && service === "omegastar") return sameOriginRequest(method, path, body);
   if (service === "omegastar" && method === "GET" && devBrowserReads()) return devRead(path);
-  if (!isDesktop)
+  if (!isDesktop || (service === "site-ems" && !caps.directSiteEms))
     throw new ConnectError({
       code: "needs_desktop",
       message: service === "omegastar" ? "This needs the Omega Star desktop app" : "Reaching a site controller needs the Omega Star desktop app",
@@ -253,7 +253,7 @@ export async function sameOriginRequest(method: Method, path: string, body?: unk
 
 /** Forget the site's cached sign-in (the next call signs in again). */
 export async function resetSiteLogin(): Promise<void> {
-  if (!isDesktop) return;
+  if (!caps.directSiteEms) return;
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("connections_reset").catch(() => {});
 }
@@ -276,7 +276,7 @@ async function configuredEmsSite(): Promise<string | null> {
 export async function reachableEmsSites(): Promise<string[]> {
   const d = devProxy();
   if (d) return d.ems;
-  if (!isDesktop) return [];
+  if (!caps.directSiteEms) return [];
   const id = await configuredEmsSite();
   return id ? [id] : [];
 }
@@ -286,7 +286,7 @@ export async function reachableEmsSites(): Promise<string[]> {
  * (Settings › Connections); a unit on another site says so instead of asking the wrong controller.
  */
 export async function emsRequest(emsSite: string, method: Method, path: string, body?: unknown): Promise<Reply> {
-  if (devProxy() || !isDesktop) return request("site-ems", method, path, body, { emsSite });
+  if (devProxy() || !caps.directSiteEms) return request("site-ems", method, path, body, { emsSite });
   const id = await configuredEmsSite();
   if (id !== emsSite)
     throw new ConnectError({

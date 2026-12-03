@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ExternalLink, LoaderCircle, MoreHorizontal, X } from "lucide-react";
 import { catalog, isDesktop, omega } from "../../omega";
+import { caps, isMobileApp } from "../../omega/platform";
 import { openOutside } from "../../shell/external";
 import { navLabel } from "../../shell/nav";
 import { blurbOf } from "../../shell/pageMeta";
@@ -82,7 +83,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
   const isEmuTwin = kind === "emu.twin";
   // EMU Global's usual address is the fleet service the EMU app reads, not a page: say so.
   const emuApp = kind === "emu.global" && isEmuFleetService(url);
-  const mode: "native" | "card" | "frame" = !url ? "frame" : emuApp || (!isDesktop && refusesFraming(url)) ? "card" : isDesktop && !local ? "native" : "frame";
+  const mode: "native" | "card" | "frame" = !url ? "frame" : emuApp || (!caps.childWebviews && refusesFraming(url)) ? "card" : caps.childWebviews && !local ? "native" : "frame";
   const name = isEmuTwin ? "the site twin" : title;
   // People read the catalog's short blurb ("Company file storage", "The site in 3D"); the long
   // description is for agents. An address someone typed shows its host.
@@ -134,7 +135,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
     if (local) {
       setPhase("probing");
       setAsking(false);
-      lookLocal(url, !isDesktop, () => !dead && setAsking(true)).then((seen) => {
+      lookLocal(url, !caps.childWebviews, () => !dead && setAsking(true)).then((seen) => {
         if (dead) return;
         setAsking(false);
         if (seen === "up") start();
@@ -200,7 +201,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
     if (mode === "native") wv.nav("reload");
     setNonce((n) => n + 1);
   };
-  const popOut = () => void openInWindow(url, title, isDesktop);
+  const popOut = () => void openInWindow(url, title, caps.childWebviews);
   const editAddress = () => {
     setEditing(true);
     setTimeout(() => field.current?.focus(), 0);
@@ -235,7 +236,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
     ...(url && mode !== "card" ? [{ key: "reload", label: "Reload", onSelect: reload }] : []),
     ...(url && canEdit ? [{ key: "edit", label: "Edit address…", onSelect: editAddress }] : []),
     ...(url && reset ? [{ key: "reset", label: "Use the usual address", onSelect: () => setParams({ url: defaultUrl }) }] : []),
-    ...(url && isDesktop && canPop ? [{ key: "browser", label: "Open in browser ↗", separator: true, onSelect: () => openOutside(url) }] : []),
+    ...(url && caps.childWebviews && canPop ? [{ key: "browser", label: "Open in browser ↗", separator: true, onSelect: () => openOutside(url) }] : []),
   ];
 
   return (
@@ -247,8 +248,8 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
         actions={
           <>
             {url && mode !== "card" && canPop && (
-              <button type="button" className="btn embed-pop" onClick={popOut} title="Open in its own window" aria-label="Open in its own window">
-                <ExternalLink aria-hidden /> <span className="embed-pop-label">Open in its own window</span>
+              <button type="button" className="btn embed-pop" onClick={popOut} title={isMobileApp ? "Open in browser" : "Open in its own window"} aria-label={isMobileApp ? "Open in browser" : "Open in its own window"}>
+                <ExternalLink aria-hidden /> <span className="embed-pop-label">{isMobileApp ? "Open in browser" : "Open in its own window"}</span>
               </button>
             )}
             {menu.length > 0 && <MenuButton label="More actions" menuLabel={heading} align="end" buttonClass="btn ghost icon" button={<MoreHorizontal size={16} aria-hidden />} items={menu} />}
@@ -304,7 +305,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
             src={url}
             title={title}
             onLoad={onLoad}
-            allow={`clipboard-read; clipboard-write; fullscreen; xr-spatial-tracking${local && !isDesktop ? `; ${LOCAL_FRAME_ALLOW}` : ""}`}
+            allow={`clipboard-read; clipboard-write; fullscreen; xr-spatial-tracking${local && !caps.childWebviews ? `; ${LOCAL_FRAME_ALLOW}` : ""}`}
           />
         )}
         {url && (phase === "probing" || (phase === "loading" && mode === "frame")) && (
@@ -316,7 +317,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
               <span className="embed-slow">
                 Taking a while?{" "}
                 <button type="button" className="embed-link" onClick={popOut}>
-                  Open in its own window
+                  {isMobileApp ? "Open in browser" : "Open in its own window"}
                 </button>
               </span>
             )}
@@ -339,7 +340,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
               {downLine(isEmuTwin, url)}
               {isEmuTwin && <Command text="emu-server" what={`Start it on ${thisComputer()} with this command, then Retry.`} />}
             </ErrorLine>
-            {!isDesktop && <p className="embed-note">When your browser asks to let Omega Star reach apps on this device, choose Allow.</p>}
+            {!caps.childWebviews && <p className="embed-note">When your browser asks to let Omega Star reach apps on this device, choose Allow.</p>}
           </Cover>
         )}
         {url && phase === "blocked" && (
@@ -353,14 +354,14 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
             <Empty
               action={
                 <>
-                  <Command text="emu-desktop" what={`Starts EMU on ${thisComputer()}.`} />
-                  <button type="button" className="btn" onClick={() => void openInWindow(FLEET_OVERVIEW_URL, "Fleet overview", isDesktop)} title="The same fleet in Cloud EMS, in your browser">
-                    Open the fleet overview <ExternalLink size={13} aria-hidden />
+                  {!isMobileApp && <Command text="emu-desktop" what={`Starts EMU on ${thisComputer()}.`} />}
+                  <button type="button" className="btn" onClick={() => void openInWindow(FLEET_OVERVIEW_URL, "Fleet overview", caps.childWebviews)} title="The same fleet in Cloud EMS, in your browser">
+                    {isMobileApp ? "Open in browser" : "Open the fleet overview"} <ExternalLink size={13} aria-hidden />
                   </button>
                 </>
               }
             >
-              {heading} runs in the EMU app
+              {isMobileApp ? `${heading} is available in the EMU app; the fleet overview opens in your browser.` : `${heading} runs in the EMU app`}
             </Empty>
           </Cover>
         )}
@@ -369,11 +370,11 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
             <Empty
               action={
                 <button type="button" className="btn primary" onClick={popOut}>
-                  Open {title} <ExternalLink size={13} aria-hidden />
+                  {isMobileApp ? "Open in browser" : `Open ${title}`} <ExternalLink size={13} aria-hidden />
                 </button>
               }
             >
-              {title} can't show inside Omega Star
+              {isMobileApp ? "Opens in your browser" : `${title} can't show inside Omega Star`}
             </Empty>
           </Cover>
         )}
@@ -399,7 +400,7 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
 /** A local server that didn't answer; in a browser the browser may also have kept us from asking. */
 function downLine(isEmuTwin: boolean, url: string): string {
   const what = isEmuTwin ? "The site twin isn't running" : `Nothing is answering at ${hostOf(url)}`;
-  return isDesktop ? what : `${what}, or this browser didn't let Omega Star reach it`;
+  return caps.childWebviews ? what : `${what}, or this browser didn't let Omega Star reach it`;
 }
 
 function httpTitle(title: string, code: number): string {

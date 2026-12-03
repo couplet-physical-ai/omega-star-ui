@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Box3, Matrix4, type Mesh, type Vector3 } from "three";
 import { omega } from "../../omega";
+import { caps, isMobileApp } from "../../omega/platform";
 import { useTabApi } from "../../omega/bridge";
 import { store } from "../../omega/store";
 import { Menu, type MenuEntry } from "../../shell/Menus";
@@ -218,7 +219,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   }, [narrow]);
 
   useEffect(() => {
-    if (omega.isDesktop) store.get<Recent[]>(RECENT_KEY).then((r) => Array.isArray(r) && setRecent(r), () => {});
+    if (caps.nativePaths) store.get<Recent[]>(RECENT_KEY).then((r) => Array.isArray(r) && setRecent(r), () => {});
   }, []);
 
   useEffect(() => viewerRef.current?.setActive(visible), [visible]);
@@ -270,7 +271,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
       const started = Date.now();
       setStatus({ kind: "loading", name: baseName(name), stage: "Reading…", started });
       const kept: Record<string, Uint8Array> = {};
-      const base = given ?? (path && omega.isDesktop ? pathResolver(dirName(path), omega.readFile) : undefined);
+      const base = given ?? (path && caps.nativePaths ? pathResolver(dirName(path), omega.readFile) : undefined);
       try {
         const m = await loadModel(bytes, name, {
           signal: ac.signal,
@@ -295,7 +296,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
         pendingRef.current = null;
         if (path) {
           cb.current.setParams({ path });
-          if (omega.isDesktop) remember(path);
+          if (caps.nativePaths) remember(path);
         } else {
           cb.current.setParams({ path: "", file: baseName(name) });
           const keep: StoredFile = { name: baseName(name), bytes, ...(Object.keys(kept).length ? { files: kept } : {}) };
@@ -348,7 +349,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   );
 
   const pick = useCallback(async () => {
-    if (omega.isDesktop) {
+    if (caps.nativePaths) {
       try {
         const { open } = await import("@tauri-apps/plugin-dialog");
         const path = await open({ multiple: false, directory: false, filters: [{ name: "3D models", extensions: EXTENSIONS }] });
@@ -399,7 +400,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
 
   const chooseFolder = useCallback(async () => {
     try {
-      if (omega.isDesktop) {
+      if (caps.nativePaths) {
         const { open } = await import("@tauri-apps/plugin-dialog");
         const dir = await open({ multiple: false, directory: true });
         const p = pendingRef.current;
@@ -417,7 +418,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   // What this tab showed last; called once the viewer exists.
   const reopen = useRef(() => {});
   reopen.current = () => {
-    if (params.path && omega.isDesktop) void openPath(params.path);
+    if (params.path && caps.nativePaths) void openPath(params.path);
     else if (params.file)
       store
         .get<StoredFile>(storeKey)
@@ -439,6 +440,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
   useTabApi(tab.id, "cad_load", async (a) => {
     const path = String((a as { path?: unknown } | null)?.path ?? "");
     if (!path) throw new Error("path is required");
+    if (isMobileApp) throw new Error("CAD file paths aren't available on mobile. Open the file from this device instead.");
     const cur = loadRef.current;
     let err: string | null;
     if (cur?.path === path) err = await cur.p; // already opening it (a new tab reopening its params)
@@ -543,7 +545,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
     { label: treeOpen ? "Hide parts" : "Show parts", run: () => setTreeOpen((x) => !x) },
   ];
 
-  const sharedPath = !omega.isDesktop && params.path ? baseName(params.path) : null;
+  const sharedPath = !caps.nativePaths && params.path ? baseName(params.path) : null;
 
   return (
     <div ref={pageRef} className={"page cad" + (narrow ? " narrow" : "")} tabIndex={-1} onKeyDown={onKey} onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
@@ -687,7 +689,7 @@ export default function CadViewer({ tab, setParams, setTitle, visible }: PagePro
                     <FolderOpen aria-hidden /> Open file…
                   </button>
                 </div>
-                {omega.isDesktop && recent.length > 0 && (
+                {caps.nativePaths && recent.length > 0 && (
                   <section className="cad-recent" aria-label="Recent files">
                     <h3 className="cad-recent-head">Recent files</h3>
                     <ul>

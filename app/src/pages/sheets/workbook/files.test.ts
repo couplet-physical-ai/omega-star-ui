@@ -13,7 +13,11 @@ const abort = () => Object.assign(new Error("The user aborted a request."), { na
 afterEach(() => {
   delete g.showSaveFilePicker;
   delete g.showOpenFilePicker;
+  vi.doUnmock("../../../omega");
+  vi.doUnmock("../../../omega/platform");
+  vi.doUnmock("@tauri-apps/plugin-dialog");
   vi.restoreAllMocks();
+  vi.resetModules();
 });
 
 describe("saving", () => {
@@ -73,5 +77,34 @@ describe("opening", () => {
       this.dispatchEvent(new Event("cancel"));
     });
     expect(await pickFile(["csv"])).toBeNull();
+  });
+
+  it("a Tauri mobile app reads in-memory files and downloads without desktop path dialogs", async () => {
+    vi.resetModules();
+    const open = vi.fn(async () => "/tmp/mobile.csv");
+    const save = vi.fn(async () => "/tmp/mobile.csv");
+    vi.doMock("../../../omega", () => ({ omega: { isDesktop: true, readFile: vi.fn(), writeFile: vi.fn() } }));
+    vi.doMock("../../../omega/platform", async () => {
+      const actual = await vi.importActual<typeof import("../../../omega/platform")>("../../../omega/platform");
+      return { ...actual, isMobileApp: true, caps: { ...actual.caps, nativePaths: false } };
+    });
+    vi.doMock("@tauri-apps/plugin-dialog", () => ({ open, save }));
+    const mobile = await import("./files");
+    const source = new File(["Part,Qty\n"], "mobile.csv");
+    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
+      Object.defineProperty(this, "files", { value: [source], configurable: true });
+      this.dispatchEvent(new Event("change"));
+    });
+    URL.createObjectURL ??= () => "blob:mobile";
+    URL.revokeObjectURL ??= () => {};
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    const picked = await mobile.pickFile(["csv"]);
+    expect(picked?.name).toBe("mobile.csv");
+    expect(new TextDecoder().decode(picked!.bytes)).toBe("Part,Qty\n");
+    expect(await mobile.saveFile("export.csv", new Uint8Array([1, 2]))).toBe("export.csv");
+    expect(download).toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 });
