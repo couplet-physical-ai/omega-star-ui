@@ -1,0 +1,235 @@
+#!/usr/bin/env bash
+# Build, sign, upload and TestFlight-review Omega Star iOS on the HOME mini.
+# Run from a clean, pushed mobile/release-ios checkout on the devbox.
+set -euo pipefail
+
+HOST="felipe-exowatt@100.64.0.11"
+VERSION=""
+BUILD_NUMBER=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --host) HOST="$2"; shift 2 ;;
+    --version) VERSION="$2"; shift 2 ;;
+    --build-number) BUILD_NUMBER="$2"; shift 2 ;;
+    -h|--help)
+      printf 'Usage: scripts/ios-release.sh [--host user@host] [--version X.Y.Z] [--build-number N]\n'
+      exit 0
+      ;;
+    *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+BRANCH="$(git -C "$REPO_ROOT" branch --show-current)"
+[[ "$BRANCH" == "mobile/release-ios" ]] || { echo 'Run only from mobile/release-ios.' >&2; exit 1; }
+[[ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]] || { echo 'Release checkout must be clean.' >&2; exit 1; }
+LOCAL_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+REMOTE_SHA="$(timeout 60 env GIT_TERMINAL_PROMPT=0 git -C "$REPO_ROOT" ls-remote origin "refs/heads/$BRANCH" | awk 'NR==1 {print $1}')"
+[[ -n "$REMOTE_SHA" && "$REMOTE_SHA" == "$LOCAL_SHA" ]] || { echo 'Push the exact clean release branch before building.' >&2; exit 1; }
+
+if [[ -z "$VERSION" ]]; then
+  VERSION="$(node -p "require('$REPO_ROOT/app/src-tauri/tauri.conf.json').version")"
+fi
+BASELINE="$(node -p "require('$REPO_ROOT/app/src-tauri/tauri.conf.json').bundle.iOS.bundleVersion")"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version: $VERSION" >&2; exit 2; }
+[[ "$BASELINE" =~ ^[0-9]+$ ]] || { echo 'bundle.iOS.bundleVersion must be a numeric build-number baseline.' >&2; exit 2; }
+if [[ -n "$BUILD_NUMBER" && ! "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then echo 'Build number must be an integer.' >&2; exit 2; fi
+
+LOCAL_CONTACT="${OMEGA_IOS_REVIEW_CONTACT_FILE:-$HOME/.config/exowatt-mobile/review-contact.json}"
+[[ -f "$LOCAL_CONTACT" ]] || { echo 'Missing the private TestFlight review-contact file.' >&2; exit 1; }
+[[ ! -L "$LOCAL_CONTACT" ]] || { echo 'Refusing a symlink as the review-contact file.' >&2; exit 1; }
+CONTACT_MODE="$(stat -c '%a' "$LOCAL_CONTACT" 2>/dev/null || stat -f '%Lp' "$LOCAL_CONTACT")"
+[[ "$CONTACT_MODE" == 600 || "$CONTACT_MODE" == 400 ]] || { echo 'Review-contact file must have mode 0600 or 0400.' >&2; exit 1; }
+
+NONCE="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+MINI_HOME="$(timeout 30 ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$HOST" 'printf "%s\\n" "$HOME"')"
+[[ "$MINI_HOME" == /* && "$MINI_HOME" != *' '* ]] || { echo 'Could not resolve the HOME mini account directory.' >&2; exit 1; }
+REMOTE_PARENT="$MINI_HOME/farm/omega-star-mobile/release"
+REMOTE_WORK="$REMOTE_PARENT/work-$NONCE"
+REMOTE_CONTACT="$REMOTE_PARENT/.review-contact-$NONCE.json"
+REMOTE_OUT="$REMOTE_PARENT/out"
+REMOTE_CONTACT_CREATED=0
+cleanup_contact() {
+  if [[ "$REMOTE_CONTACT_CREATED" == 1 ]]; then
+    timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "rm -f \"$REMOTE_CONTACT\"" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup_contact EXIT
+
+printf 'Preparing private review-contact handoff on the HOME mini.\n'
+timeout 45 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "umask 077; mkdir -p \"$REMOTE_PARENT\"; test ! -e \"$REMOTE_CONTACT\""
+timeout 45 scp -p -q -o BatchMode=yes -o ConnectTimeout=10 "$LOCAL_CONTACT" "$HOST:$REMOTE_CONTACT"
+REMOTE_CONTACT_CREATED=1
+
+printf 'Starting locked release build on the HOME mini (branch %s, version %s).\n' "$BRANCH" "$VERSION"
+set +e
+timeout 14400 ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$HOST" \
+  "env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer PATH=/opt/homebrew/bin:\$HOME/.cargo/bin:\$PATH /usr/bin/lockf -t 3600 /tmp/exo-mobile-build.lock /bin/bash -s -- '$BRANCH' '$VERSION' '${BUILD_NUMBER:-auto}' '$BASELINE' '$NONCE' '$REMOTE_WORK' '$REMOTE_OUT' '$REMOTE_CONTACT'" <<'REMOTE_SCRIPT'
+set -euo pipefail
+BRANCH="$1"; VERSION="$2"; REQUESTED_BUILD="$3"; BASELINE="$4"; NONCE="$5"; WORK="$6"; OUT="$7"; CONTACT="$8"
+[[ "$BRANCH" == mobile/release-ios && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BASELINE" =~ ^[0-9]+$ && "$NONCE" =~ ^[0-9a-f]{32}$ ]] || { echo 'Invalid release parameters.' >&2; exit 2; }
+[[ "$REQUESTED_BUILD" == auto || "$REQUESTED_BUILD" =~ ^[0-9]+$ ]] || { echo 'Invalid build number.' >&2; exit 2; }
+[[ "$WORK" == "$HOME/farm/omega-star-mobile/release/work-$NONCE" && "$OUT" == "$HOME/farm/omega-star-mobile/release/out" && "$CONTACT" == "$HOME/farm/omega-star-mobile/release/.review-contact-$NONCE.json" ]] || { echo 'Unexpected release paths.' >&2; exit 2; }
+umask 077
+mkdir -p "$OUT"
+FREE_MB="$(df -Pk "$HOME/farm/omega-star-mobile" | awk 'NR==2 {print int($4/1024)}')"
+[[ "$FREE_MB" =~ ^[0-9]+$ && "$FREE_MB" -ge 40960 ]] || { echo "Refusing build: less than 40 GiB free on HOME mini data volume." >&2; exit 1; }
+[[ -f "$CONTACT" && ! -L "$CONTACT" ]] || { echo 'Review-contact handoff is missing.' >&2; exit 1; }
+
+ORIGINAL_KEYCHAINS=()
+KEYCHAIN=''
+PROFILE_DEST=''
+PROFILE_BACKUP=''
+PROFILE_INSTALLED=0
+WORK_CREATED=0
+restore_signing() {
+  local rc=$?
+  trap - EXIT HUP INT TERM
+  if [[ "$PROFILE_INSTALLED" == 1 && -n "$PROFILE_DEST" ]]; then
+    if [[ -n "$PROFILE_BACKUP" && -f "$PROFILE_BACKUP" ]]; then
+      cp -p "$PROFILE_BACKUP" "$PROFILE_DEST"
+    else
+      rm -f "$PROFILE_DEST"
+    fi
+  fi
+  if [[ -n "$KEYCHAIN" && -f "$KEYCHAIN" ]]; then
+    if [[ ${#ORIGINAL_KEYCHAINS[@]} -gt 0 ]]; then
+      security list-keychains -d user -s "${ORIGINAL_KEYCHAINS[@]}" >/dev/null 2>&1 || true
+    fi
+    security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || rm -f "$KEYCHAIN"
+  fi
+  if [[ "$WORK_CREATED" == 1 ]]; then rm -rf "$WORK"; fi
+  rm -f "$CONTACT"
+  exit "$rc"
+}
+trap restore_signing EXIT HUP INT TERM
+
+WORK_PARENT="$(dirname "$WORK")"
+mkdir -p "$WORK_PARENT"
+[[ ! -e "$WORK" ]] || { echo 'Unique build worktree path already exists.' >&2; exit 1; }
+mkdir -m 700 "$WORK"
+WORK_CREATED=1
+REPO="$WORK/source"
+GIT_TERMINAL_PROMPT=0 timeout 300 git clone --depth 1 --branch "$BRANCH" --single-branch https://github.com/Exowatt-PhysicalAI/omega-star-ui.git "$REPO"
+cd "$REPO"
+[[ "$(git rev-parse --abbrev-ref HEAD)" == "$BRANCH" ]] || { echo 'Fresh clone did not check out the release branch.' >&2; exit 1; }
+[[ "$(node -p "require('./app/src-tauri/tauri.conf.json').version")" == "$VERSION" ]] || { echo 'Release version argument does not match the committed Tauri version.' >&2; exit 1; }
+[[ "$(node -p "require('./app/src-tauri/tauri.conf.json').bundle.iOS.bundleVersion")" == "$BASELINE" ]] || { echo 'Build-number baseline does not match the committed Tauri configuration.' >&2; exit 1; }
+
+SIGNING_DIR="$HOME/.config/exowatt-apple-signing"
+P12="$SIGNING_DIR/dist/distribution.p12"
+P12_PASSWORD_FILE="$SIGNING_DIR/p12-password"
+CERT="$SIGNING_DIR/dist/distribution.cert.pem"
+ASC_KEY_ID_FILE="$SIGNING_DIR/asc-key-id"
+ASC_ISSUER_FILE="$SIGNING_DIR/asc-issuer"
+ASC_P8="$SIGNING_DIR/AuthKey_$(tr -d '\n' < "$ASC_KEY_ID_FILE").p8"
+PROFILE_SOURCE="$HOME/farm/omega-star-mobile/signing/omega-star-ios-app-store.mobileprovision"
+for path in "$P12" "$P12_PASSWORD_FILE" "$CERT" "$ASC_KEY_ID_FILE" "$ASC_ISSUER_FILE" "$ASC_P8" "$PROFILE_SOURCE"; do
+  [[ -f "$path" && ! -L "$path" ]] || { echo 'A required private signing or ASC input is missing.' >&2; exit 1; }
+done
+[[ "$(tr -d '\n' < "$ASC_KEY_ID_FILE")" == XXXXXXXXXX ]] || { echo 'Unexpected App Store Connect API key id.' >&2; exit 1; }
+ASC_ISSUER="$(tr -d '\n' < "$ASC_ISSUER_FILE")"
+[[ "$ASC_ISSUER" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo 'App Store Connect issuer-id file is malformed.' >&2; exit 1; }
+
+# Align the existing draft App Store version, then select/verify a unique monotonic build id.
+node "$REPO/scripts/ios-asc.mjs" align-version "$VERSION"
+if [[ "$REQUESTED_BUILD" == auto ]]; then
+  BUILD_NUMBER="$(node "$REPO/scripts/ios-asc.mjs" next-build-number "$VERSION" "$BASELINE")"
+else
+  BUILD_NUMBER="$REQUESTED_BUILD"
+fi
+node "$REPO/scripts/ios-asc.mjs" assert-build-number "$VERSION" "$BUILD_NUMBER" "$BASELINE"
+IPA_NAME="omega-star-$VERSION-build-$BUILD_NUMBER.ipa"
+IPA="$OUT/$IPA_NAME"
+[[ ! -e "$IPA" ]] || { echo "Refusing to overwrite existing IPA $IPA_NAME." >&2; exit 1; }
+
+# Install the distribution identity into a temporary keychain only; never touch login/default keychains.
+while IFS= read -r KEYCHAIN_PATH; do
+  [[ -n "$KEYCHAIN_PATH" ]] && ORIGINAL_KEYCHAINS+=("$KEYCHAIN_PATH")
+done < <(security list-keychains -d user | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+[[ ${#ORIGINAL_KEYCHAINS[@]} -gt 0 ]] || { echo 'Cannot read the current user keychain search list.' >&2; exit 1; }
+KEYCHAIN="$WORK/omega-star-signing.keychain-db"
+KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+security set-keychain-settings -lut 3600 "$KEYCHAIN"
+security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+security list-keychains -d user -s "$KEYCHAIN" "${ORIGINAL_KEYCHAINS[@]}"
+P12_PASSWORD="$(cat "$P12_PASSWORD_FILE")"
+security import "$P12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+unset P12_PASSWORD KEYCHAIN_PASSWORD
+
+PROFILE_DECODED="$WORK/profile.plist"
+security cms -D -i "$PROFILE_SOURCE" > "$PROFILE_DECODED"
+TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_DECODED")"
+APP_IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$PROFILE_DECODED")"
+PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_DECODED")"
+PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_DECODED")"
+[[ "$TEAM" == XXXXXXXXXX && "$APP_IDENTIFIER" == XXXXXXXXXX.com.exowatt.omegastar && "$PROFILE_NAME" == 'Omega Star iOS App Store' && "$PROFILE_UUID" =~ ^[A-F0-9-]{36}$ ]] || { echo 'App Store provisioning profile does not match this app and team.' >&2; exit 1; }
+CERT_SHA1="$(openssl x509 -in "$CERT" -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
+PROFILE_HAS_CERT="$(python3 - "$PROFILE_DECODED" "$CERT_SHA1" <<'PY'
+import hashlib, plistlib, sys
+with open(sys.argv[1], 'rb') as stream:
+    profile = plistlib.load(stream)
+expected = sys.argv[2].upper()
+print('yes' if any(hashlib.sha1(cert).hexdigest().upper() == expected for cert in profile.get('DeveloperCertificates', [])) else 'no')
+PY
+)"
+[[ "$PROFILE_HAS_CERT" == yes ]] || { echo 'Distribution certificate is not included in the App Store provisioning profile.' >&2; exit 1; }
+PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+mkdir -p "$PROFILE_DIR"
+PROFILE_DEST="$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
+if [[ -e "$PROFILE_DEST" ]]; then
+  PROFILE_BACKUP="$WORK/previous-profile.mobileprovision"
+  cp -p "$PROFILE_DEST" "$PROFILE_BACKUP"
+fi
+PROFILE_INSTALLED=1
+install -m 600 "$PROFILE_SOURCE" "$PROFILE_DEST"
+
+# Dependencies and all generated build outputs stay inside this throwaway release workspace.
+cd "$REPO/app"
+if ! timeout 600 env CI=true npm ci --registry=https://npm.dev.example.internal/; then
+  echo 'Private npm registry install failed; retrying once with the default registry.' >&2
+  timeout 600 env CI=true npm ci
+fi
+export CARGO_TARGET_DIR="$WORK/cargo-target"
+export CODE_SIGN_STYLE=Manual
+export CODE_SIGN_IDENTITY='Apple Distribution'
+export PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
+export DEVELOPMENT_TEAM=XXXXXXXXXX
+export CI=true
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+mkdir -p "$CARGO_TARGET_DIR"
+
+# Tauri runs the web build, Rust/iOS archive and App Store Connect export in one Xcode workflow.
+if ! timeout 7200 npx tauri ios build --export-method app-store-connect > "$WORK/tauri-build.log" 2>&1; then
+  tail -n 180 "$WORK/tauri-build.log" >&2 || true
+  exit 1
+fi
+grep -E 'warning:|error:|Finished|Exported|ipa|IPA|Archive Succeeded' "$WORK/tauri-build.log" | tail -n 80 || true
+
+FOUND_IPA="$(find "$REPO/app/src-tauri/gen/apple" -type f -name '*.ipa' -print -quit)"
+[[ -n "$FOUND_IPA" && -f "$FOUND_IPA" ]] || { echo 'Tauri did not produce an IPA.' >&2; exit 1; }
+mkdir -p "$OUT"
+install -m 600 "$FOUND_IPA" "$IPA"
+
+# Inspect bundle metadata before upload; never upload a different app/version/build.
+META="$(python3 - "$IPA" <<'PY'
+import plistlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    plist_name = next(name for name in archive.namelist() if name.startswith('Payload/') and name.endswith('.app/Info.plist'))
+    info = plistlib.loads(archive.read(plist_name))
+print('\t'.join(str(info.get(key, '')) for key in ('CFBundleIdentifier', 'CFBundleShortVersionString', 'CFBundleVersion', 'ITSAppUsesNonExemptEncryption')))
+PY
+)"
+IFS=$'\t' read -r BUNDLE_VERSION SHORT_VERSION ACTUAL_BUILD ENCRYPTION <<< "$META"
+[[ "$BUNDLE_VERSION" == com.exowatt.omegastar && "$SHORT_VERSION" == "$VERSION" && "$ACTUAL_BUILD" == "$BUILD_NUMBER" && "$ENCRYPTION" == False ]] || { echo 'Exported IPA metadata does not match the requested bundle, version, build, or encryption setting.' >&2; exit 1; }
+
+# The ASC key stays under the signing directory on the HOME mini; altool uses it read-only.
+timeout 900 env API_PRIVATE_KEYS_DIR="$SIGNING_DIR" xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$(tr -d '\n' < "$ASC_KEY_ID_FILE")" --apiIssuer "$ASC_ISSUER"
+node "$REPO/scripts/ios-asc.mjs" setup-testflight "$VERSION" "$BUILD_NUMBER" "$CONTACT"
+printf 'IPA retained at %s\n' "$IPA"
+REMOTE_SCRIPT
+REMOTE_RC=$?
+set -e
+exit "$REMOTE_RC"
