@@ -37,6 +37,10 @@ appId: com.exowatt.omegastar
 - takeScreenshot: "04-docs-thermal-battery-spec"
 # The drawer with the Docs tree drilled two levels deep.
 - tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Hive sub-assembly"
+    direction: DOWN
+    timeout: 10000
 - tapOn: "Hive sub-assembly"
 - waitForAnimationToEnd
 - takeScreenshot: "05-drawer-open"
