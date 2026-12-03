@@ -143,7 +143,9 @@ export function Toolbar({ editor, slot }: { editor: Editor; slot: HTMLElement })
       <DictateButton
         className="os-fmt-dictate"
         label="document"
-        onText={(text) => editor.chain().focus().insertContent(text).run()}
+        // What the person said goes in as plain text at the cursor, never parsed as markup (a string given to
+        // insertContent is parsed as HTML; outside content has one door: paste/insert.ts, chokepoint.test).
+        onText={(text) => void (text && editor.chain().focus().command(({ tr }) => (tr.insertText(text), true)).run())}
       />
       <TipLayer root={rowEl} />
     </div>
