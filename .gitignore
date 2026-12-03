@@ -2,7 +2,10 @@
 /app/dist
 /app/dist-web
 /app/node_modules
-/app/src-tauri/gen
+# Keep the generated native project sources; other generated Tauri artifacts stay ignored.
+/app/src-tauri/gen/*
+!/app/src-tauri/gen/android/
+!/app/src-tauri/gen/apple/
 /app/public/cad/occt-import-js.js
 /app/public/cad/occt-import-js.wasm
 /app/public/webtab.js

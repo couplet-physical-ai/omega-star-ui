@@ -168,17 +168,20 @@ impl SignInWindow for Windows {
         #[cfg(not(target_os = "android"))]
         {
             if let Some(w) = self.app.get_webview_window(SIGNIN_LABEL) {
+                #[cfg(desktop)]
                 let _ = w.unminimize();
                 let _ = w.show();
                 return w.set_focus().map_err(|e| e.to_string());
             }
             let url: Url = format!("{BINGO_URL}/").parse().map_err(|e| format!("{e}"))?;
             let script = signin_js(&key_name());
-            let w = WebviewWindowBuilder::new(&self.app, SIGNIN_LABEL, WebviewUrl::External(url))
+            let builder = WebviewWindowBuilder::new(&self.app, SIGNIN_LABEL, WebviewUrl::External(url))
                 .title("Sign in to Bingo")
                 .inner_size(480.0, 640.0)
-                .min_inner_size(380.0, 480.0)
-                .center()
+                .min_inner_size(380.0, 480.0);
+            #[cfg(desktop)]
+            let builder = builder.center();
+            let w = builder
                 .user_agent(SAFARI_UA)
                 .on_page_load(move |w, p| {
                     if p.event() == PageLoadEvent::Finished && on_bingo(p.url()) {
@@ -220,10 +223,12 @@ impl SignInWindow for Windows {
             }
             let Ok(url) = format!("{BINGO_URL}/").parse::<Url>() else { return };
             let script = revoke_js(key_id);
-            let built = WebviewWindowBuilder::new(&self.app, SIGNOUT_LABEL, WebviewUrl::External(url))
+            let builder = WebviewWindowBuilder::new(&self.app, SIGNOUT_LABEL, WebviewUrl::External(url))
                 .title("Signing out of Bingo")
-                .visible(false)
-                .focused(false)
+                .visible(false);
+            #[cfg(desktop)]
+            let builder = builder.focused(false);
+            let built = builder
                 .inner_size(400.0, 300.0)
                 .user_agent(SAFARI_UA)
                 .on_page_load(move |w, p| {

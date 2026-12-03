@@ -12,7 +12,9 @@ use omega_core::ops::{
 use omega_core::{Catalog, Op, Session, Settings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State};
+#[cfg(desktop)]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 use crate::bridge::PageResponse;
 use crate::tools::{self, ToolResult};
@@ -167,6 +169,7 @@ fn label_for(url: &str) -> String {
 /// Open an internal web app in its own window (for sites that refuse to be framed). Returns
 /// the window label. These windows get no Tauri capabilities (capabilities/default.json
 /// names only "main").
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn webview_open(app: AppHandle, args: WebviewOpenArgs) -> Res<String> {
     let url: tauri::Url = args.url.parse().map_err(|e| format!("bad url {}: {e}", args.url))?;
@@ -189,6 +192,13 @@ pub async fn webview_open(app: AppHandle, args: WebviewOpenArgs) -> Res<String> 
         .build()
         .map_err(|e| e.to_string())?;
     Ok(label)
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn webview_open(app: AppHandle, args: WebviewOpenArgs) -> Res<String> {
+    let _ = (app, args);
+    Err("Opening web apps in a separate window is unavailable on mobile".into())
 }
 
 #[derive(Deserialize)]

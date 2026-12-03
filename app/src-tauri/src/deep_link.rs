@@ -149,7 +149,7 @@ pub fn focus_main<R: Runtime>(app: &AppHandle<R>) {
     let Some(w) = app.get_webview_window("main") else {
         return;
     };
-    #[cfg(not(target_os = "android"))]
+    #[cfg(desktop)]
     let _ = w.unminimize();
     let _ = w.show();
     let _ = w.set_focus();

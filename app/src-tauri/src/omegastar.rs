@@ -157,7 +157,7 @@ impl DataHost for OsHost {
     /// Back from the browser: bring the app forward (the tab says it can be closed).
     fn sign_in_ended(&self) {
         if let Some(main) = self.app.get_webview_window("main") {
-            #[cfg(not(target_os = "android"))]
+            #[cfg(desktop)]
             let _ = main.unminimize();
             let _ = main.set_focus();
         }
@@ -176,8 +176,10 @@ pub(crate) fn open_in_browser(url: &str) -> Result<(), String> {
         .args(["url.dll,FileProtocolHandler", url])
         .spawn();
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let child: std::io::Result<std::process::Child> =
-        Err(std::io::Error::other("no browser opener on this platform"));
+    let child: std::io::Result<std::process::Child> = {
+        let _ = url;
+        Err(std::io::Error::other("no browser opener on this platform"))
+    };
     let mut child = child.map_err(|e| e.to_string())?;
     std::thread::spawn(move || child.wait());
     Ok(())

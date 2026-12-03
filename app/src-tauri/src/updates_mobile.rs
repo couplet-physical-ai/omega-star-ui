@@ -1,22 +1,22 @@
-//! Android stubs for desktop self-updates. Android packages are distributed by their store;
-//! keep the Tauri invoke/MCP surface available and answer with a clear platform error.
+//! Mobile stub for the desktop-only self-updater. Keep its Tauri commands registered so the
+//! existing frontend and MCP callers receive a clear unsupported-platform result.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use serde::Deserialize;
+use serde_json::{Value, json};
 use tauri::{AppHandle, State};
 
 use crate::Core;
 
 type Res<T> = Result<T, String>;
-const UNAVAILABLE: &str =
-    "Desktop self-updates are not available on Android; update Omega Star through its app store";
+const UNAVAILABLE: &str = "Software updates are unavailable on mobile; update Omega Star through its app store";
 
-pub struct MobileUpdates;
+pub struct MobileUpdater;
 
-pub fn setup(_app: &AppHandle, _core: &Arc<Core>, _dir: &Path) -> Arc<MobileUpdates> {
-    Arc::new(MobileUpdates)
+pub fn setup(_app: &AppHandle, _core: &Arc<Core>, _dir: &Path) -> Arc<MobileUpdater> {
+    Arc::new(MobileUpdater)
 }
 
 fn unavailable<T>() -> Res<T> {
@@ -24,41 +24,51 @@ fn unavailable<T>() -> Res<T> {
 }
 
 #[tauri::command]
-pub fn update_status(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
+pub fn update_status(_updater: State<'_, Arc<MobileUpdater>>) -> Res<Value> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn update_check(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
+pub async fn update_check(_updater: State<'_, Arc<MobileUpdater>>) -> Res<Value> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn update_install(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
+pub async fn update_install_anyway(_updater: State<'_, Arc<MobileUpdater>>) -> Res<Value> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn update_setup(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
+pub async fn update_install(_updater: State<'_, Arc<MobileUpdater>>) -> Res<Value> {
+    unavailable()
+}
+
+#[tauri::command]
+pub async fn update_setup(_updater: State<'_, Arc<MobileUpdater>>) -> Res<Value> {
     unavailable()
 }
 
 #[tauri::command]
 pub async fn update_restart(
     _app: AppHandle,
-    _updates: State<'_, Arc<MobileUpdates>>,
-) -> Res<Value> {
+    _updater: State<'_, Arc<MobileUpdater>>,
+) -> Res<()> {
+    unavailable()
+}
+
+#[derive(Deserialize)]
+pub struct SnoozeArgs {
+    on: bool,
+}
+
+#[tauri::command]
+pub fn update_snooze(args: SnoozeArgs, _updater: State<'_, Arc<MobileUpdater>>) -> Res<Value> {
+    let _ = args.on;
     unavailable()
 }
 
 #[tauri::command]
-pub fn update_snooze(args: Value, _updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
-    let _ = args;
-    unavailable()
-}
-
-#[tauri::command]
-pub fn update_open_log(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
+pub fn update_open_log(_updater: State<'_, Arc<MobileUpdater>>) -> Res<String> {
     unavailable()
 }
 
@@ -66,27 +76,25 @@ pub fn update_open_log(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
 pub async fn update_latest(
     _app: AppHandle,
     _core: State<'_, Arc<Core>>,
-    _updates: State<'_, Arc<MobileUpdates>>,
+    _updater: State<'_, Arc<MobileUpdater>>,
 ) -> Res<Value> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn update_download_installer(_app: AppHandle, _core: State<'_, Arc<Core>>) -> Res<Value> {
+pub async fn update_download_installer(
+    _app: AppHandle,
+    _core: State<'_, Arc<Core>>,
+) -> Res<Value> {
     unavailable()
 }
 
-#[tauri::command]
-pub async fn update_install_anyway(_updates: State<'_, Arc<MobileUpdates>>) -> Res<Value> {
-    unavailable()
-}
-
-/// The app's MCP tool still needs a response when a client asks for the desktop update feed.
+/// Keep the MCP update tool available, but report that mobile has no desktop release feed.
 pub(crate) async fn latest(_app: &AppHandle, _core: &Arc<Core>) -> (Value, Option<String>) {
     (json!({ "available": false, "error": UNAVAILABLE }), None)
 }
 
-/// No APK/installer download path is exposed in the Android build.
+/// Mobile packages are distributed by their platform store rather than this desktop installer.
 pub(crate) async fn download_installer(_app: &AppHandle, _core: &Arc<Core>) -> Res<Value> {
     unavailable()
 }

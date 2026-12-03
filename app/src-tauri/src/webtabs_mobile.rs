@@ -1,16 +1,11 @@
-//! Android stubs for desktop child-webview tabs. Android's Tauri runtime does not expose
-//! `Window::add_child` or child-webview visibility/bounds controls; keep the invoke surface
-//! registered so the frontend receives a clear capability error instead of an unknown command.
+//! Mobile platforms do not support the desktop-only child webviews used for native web tabs.
+//! Keep every invoke command present so callers receive a clear platform error.
 
 use std::path::PathBuf;
 
 use serde_json::Value;
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
-type Res<T> = Result<T, String>;
-const UNAVAILABLE: &str = "Native web tabs are not available on Android";
-
-/// State kept for parity with the desktop setup path.
 pub struct WebTabs;
 
 impl WebTabs {
@@ -19,54 +14,70 @@ impl WebTabs {
     }
 }
 
-fn unavailable<T>() -> Res<T> {
-    Err(UNAVAILABLE.into())
+fn unavailable<T>() -> Result<T, String> {
+    Err("Native child web tabs are unavailable on mobile".into())
 }
 
 #[tauri::command]
-pub async fn webtab_script_set(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_script_set(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<(), String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_place(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_place(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<Value, String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_hide(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_hide(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<(), String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_close(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_close(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<(), String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_nav(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_nav(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<(), String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_cover(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_cover(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<(), String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_status(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_status(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<Value, String> {
     unavailable()
 }
 
 #[tauri::command]
-pub async fn webtab_op(args: Value) -> Res<Value> {
-    let _ = args;
+pub async fn webtab_op(
+    _tabs: State<'_, WebTabs>,
+    _args: Value,
+) -> Result<Value, String> {
     unavailable()
 }
