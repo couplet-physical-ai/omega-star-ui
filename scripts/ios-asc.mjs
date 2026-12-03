@@ -304,8 +304,8 @@ async function setupTestFlight(version, buildNumber, contactFile) {
   const buildId = await waitValid(version, buildNumber, 60);
   const internalGroup = await findOrCreateGroup('Exowatt', true);
   const externalGroup = await findOrCreateGroup('Exowatt testers', false);
-  const allUsers = await all('/v1/users', { 'filter[roles]': 'APP_MANAGER,ADMIN,ACCOUNT_HOLDER,LEGAL,MARKETING,SALES,FINANCE' });
-  const internalUser = allUsers.find((item) => item.attributes.username?.toLowerCase() === 'farce@exowatt.com');
+  const internalUsers = await all('/v1/users', { 'filter[username]': 'farce@exowatt.com' });
+  const internalUser = internalUsers.find((item) => item.attributes.username?.toLowerCase() === 'farce@exowatt.com');
   if (!internalUser) throw new Error('Required internal ASC user farce@exowatt.com is not present in /v1/users');
   let internalMember = (await testers(internalGroup.id)).find((item) => item.relationships?.user?.data?.id === internalUser.id || item.attributes.email?.toLowerCase() === 'farce@exowatt.com');
   if (!internalMember) {
