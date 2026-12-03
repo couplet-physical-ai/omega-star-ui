@@ -1,6 +1,7 @@
 //! Copy Link to This View (⇧⌘C): an item in the Edit menu that asks the page for the focused tab's link
 //! (`copy_view_link`; app/src/shell/share), and the clipboard write the page falls back to without a gesture.
 
+#[cfg(not(mobile))]
 use std::time::Duration;
 
 #[cfg(target_os = "macos")]
@@ -47,6 +48,7 @@ fn ask_page<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// The page's clipboard write when the browser one needs a gesture it doesn't have (the menu's click).
+#[cfg(not(mobile))]
 #[tauri::command]
 pub async fn share_copy_text(text: String) -> Result<(), String> {
     if text.len() > 4096 || !(text.starts_with("https://") || text.starts_with("http://")) {
@@ -60,6 +62,13 @@ pub async fn share_copy_text(text: String) -> Result<(), String> {
         }
     }
     Err("No clipboard to copy to here".into())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn share_copy_text(text: String) -> Result<(), String> {
+    let _ = text;
+    Err("Clipboard copy via desktop utilities is unavailable on mobile".into())
 }
 
 /// The same tools as the password watcher's clipboard (src/vault.rs).

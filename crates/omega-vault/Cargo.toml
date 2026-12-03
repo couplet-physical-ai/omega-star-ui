@@ -32,7 +32,7 @@ argon2 = "0.5"
 flate2 = "1"
 
 # Omega Star's own saved logins in the OS keychain (same backends as app/src-tauri's secrets).
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

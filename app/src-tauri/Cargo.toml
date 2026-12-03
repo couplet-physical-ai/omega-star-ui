@@ -20,7 +20,6 @@ omega-core.workspace = true
 omega-mcp.workspace = true
 omega-agent.workspace = true
 omega-data.workspace = true
-omega-update.workspace = true
 omega-account.workspace = true
 omega-vault.workspace = true
 # macos-private-api: a transparent window on macOS, for Settings › Appearance › Glass (src/glass.rs).
@@ -29,8 +28,6 @@ tauri = { version = "2", features = ["macos-private-api", "unstable"] }
 tauri-plugin-dialog = "2"
 # omegastar://open/{type}/{id} links from the Omegastar web cards (src/deep_link.rs).
 tauri-plugin-deep-link = "2"
-# In-app updates from Omegastar's signed feed (src/updates.rs; docs/desktop/updates.md on the server).
-tauri-plugin-updater = "2"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -47,11 +44,16 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 
 # Secrets (API keys) in the OS keychain: Keychain on macOS, Credential Manager on Windows,
 # Secret Service on Linux (falls back to memory when there's none, e.g. a headless box).
+# The signed desktop feed and its update state have no iOS installer path.
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+omega-update.workspace = true
+tauri-plugin-updater = "2"
+
 # A second launch (a clicked link on Linux/Windows) hands its URL to the running app and exits.
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

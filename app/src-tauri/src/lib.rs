@@ -28,15 +28,24 @@ mod dev_ui;
 mod docs_events; // Docs' live events: the SSE stream with the Bearer key (EventSource on the web)
 mod docs_ws; // Docs pages' live rooms over room_ws.rs
 mod favicons; // site icons for web rows: favicon_for, the on-disk cache, what web tabs report
-mod omegastar;
+#[cfg(desktop)]
 mod glass;
+mod omegastar;
 mod plugins; // plugin bundles: plugins_sync and the omegaplugin:// scheme (crates/omega-data plugins)
 mod room_ws; // the y-websocket relay canvas_ws.rs and docs_ws.rs share
 mod secrets;
 mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
+#[cfg(desktop)]
+mod updates;
+#[cfg(mobile)]
+#[path = "updates_mobile.rs"]
 mod updates;
 mod vault; // saved logins: Settings › Passwords, the picker, omega_sign_in (crates/omega-vault)
+#[cfg(desktop)]
+mod webtabs;
+#[cfg(mobile)]
+#[path = "webtabs_mobile.rs"]
 mod webtabs;
 
 use std::path::{Path, PathBuf};
@@ -417,10 +426,12 @@ pub fn run() {
     // First: a second launch (a clicked omegastar:// link) hands its URL over and exits.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| deep_link::focus_main(app)));
-    let app = builder
+    let builder = builder
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build()) // the signed feed (src/updates.rs)
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()); // the signed feed (src/updates.rs)
+    let app = builder
         .plugin(account::plugin()) // plugin:bingo|signed_in, for the Bingo sign-in window only
         .plugin(vault::plugin()) // plugin:omega-vault|page_event + the watcher in web pages (src/vault.rs)
         .setup(move |app| {
@@ -436,21 +447,25 @@ pub fn run() {
             app.manage(account::setup(app.handle(), &core, &dir)); // signed in to Bingo, the account row
             app.manage(vault::setup(app.handle(), &core, &dir)); // saved logins (Settings › Passwords)
             core.tracker().registry().add(Arc::new(app_tools::AppTools::new(app.handle().clone())));
+            #[cfg(desktop)]
             let settings = core.settings();
-            // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
-            let handle = app.handle().clone();
-            let last = std::sync::Mutex::new((settings.appearance.glass, settings.appearance.theme));
-            core.on_settings(move |s| {
-                let now = (s.appearance.glass, s.appearance.theme);
-                let mut l = last.lock().unwrap();
-                if *l != now {
-                    *l = now;
-                    // get_window: with web tabs (child webviews) it is no longer a webview window.
-                    if let Some(w) = handle.get_window("main") {
-                        glass::apply(&w, s);
+            #[cfg(desktop)]
+            {
+                // Settings › Appearance › Glass and the theme reach the window live (src/glass.rs).
+                let handle = app.handle().clone();
+                let last = std::sync::Mutex::new((settings.appearance.glass, settings.appearance.theme));
+                core.on_settings(move |s| {
+                    let now = (s.appearance.glass, s.appearance.theme);
+                    let mut l = last.lock().unwrap();
+                    if *l != now {
+                        *l = now;
+                        // get_window: with web tabs (child webviews) it is no longer a webview window.
+                        if let Some(w) = handle.get_window("main") {
+                            glass::apply(&w, s);
+                        }
                     }
-                }
-            });
+                });
+            }
             app.manage(core);
             let icons = app.path().app_cache_dir().unwrap_or_else(|_| dir.join("cache")).join("favicons");
             app.manage(favicons::Favicons::new(icons, Some(app.handle().clone()))); // site icons (favicon_for)
@@ -470,6 +485,7 @@ pub fn run() {
                 if background {
                     config.focus = false;
                 }
+                #[cfg(desktop)]
                 glass::prepare(&mut config, &settings);
                 let badge = match (&dev, &dev_refused) {
                     (Some(d), _) if tauri::async_runtime::block_on(d.reachable()) => {
@@ -491,7 +507,11 @@ pub fn run() {
                 if let Some(js) = badge {
                     builder = builder.initialization_script(js);
                 }
+                #[cfg(desktop)]
                 let window = builder.build()?;
+                #[cfg(mobile)]
+                builder.build()?;
+                #[cfg(desktop)]
                 glass::apply(&window.as_ref().window(), &settings);
             }
             Ok(())
