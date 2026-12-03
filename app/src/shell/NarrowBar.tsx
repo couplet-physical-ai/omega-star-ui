@@ -4,6 +4,8 @@
 
 import { ChevronDown, Menu as MenuIcon, Search, X } from "lucide-react";
 import { keys as shortcut } from "../ui/human";
+import { DemoChip } from "../demo/DemoChip";
+import { isDemoMode } from "../demo/mode";
 import { ConnectionPill } from "./account/ConnectionPill";
 
 function SearchButton({ onSearch }: { onSearch(): void }) {
@@ -43,7 +45,7 @@ export function NarrowBar({ open, title, onMenu, onTabs, onSearch }: { open: boo
         <ChevronDown size={14} aria-hidden />
       </button>
       <span className="spacer" />
-      <ConnectionPill />
+      {isDemoMode() ? <DemoChip inline /> : <ConnectionPill />}
       <SearchButton onSearch={onSearch} />
     </div>
   );

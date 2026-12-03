@@ -26,11 +26,13 @@ const PAGES: { title: string; content: ReturnType<typeof doc> }[] = [
   {
     title: "P3 thermal battery · pilot specification",
     content: doc(
-      heading(1, "P3 thermal battery · pilot specification"),
       para("Fictional review material for the offline demo workspace. This spec describes the sample P3 unit shown in the seed data."),
       heading(2, "System outline"),
       para("Four solar-collector hives charge an insulated thermal storage module. The power block dispatches stored heat when the site asks for power."),
-      list("Unit family: P3 pilot", "Build site: Austin line 1", "Traceability: serialized assemblies and supplier lots", "Field locations: Marfa and Alpine sample sites"),
+      para("Unit family: P3 pilot"),
+      para("Build site: Austin line 1"),
+      para("Traceability: serialized assemblies and supplier lots"),
+      para("Field locations: Marfa and Alpine sample sites"),
       heading(2, "Records in this workspace"),
       para("P3-000001 is operating at Marfa, P3-000002 is in the Alpine commissioning checklist, and P3-000003 is represented by a synthetic shipment."),
     ),
@@ -38,7 +40,6 @@ const PAGES: { title: string; content: ReturnType<typeof doc> }[] = [
   {
     title: "Field review · Marfa sample",
     content: doc(
-      heading(1, "Field review · Marfa sample"),
       para("Meeting notes from a fictional field-quality review. All people, measurements and events in this page are synthetic."),
       heading(2, "Discussion"),
       list("Review the Hive 3 temperature delta from the sample EMS event.", "Keep LOT-2026-0917 quarantined while the supplier analysis is open.", "Use the replacement lot for the next build after incoming inspection."),
@@ -49,7 +50,6 @@ const PAGES: { title: string; content: ReturnType<typeof doc> }[] = [
   {
     title: "P3 site commissioning checklist",
     content: doc(
-      heading(1, "P3 site commissioning checklist"),
       para("A local, editable checklist for the synthetic Alpine pilot unit. Changes stay inside this demo session."),
       tasks([true, "Anchor bolts torqued and paint-marked"], [true, "DC insulation resistance measured above 1 GΩ"], [false, "EMS telemetry soak test complete"], [false, "E-stop and fire-panel interlock witnessed"], [false, "First solar charge recorded"]),
       heading(2, "Before handover"),
@@ -86,7 +86,7 @@ export function createDemoDocsServer(): FakeDocsServer & DocsTransport {
   const overview = server.addPage("P3", "Overview");
   space.home_page_id = overview.id;
   storedPage(server, overview, doc(
-    heading(1, "P3 Pilot documents"),
+    heading(2, "P3 Pilot documents"),
     para("These sample Folio pages are served locally. Edits are temporary and are discarded when you exit the demo workspace."),
     list("Pilot specification", "Marfa field review notes", "Alpine commissioning checklist"),
   ));

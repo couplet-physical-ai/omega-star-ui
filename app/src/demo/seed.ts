@@ -313,7 +313,7 @@ const demoAuditRows = [
 ];
 
 export const demoCanvasOps = [
-  { op: "add", shape: { type: "text", id: "demo-p3-title", x: -155, y: -310, w: 310, h: 48, fontSize: 28, text: "# P3 Pilot review" } },
+  { op: "add", shape: { type: "text", id: "demo-p3-title", x: -155, y: -360, w: 310, h: 48, fontSize: 28, text: "# P3 Pilot review" } },
   { op: "add", shape: { type: "frame", id: "demo-p3-frame", x: -165, y: -240, w: 330, h: 450, title: "Field review" } },
   { op: "add", shape: { type: "sticky", id: "demo-p3-checklist", x: -145, y: -200, w: 290, h: 160, color: "yellow", text: "### Commissioning\nVerify the thermal loop, inspect the lens array, and record the site handoff." } },
   { op: "add", shape: { type: "sticky", id: "demo-p3-site-notes", x: -145, y: 0, w: 290, h: 160, color: "blue", text: "### Marfa pilot\nP3-000001 is operating. Review the Hive 3 temperature alert before the next field run." } },

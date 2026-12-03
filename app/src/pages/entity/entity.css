@@ -55,7 +55,10 @@ button.ent-fold-btn:focus-visible { outline: 2px solid var(--focus-color, var(--
 .ent-fold-body > .ent-sub { margin: 0 0 10px; }
 .ent-fold.is-target { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--info) 60%, transparent); }
 @media (prefers-reduced-motion: reduce) { .ent-fold-chev { transition: none; } }
-@container (max-width: 560px) { .ent-fold-body { padding-left: 4px; } }
+@container (max-width: 560px) {
+  .ent-fold-body { padding-left: 4px; }
+  .h-fact dd .ent-clip { display: block; max-width: 100%; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
+}
 /* Tables inside an open section: flush with the text, no card edge to bleed into. */
 .ent-fold-body .ent-table-wrap { margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 /* Links: the Tuesday panel inside its section (the section title names it). */
@@ -124,7 +127,7 @@ button.ent-fold-btn:focus-visible { outline: 2px solid var(--focus-color, var(--
 .ent-table td .pill { height: 20px; font-size: var(--fs-xs); }
 .ent-table tr.ent-gone td { color: var(--ink-2); }
 .ent-table tr.ent-gone .ent-chip { opacity: 0.7; }
-.ent-clip { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ent-clip { display: inline-block; max-width: min(34ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .ent-tree { display: inline-flex; align-items: center; }
 .ent-more { margin: 0; padding: 5px 16px; font-size: var(--fs-xs); color: var(--ink-2); border-top: var(--hair) solid var(--line); display: flex; align-items: center; gap: 10px; }
 .ent-more-btn { height: 26px; padding: 0 8px; font-size: var(--fs-sm); color: var(--ink-2); }
@@ -146,6 +149,7 @@ button.ent-fold-btn:focus-visible { outline: 2px solid var(--focus-color, var(--
     padding: 2px 0; display: grid; grid-template-columns: minmax(84px, 34%) minmax(0, 1fr); gap: 8px; justify-items: start; align-items: center; text-align: left; border: 0; max-width: none;
   }
   .ent-table td::before { content: attr(data-label); color: var(--ink-2); font-size: var(--fs-xs); justify-self: stretch; }
+  .ent-table td .ent-clip { display: block; max-width: 100%; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
   .ent-table td:empty { display: none; }
 }
 
