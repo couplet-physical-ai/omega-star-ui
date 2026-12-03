@@ -460,6 +460,10 @@ export function Palette({
               e.preventDefault();
             }}
           />
+          {/* Phones have no Escape key: a Cancel button (shown only in narrow windows) closes Search. */}
+          <button type="button" className="pal-cancel" onClick={onClose}>
+            Cancel
+          </button>
         </div>
         <div className="pal-list" id="pal-list" ref={list} role="listbox">
           {rows.length ? rows : <div className="pal-none">{records.searching ? "Searching records…" : "Nothing here yet."}</div>}
