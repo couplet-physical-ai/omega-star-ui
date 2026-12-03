@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, sign, upload and TestFlight-review Omega Star iOS on the HOME mini.
+# Build, sign, upload and prepare internal TestFlight distribution on the HOME mini.
 # Run from a clean, pushed mobile/release-ios checkout on the devbox.
 set -euo pipefail
 
@@ -167,6 +167,25 @@ else
   BUILD_NUMBER="$REQUESTED_BUILD"
 fi
 node "$REPO/scripts/ios-asc.mjs" assert-build-number "$VERSION" "$BUILD_NUMBER" "$BASELINE"
+node - "$REPO" "$BUILD_NUMBER" "$BASELINE" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const [repo, buildNumber, baseline] = process.argv.slice(2);
+if (!/^\d+$/.test(buildNumber) || !/^\d+$/.test(baseline)) throw new Error('Build number and baseline must be numeric');
+const configPath = path.join(repo, 'app/src-tauri/tauri.conf.json');
+const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+if (String(config.bundle?.iOS?.bundleVersion) !== baseline) throw new Error('Tauri build-number baseline changed unexpectedly');
+config.bundle.iOS.bundleVersion = buildNumber;
+fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+const projectPath = path.join(repo, 'app/src-tauri/gen/apple/project.yml');
+const project = fs.readFileSync(projectPath, 'utf8');
+const pattern = /^([ \t]*CFBundleVersion:[ \t]*)["']?(\d+)["']?([ \t]*)$/gm;
+const matches = [...project.matchAll(pattern)];
+if (matches.length !== 1 || matches[0][2] !== baseline) throw new Error('XcodeGen CFBundleVersion baseline did not match');
+fs.writeFileSync(projectPath, project.replace(pattern, (_match, prefix, _oldValue, suffix) => `${prefix}"${buildNumber}"${suffix}`));
+NODE
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$REPO/app/src-tauri/gen/apple/omega-star_iOS/Info.plist"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$REPO/app/src-tauri/gen/apple/omega-star_iOS/Info.plist")" == "$BUILD_NUMBER" && "$(node -p "require('$REPO/app/src-tauri/tauri.conf.json').bundle.iOS.bundleVersion")" == "$BUILD_NUMBER" ]] || { echo 'Selected build number did not propagate to iOS build metadata.' >&2; exit 1; }
 IPA_NAME="omega-star-$VERSION-build-$BUILD_NUMBER.ipa"
 IPA="$OUT/$IPA_NAME"
 [[ ! -e "$IPA" ]] || { echo "Refusing to overwrite existing IPA $IPA_NAME." >&2; exit 1; }
@@ -251,15 +270,18 @@ cat > "$BUILD_BIN/xcodebuild" <<'XCODEBUILD_SHIM'
 set -euo pipefail
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 REAL_XCODEBUILD="$DEVELOPER_DIR/usr/bin/xcodebuild"
+BUILD_NUMBER="$(cat "$(dirname "$0")/build-number")"
 needs_signing=0
 for argument in "$@"; do
   case "$argument" in build|archive) needs_signing=1 ;; esac
 done
 if [[ "$needs_signing" == 1 ]]; then
-  exec "$REAL_XCODEBUILD" "$@" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
+  exec "$REAL_XCODEBUILD" "$@" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store' CURRENT_PROJECT_VERSION="$BUILD_NUMBER" INFOPLIST_KEY_CFBundleVersion="$BUILD_NUMBER"
 fi
 exec "$REAL_XCODEBUILD" "$@"
 XCODEBUILD_SHIM
+printf '%s' "$BUILD_NUMBER" > "$BUILD_BIN/build-number"
+chmod 600 "$BUILD_BIN/build-number"
 chmod 700 "$BUILD_BIN/xcodebuild"
 export PATH="$BUILD_BIN:$DEVELOPER_DIR/usr/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
 timeout 30 xcodebuild -version
@@ -268,7 +290,7 @@ mkdir -p "$CARGO_TARGET_DIR"
 
 # Tauri runs the web build, Rust/iOS archive and App Store Connect export in one Xcode workflow.
 if ! timeout 7200 npx tauri ios build --export-method app-store-connect > "$WORK/tauri-build.log" 2>&1; then
-  tail -n 180 "$WORK/tauri-build.log" >&2 || true
+  tail -n 80 "$WORK/tauri-build.log" >&2 || true
   exit 1
 fi
 grep -E 'warning:|error:|Finished|Exported|ipa|IPA|Archive Succeeded' "$WORK/tauri-build.log" | tail -n 80 || true
