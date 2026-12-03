@@ -129,6 +129,7 @@ PROFILE_INSTALLED=0
 WORK_CREATED=0
 IPA=''
 IPA_CREATED=0
+UPLOAD_SUCCEEDED=0
 restore_signing() {
   local rc=$?
   trap - EXIT HUP INT TERM
@@ -145,7 +146,7 @@ restore_signing() {
     fi
     security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || rm -f "$KEYCHAIN"
   fi
-  if [[ "$rc" != 0 && "$IPA_CREATED" == 1 && -n "$IPA" ]]; then rm -f "$IPA"; fi
+  if [[ "$rc" != 0 && "$IPA_CREATED" == 1 && "$UPLOAD_SUCCEEDED" == 0 && -n "$IPA" ]]; then rm -f "$IPA"; fi
   if [[ "$WORK_CREATED" == 1 ]]; then rm -rf "$WORK"; fi
   rm -f "$CONTACT"
   exit "$rc"
@@ -408,6 +409,7 @@ IFS=$'\t' read -r BUNDLE_VERSION SHORT_VERSION ACTUAL_BUILD ENCRYPTION <<< "$MET
 
 # The ASC key stays under the signing directory on the HOME mini; altool uses it read-only.
 timeout 900 env API_PRIVATE_KEYS_DIR="$SIGNING_DIR" xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$(tr -d '\n' < "$ASC_KEY_ID_FILE")" --apiIssuer "$ASC_ISSUER"
+UPLOAD_SUCCEEDED=1
 node "$REPO/scripts/ios-asc.mjs" setup-testflight "$VERSION" "$BUILD_NUMBER" "$CONTACT"
 printf 'IPA retained at %s\n' "$IPA"
 REMOTE_SCRIPT

@@ -198,14 +198,10 @@ async function findOrCreateGroup(name, internal) {
       data: { type: 'betaGroups', attributes: { name, isInternalGroup: internal, hasAccessToAllBuilds: false }, relationships: { app: rel('apps', APP_ID) } },
     })).data;
   }
-  if (!internal && group.attributes.hasAccessToAllBuilds !== false) {
-    await api('PATCH', `/v1/betaGroups/${group.id}`, {
-      data: { type: 'betaGroups', id: group.id, attributes: { hasAccessToAllBuilds: false } },
-    });
-    group = (await api('GET', `/v1/betaGroups/${group.id}`)).data;
-  }
-  if (!internal && group.attributes.hasAccessToAllBuilds !== false) {
-    throw new Error(`External beta group ${name} must not have access to all builds`);
+  // ASC may return null for a restricted group whose all-builds flag is unset; only true grants
+  // blanket build access. Changing this attribute on an existing group is rejected by the API.
+  if (!internal && group.attributes.hasAccessToAllBuilds === true) {
+    throw new Error(`External beta group ${name} has access to all builds; refusing to expose a build`);
   }
   return group;
 }
@@ -345,7 +341,8 @@ async function setupTestFlight(version, buildNumber, contactFile) {
   const invitedTester = externalTesters.find((item) => item.attributes.email?.toLowerCase() === 'farceriv@gmail.com');
   if (verifiedBuild.attributes.processingState !== 'VALID' || verifiedBuild.attributes.usesNonExemptEncryption !== false) throw new Error('Final ASC build verification failed');
   if (!internalBuilds.some((item) => item.id === buildId)) throw new Error('Build was not present in internal beta group Exowatt');
-  if (externalGroup.attributes.hasAccessToAllBuilds !== false || externalBuilds.some((item) => item.id === buildId)) throw new Error('Build 1 must remain internal-only and absent from the external beta group');
+  if (externalGroup.attributes.hasAccessToAllBuilds === true || externalBuilds.some((item) => item.id === buildId)) throw new Error('Build 1 must remain internal-only and absent from the external beta group');
+  if (String(buildNumber) === '1' && externalBuilds.length !== 0) throw new Error('Build 1 setup requires an empty external beta group');
   if (!invitedTester) throw new Error('External beta tester did not appear in group after invitation');
   if (reviewSubmission?.data) throw new Error('A Beta App Review submission exists; refusing to proceed with an external review');
   if (storeBuild?.data?.id === buildId) throw new Error('Build 1 must not be attached to the App Store version');
