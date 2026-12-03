@@ -19,6 +19,8 @@ import { omega } from "../../omega";
 afterEach(() => {
   cleanup();
   calls.request.mockReset();
+  vi.doUnmock("../../omega/platform");
+  vi.resetModules();
 });
 
 describe("Settings › Connections in the web app", () => {
@@ -67,6 +69,23 @@ describe("Settings › Connections in the web app", () => {
     render(<ConnectionsSection web={false} />);
     expect(await screen.findByText("Server and key")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Set up" })).toBeTruthy();
+  });
+
+  it("mobile hides direct site configuration and routes Commission and Sites through the relay", async () => {
+    vi.resetModules();
+    vi.doMock("../../omega/platform", async () => {
+      const actual = await vi.importActual<typeof import("../../omega/platform")>("../../omega/platform");
+      return { ...actual, isMobileApp: true, caps: { ...actual.caps, directSiteEms: false } };
+    });
+    const { ConnectionsSection: MobileConnectionsSection } = await import("./ConnectionsSection");
+
+    render(<MobileConnectionsSection />);
+
+    expect(await screen.findByText("Through the site relay")).toBeTruthy();
+    expect(screen.getByText(/On mobile, Commission and Sites go through the site relay/)).toBeTruthy();
+    expect(screen.getByText(/isn't available in the mobile app/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
+    expect(screen.queryByLabelText("Address")).toBeNull();
   });
 });
 

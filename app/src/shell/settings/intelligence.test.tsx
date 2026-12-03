@@ -9,7 +9,12 @@ const h = vi.hoisted(() => ({
   settings: null as unknown as Settings,
   keys: null as unknown as KeysStatus,
   onKeys: null as null | ((k: KeysStatus) => void),
+  mobile: false,
 }));
+vi.mock("../../omega/platform", async (orig) => {
+  const actual = await orig<typeof import("../../omega/platform")>();
+  return { ...actual, get isMobileApp() { return h.mobile; }, caps: { ...actual.caps, get localMcp() { return !h.mobile; } } };
+});
 vi.mock("../agent/api", () => ({
   agentApi: {
     isDesktop: true,
@@ -45,7 +50,11 @@ beforeEach(() => {
   h.keys = leaky;
   vi.clearAllMocks();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  h.mobile = false;
+  vi.resetModules();
+});
 
 describe("Settings › Intelligence", () => {
   it("says Omegastar provides the keys and when, with no key field and no key in the page", async () => {
@@ -73,6 +82,21 @@ describe("Settings › Intelligence", () => {
     expect(agentApi.setSettings).toHaveBeenCalledWith({ agent: { lane: "anthropic" } });
     expect(screen.getByLabelText("Anthropic key")).toBeTruthy();
     expect(screen.getByText(/Used only when Exowatt's access isn't ready/)).toBeTruthy();
+  });
+
+  it("mobile keeps remote Intelligence status and tests while hiding the custom key lane", async () => {
+    h.mobile = true;
+    vi.resetModules();
+    const { IntelligenceSection: MobileIntelligenceSection } = await import("./IntelligenceSection");
+
+    await mount(<MobileIntelligenceSection />);
+
+    expect(screen.getByRole("button", { name: "Balanced" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Ready, from your Exowatt sign-in");
+    expect(screen.getByText("Custom model access is unavailable in the mobile app.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "My Anthropic key" })).toBeNull();
+    expect(screen.queryByLabelText("Anthropic key")).toBeNull();
+    expect(screen.queryByLabelText("Sonnet on anthropic")).toBeNull();
   });
 
   it("follows the intelligence event and says why nothing is provided", async () => {

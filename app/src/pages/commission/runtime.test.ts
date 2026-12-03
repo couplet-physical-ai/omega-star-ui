@@ -7,15 +7,33 @@ const signedIn: Settings = {
   secrets: { ...DEFAULT_SETTINGS.secrets, omegastarToken: true },
 };
 
+const tauriDescriptor = Object.getOwnPropertyDescriptor(window, "__TAURI_INTERNALS__");
+const userAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+const touchDescriptor = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
+
 /** runtime.ts as the desktop app (Tauri) evaluates it. */
 async function asDesktop() {
-  (window as unknown as { __TAURI_INTERNALS__?: object }).__TAURI_INTERNALS__ = {};
+  Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+  vi.resetModules();
+  return import("./runtime");
+}
+
+/** A mobile Tauri app still has the Rust bridge; the platform caps distinguish it from desktop. */
+async function asMobile() {
+  Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+  Object.defineProperty(navigator, "userAgent", { value: "iPhone", configurable: true });
+  Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
   vi.resetModules();
   return import("./runtime");
 }
 
 afterEach(() => {
-  delete (window as unknown as { __TAURI_INTERNALS__?: object }).__TAURI_INTERNALS__;
+  if (tauriDescriptor) Object.defineProperty(window, "__TAURI_INTERNALS__", tauriDescriptor);
+  else Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+  if (userAgentDescriptor) Object.defineProperty(navigator, "userAgent", userAgentDescriptor);
+  else Reflect.deleteProperty(navigator, "userAgent");
+  if (touchDescriptor) Object.defineProperty(navigator, "maxTouchPoints", touchDescriptor);
+  else Reflect.deleteProperty(navigator, "maxTouchPoints");
   vi.resetModules();
 });
 
@@ -29,6 +47,18 @@ describe("the desktop and the site relay", () => {
     expect(viaRelay(direct)).toBe(false);
     expect(liveGaps(direct)).toEqual(["site login email", "site password"]);
     expect(depsFor("live", direct).relay).toBeUndefined();
+  });
+
+  it("routes mobile commissioning through the relay even if a desktop EMS URL is saved", async () => {
+    const { viaRelay, liveGaps, depsFor, deviceKind } = await asMobile();
+    const { caps } = await import("../../omega/platform");
+    const direct: Settings = { ...signedIn, siteEms: { ...signedIn.siteEms, url: "https://10.0.0.12/site-api" } };
+
+    expect(caps.directSiteEms).toBe(false);
+    expect(deviceKind()).toBe("phone");
+    expect(viaRelay(direct)).toBe(true);
+    expect(liveGaps(direct)).toEqual([]);
+    expect(depsFor("live", direct).relay).toBeTruthy();
   });
 
   it("still asks for Omegastar itself", async () => {

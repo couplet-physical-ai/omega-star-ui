@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, Camera, Check, MoreHorizontal, QrCode, ScanQrCode, Settings2, Tablet, X } from "lucide-react";
 import { isDesktop } from "../../omega";
+import { caps } from "../../omega/platform";
 import { asConnectError } from "../../omega/connect";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { onlineAt, useFleet } from "../../omega/fleet";
@@ -311,7 +312,7 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
       {guide && (
         <CommissionGuide
           relay={relay || !isDesktop}
-          desktop={isDesktop}
+          desktop={isDesktop && caps.directSiteEms}
           onClose={() => {
             setGuide(false);
             if (tab.page.params?.guide) setParams({ guide: "" });

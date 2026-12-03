@@ -7,6 +7,7 @@ import { agentApi } from "../agent/api";
 import { useAgentState, useSettings } from "../agent/store";
 import { Callout, CopyBox, NumberField, Toggle, useCopy } from "../agent/SettingsKit";
 import { humanError } from "../../ui/human";
+import { caps, isMobileApp } from "../../omega/platform";
 import { NATIVE_ONLY_NOTE } from "../agent/format";
 
 /** One paragraph to hand an agent so it knows what Omega Star's server is and how to use it. */
@@ -28,6 +29,7 @@ export function AgentsSection() {
   const [copied, copy] = useCopy();
 
   useEffect(() => {
+    if (!caps.localMcp) return;
     let alive = true;
     agentApi.mcpInfo().then((m) => alive && setMcp(m), () => {});
     return () => void (alive = false);
@@ -47,7 +49,7 @@ export function AgentsSection() {
 
   return (
     <div className="ag-set" aria-label="Agents settings">
-      {desktop ? (
+      {desktop && caps.localMcp ? (
         <>
           <Toggle label="Let coding agents on this computer use Omega Star" hint="Through its MCP server." checked={s.mcp.enabled} onChange={(enabled) => patch({ mcp: { enabled } })} />
           <div className="ag-port">
@@ -55,11 +57,11 @@ export function AgentsSection() {
           </div>
           <Toggle label="Show when an outside agent is using Omega Star" checked={s.mcp.announce} onChange={(announce) => patch({ mcp: { announce } })} />
         </>
-      ) : (
+      ) : !desktop ? (
         <ServerMcp />
-      )}
+      ) : null}
 
-      {!desktop ? null : mcp ? (
+      {!desktop || !caps.localMcp ? null : mcp ? (
         <>
           <p className="ag-set-hint">Add it to Claude Code:</p>
           <CopyBox text={`claude mcp add --transport http omega-star ${mcp.url} --header "Authorization: Bearer ${mcp.token}"`} />
@@ -84,8 +86,17 @@ export function AgentsSection() {
         onCommit={(maxTurns) => patch({ agent: { maxTurns } })}
       />
 
-      <h3>Your developer tools (MCP)</h3>
-      {desktop ? <McpJson chat={chat} act={act} /> : <p className="ag-set-hint">{NATIVE_ONLY_NOTE}</p>}
+      {caps.localMcp ? (
+        <>
+          <h3>Your developer tools (MCP)</h3>
+          <McpJson chat={chat} act={act} />
+        </>
+      ) : isMobileApp ? null : (
+        <>
+          <h3>Your developer tools (MCP)</h3>
+          <p className="ag-set-hint">{NATIVE_ONLY_NOTE}</p>
+        </>
+      )}
       {error && <Callout>{error}</Callout>}
     </div>
   );

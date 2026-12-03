@@ -5,10 +5,21 @@ import { openInBrowserTab, openOutside } from "./external";
 
 const activation = (isActive: boolean | null) =>
   isActive === null ? Reflect.deleteProperty(navigator, "userActivation") : Object.defineProperty(navigator, "userActivation", { value: { isActive }, configurable: true });
+const navProps = ["userAgent", "maxTouchPoints"] as const;
+const navDescriptors = Object.fromEntries(navProps.map((key) => [key, Object.getOwnPropertyDescriptor(navigator, key)]));
+const tauriDescriptor = Object.getOwnPropertyDescriptor(window, "__TAURI_INTERNALS__");
 
 afterEach(() => {
   activation(null);
+  for (const key of navProps) {
+    const descriptor = navDescriptors[key];
+    if (descriptor) Object.defineProperty(navigator, key, descriptor);
+    else Reflect.deleteProperty(navigator, key);
+  }
+  if (tauriDescriptor) Object.defineProperty(window, "__TAURI_INTERNALS__", tauriDescriptor);
+  else Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   vi.restoreAllMocks();
+  vi.resetModules();
   document.querySelectorAll(".link-toast").forEach((t) => t.remove());
 });
 
@@ -46,6 +57,20 @@ describe("a new browser tab", () => {
   it("a browser that can't say: window.open as before", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     openOutside("https://gate.apps.exowatt.com/");
+    expect(open).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
+  });
+
+  it("a Tauri mobile app opens outside Omega Star without calling a desktop opener", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    Object.defineProperty(navigator, "userAgent", { value: "iPhone", configurable: true });
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+    activation(null);
+    vi.resetModules();
+    const mobile = await import("./external");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+
+    mobile.openOutside("https://gate.apps.exowatt.com/");
+
     expect(open).toHaveBeenCalledWith("https://gate.apps.exowatt.com/", "_blank", "noopener,noreferrer");
   });
 

@@ -9,7 +9,31 @@ import { addressOrSearch, addressProblem, searchOf, siteName } from "./site";
 import { webTitle } from "../../shell/tabTitle";
 import WebPage from "./WebPage";
 
-afterEach(cleanup);
+const mobileDescriptors = {
+  userAgent: Object.getOwnPropertyDescriptor(navigator, "userAgent"),
+  maxTouchPoints: Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints"),
+};
+const tauriDescriptor = Object.getOwnPropertyDescriptor(window, "__TAURI_INTERNALS__");
+
+afterEach(() => {
+  cleanup();
+  for (const [key, descriptor] of Object.entries(mobileDescriptors)) {
+    if (descriptor) Object.defineProperty(navigator, key, descriptor);
+    else Reflect.deleteProperty(navigator, key);
+  }
+  if (tauriDescriptor) Object.defineProperty(window, "__TAURI_INTERNALS__", tauriDescriptor);
+  else Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+  vi.restoreAllMocks();
+  vi.resetModules();
+});
+
+async function mobileWebPage() {
+  Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+  Object.defineProperty(navigator, "userAgent", { value: "iPhone", configurable: true });
+  Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+  vi.resetModules();
+  return (await import("./WebPage")).default;
+}
 
 function tabFor(url: string) {
   let s = initialSession(catalog);
@@ -39,6 +63,19 @@ describe("WebPage (browser)", () => {
     fireEvent.click(view.getByRole("menuitem", { name: /Open in browser ↗/ }));
     expect(pop).toHaveBeenCalledWith("https://example.com/", "_blank", "noopener,noreferrer");
     pop.mockRestore();
+  });
+
+  it("a stored web tab in the mobile app offers the system browser instead of a child webview", async () => {
+    const MobileWebPage = await mobileWebPage();
+    const { tab, space } = tabFor("https://example.com/");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const view = render(<MobileWebPage tab={tab} space={space} visible setParams={() => {}} setTitle={() => {}} open={() => {}} />);
+
+    expect(view.getByText("Opens in your browser")).toBeTruthy();
+    expect(view.getByRole("button", { name: /Open in browser/ })).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: /Open in browser/ }));
+    expect(open).toHaveBeenCalledWith("https://example.com/", "_blank", "noopener,noreferrer");
   });
 
   it("names the site by its saved title", () => {

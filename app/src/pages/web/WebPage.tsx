@@ -8,7 +8,7 @@
 
 import { useRef, useState } from "react";
 import { ExternalLink, Globe, MoreHorizontal } from "lucide-react";
-import { isDesktop } from "../../omega";
+import { caps, isMobileApp } from "../../omega/platform";
 import type { PageProps } from "../types";
 import { openOutside } from "../../shell/external";
 import { SiteIcon } from "../../shell/Favicon";
@@ -23,14 +23,14 @@ export default function WebPage({ tab, visible }: PageProps) {
   const host = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-  const wv = useWebview(tab.id, url, true, visible, host);
+  const wv = useWebview(tab.id, url, caps.childWebviews, visible, host);
   const search = searchOf(url);
   const name = search ? `Google search: “${search}”` : siteName(tab.title, url);
   const here = wv.pageUrl ?? url;
   const openOut = () => here && openOutside(here);
 
   const items: MenuEntry[] = [
-    ...(isDesktop && url
+    ...(caps.childWebviews && url
       ? ([
           { label: "Back", run: () => wv.nav("back") },
           { label: "Forward", run: () => wv.nav("forward") },
@@ -65,7 +65,7 @@ export default function WebPage({ tab, visible }: PageProps) {
             <Empty icon={Globe}>Nothing to show here.</Empty>
           </div>
         )}
-        {url && !isDesktop && (
+        {url && !caps.childWebviews && (
           <div className="web-center">
             <Empty
               icon={ExternalLink}
@@ -75,11 +75,11 @@ export default function WebPage({ tab, visible }: PageProps) {
                 </button>
               }
             >
-              {search ? "This search opens in your browser." : `${name} opens in your browser.`}
+              {isMobileApp ? "Opens in your browser" : search ? "This search opens in your browser." : `${name} opens in your browser.`}
             </Empty>
           </div>
         )}
-        {url && isDesktop && wv.loading && (
+        {url && caps.childWebviews && wv.loading && (
           <div className="web-under muted" aria-hidden>
             Opening {name}…
           </div>

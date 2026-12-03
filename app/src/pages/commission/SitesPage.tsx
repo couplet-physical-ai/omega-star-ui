@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, Download, ExternalLink, MapPin, MapPinned, Printer, RotateCcw, ScanQrCode, SlidersHorizontal } from "lucide-react";
 import { isDesktop } from "../../omega";
+import { caps } from "../../omega/platform";
 import { asConnectError, type ConnectError } from "../../omega/connect";
 import { COMMISSIONING_TYPES, followTypes } from "../../omega/data/follow";
 import { useUnitIndex } from "../../omega/data/operating";
@@ -323,7 +324,7 @@ export default function SitesPage({ tab, setParams, setTitle, open, visible }: P
           </>
         ) : null}
       </FlowPage>
-      {guide && <CommissionGuide relay={!isDesktop || viaRelay(settings)} desktop={isDesktop} onClose={() => setGuide(false)} />}
+      {guide && <CommissionGuide relay={!isDesktop || viaRelay(settings)} desktop={isDesktop && caps.directSiteEms} onClose={() => setGuide(false)} />}
     </div>
   );
 }

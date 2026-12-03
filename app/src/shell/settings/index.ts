@@ -13,7 +13,7 @@ import { ConnectionsSection } from "./ConnectionsSection";
 import { UpdatesSection } from "./UpdatesSection";
 import { AboutSection } from "./AboutSection";
 import { AccountSection } from "./AccountSection";
-import { isWebDeploy } from "../../omega/platform";
+import { caps, isMobileApp, isWebDeploy } from "../../omega/platform";
 import { LayoutSection } from "../../platform/settings/LayoutSection";
 import { PluginsSection } from "../../platform/plugins/PluginsSection";
 
@@ -64,11 +64,12 @@ registerSettingsSection({
   blurb: "Plugins your team has shared with you: install, update or turn them off.",
   keywords: ["plugins", "plugin", "install", "uninstall", "extensions", "add-ons", "load from url", "developer"],
 });
-registerSettingsSection({
-  id: "updates", aliases: ["update"], title: "Updates", group: "Omega Star", order: 10, icon: RefreshCw, component: UpdatesSection,
-  blurb: "Which Omega Star you have, and getting the next one.",
-  keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart", "relaunch", "download", "installer", "feed"],
-});
+if (!isMobileApp || caps.updater)
+  registerSettingsSection({
+    id: "updates", aliases: ["update"], title: "Updates", group: "Omega Star", order: 10, icon: RefreshCw, component: UpdatesSection,
+    blurb: "Which Omega Star you have, and getting the next one.",
+    keywords: ["update", "upgrade", "version", "release", "homebrew", "brew", "cask", "restart", "relaunch", "download", "installer", "feed"],
+  });
 registerSettingsSection({
   id: "about", aliases: ["links", "share", "deep links", "open in app"], title: "About", group: "Omega Star", order: 20, icon: Info, component: AboutSection,
   blurb: "Version, help, and in a browser: where links open, starting over.",
@@ -82,10 +83,12 @@ import { registerOverlay } from "../extensions";
 import { PasswordsSection } from "./PasswordsSection";
 import { VaultLayer } from "../vault/VaultLayer";
 
-registerSettingsSection({
-  id: "passwords", aliases: ["vault", "logins", "bitwarden", "1password", "onepassword"], title: "Passwords", group: "Advanced", order: 20, icon: KeyRound, component: PasswordsSection,
-  blurb: "Saved logins in the keychain, Bitwarden or 1Password; imports from Copper and other managers; what agents may use.",
-  lede: "Omega Star fills saved logins for you; agents never see a password.",
-  keywords: ["passwords", "logins", "keychain", "bitwarden", "1password", "vaultwarden", "two-step", "2fa", "totp", "import", "copper", "chrome", "safari", "csv", "autofill", "cards", "addresses", "agents", "sign in"],
-});
-registerOverlay({ id: "vault", component: VaultLayer });
+if (!isMobileApp || caps.vault) {
+  registerSettingsSection({
+    id: "passwords", aliases: ["vault", "logins", "bitwarden", "1password", "onepassword"], title: "Passwords", group: "Advanced", order: 20, icon: KeyRound, component: PasswordsSection,
+    blurb: "Saved logins in the keychain, Bitwarden or 1Password; imports from Copper and other managers; what agents may use.",
+    lede: "Omega Star fills saved logins for you; agents never see a password.",
+    keywords: ["passwords", "logins", "keychain", "bitwarden", "1password", "vaultwarden", "two-step", "2fa", "totp", "import", "copper", "chrome", "safari", "csv", "autofill", "cards", "addresses", "agents", "sign in"],
+  });
+  registerOverlay({ id: "vault", component: VaultLayer });
+}
