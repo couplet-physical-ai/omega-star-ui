@@ -18,10 +18,12 @@ appId: com.exowatt.omegastar
 - extendedWaitUntil:
     visible: "Go deeper"
     timeout: 15000
+# Park the touch point on the page title so no tile keeps a hover tint from the drawer tap.
+- tapOn: "Procurement"
 - takeScreenshot: "02-procurement-dashboard"
 - tapOn: "Hive Fresnel lens, PMMA lot Oct 3"
 - extendedWaitUntil:
-    visible: "Lots"
+    visible: "Quality reports"
     timeout: 15000
 - takeScreenshot: "03-hive-fresnel-lot"
 # Docs: the spec page from the page tree (it opens its sub-pages in place); close the drawer.
@@ -37,6 +39,10 @@ appId: com.exowatt.omegastar
 - takeScreenshot: "04-docs-thermal-battery-spec"
 # The drawer with the Docs tree drilled two levels deep.
 - tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Hive sub-assembly"
+    direction: DOWN
+    timeout: 10000
 - tapOn: "Hive sub-assembly"
 - waitForAnimationToEnd
 - takeScreenshot: "05-drawer-open"
