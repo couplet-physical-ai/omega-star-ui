@@ -272,11 +272,39 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 REAL_XCODEBUILD="$DEVELOPER_DIR/usr/bin/xcodebuild"
 BUILD_NUMBER="$(cat "$(dirname "$0")/build-number")"
 needs_signing=0
+needs_export=0
 for argument in "$@"; do
-  case "$argument" in build|archive) needs_signing=1 ;; esac
+  case "$argument" in
+    build|archive) needs_signing=1 ;;
+    -exportArchive) needs_export=1 ;;
+  esac
 done
+if [[ "$needs_export" == 1 ]]; then
+  BIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+  EXPORT_OPTIONS="$(cd "$BIN_DIR/../source/app/src-tauri/gen/apple" && pwd)/ExportOptions.plist"
+  [[ -f "$EXPORT_OPTIONS" ]] || { echo 'Manual App Store export options are missing.' >&2; exit 1; }
+  XCODE_ARGS=()
+  EXPORT_OPTIONS_SEEN=0
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == -exportOptionsPlist ]]; then
+      XCODE_ARGS+=("-exportOptionsPlist" "$EXPORT_OPTIONS")
+      EXPORT_OPTIONS_SEEN=1
+      shift
+      [[ $# -gt 0 ]] && shift
+    else
+      XCODE_ARGS+=("$1")
+      shift
+    fi
+  done
+  [[ "$EXPORT_OPTIONS_SEEN" == 1 ]] || XCODE_ARGS+=(-exportOptionsPlist "$EXPORT_OPTIONS")
+  exec "$REAL_XCODEBUILD" "${XCODE_ARGS[@]}"
+fi
 if [[ "$needs_signing" == 1 ]]; then
-  exec "$REAL_XCODEBUILD" "$@" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store' CURRENT_PROJECT_VERSION="$BUILD_NUMBER" INFOPLIST_KEY_CFBundleVersion="$BUILD_NUMBER"
+  BIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+  WORK_DIR="$(cd "$BIN_DIR/.." && pwd)"
+  DERIVED_DATA="$WORK_DIR/derived-data"
+  mkdir -p "$DERIVED_DATA"
+  exec "$REAL_XCODEBUILD" "$@" -derivedDataPath "$DERIVED_DATA" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store' CURRENT_PROJECT_VERSION="$BUILD_NUMBER" INFOPLIST_KEY_CFBundleVersion="$BUILD_NUMBER"
 fi
 exec "$REAL_XCODEBUILD" "$@"
 XCODEBUILD_SHIM
