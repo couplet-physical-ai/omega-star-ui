@@ -20,6 +20,9 @@ function subscribe(fn: () => void) {
 
 const snapshot = () => isMobileApp || (mq()?.matches ?? false);
 
+/** Whether the window is narrow right now (for event handlers outside React state). */
+export const isNarrowNow = snapshot;
+
 /** Whether the window is narrow (the sidebar is a drawer). */
 export function useNarrow(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);

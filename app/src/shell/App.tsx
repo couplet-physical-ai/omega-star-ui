@@ -234,8 +234,9 @@ export function App() {
     return () => (idle ? (window as unknown as { cancelIdleCallback(h: number): void }).cancelIdleCallback(h) : clearTimeout(h));
   }, [navKinds]);
 
-  // The drawer closes once you've picked something (a page, a space) and when the window widens.
-  useEffect(() => setDrawer(false), [sp?.activeTab, sp?.id, narrow]);
+  // The drawer closes when the window widens. Picking a row decides for itself (Sidebar): a leaf closes it,
+  // a row with children (a space, a Docs page with sub-pages) opens it in place and leaves the drawer up.
+  useEffect(() => setDrawer(false), [narrow]);
   useEffect(() => {
     if (!narrow || drawer || palette || dialog) setTabSheet(false);
   }, [narrow, drawer, palette, dialog]);
