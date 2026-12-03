@@ -342,6 +342,9 @@ if [[ "$needs_export" == 1 ]]; then
     fi
   done
   [[ "$EXPORT_OPTIONS_SEEN" == 1 ]] || XCODE_ARGS+=(-exportOptionsPlist "$EXPORT_OPTIONS")
+  # Xcode invokes /usr/bin/openrsync, which starts its peer from PATH. Keep the system
+  # implementation paired with it; Homebrew rsync rejects Apple's --extended-attributes flag.
+  export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
   exec "$REAL_XCODEBUILD" "${XCODE_ARGS[@]}"
 fi
 if [[ "$needs_signing" == 1 ]]; then
