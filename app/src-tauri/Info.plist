@@ -4,6 +4,8 @@
      reads a P3's QR label with the camera and records where the scan happened. -->
 <plist version="1.0">
 <dict>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
   <key>NSCameraUsageDescription</key>
   <string>Omega Star uses the camera to read the QR label on a P3 when you commission it.</string>
   <key>NSMicrophoneUsageDescription</key>
