@@ -1,0 +1,58 @@
+.dictate-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.dictate-button.btn.icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+
+.dictate-button.btn.icon:hover { color: var(--ink); }
+.dictate-button.btn.icon.listening { color: var(--accent-text); }
+.dictate-button.btn.icon svg { width: 18px; height: 18px; }
+
+.dictate-level {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  place-items: center;
+  flex: none;
+}
+
+.dictate-level i {
+  display: block;
+  max-width: 12px;
+  max-height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: width var(--dur-1) var(--ease), height var(--dur-1) var(--ease);
+}
+
+.dictate-state {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.dictate-error {
+  max-width: 240px;
+  color: var(--bad);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+  overflow-wrap: anywhere;
+}
+
+.dictate-spinner { animation: dictate-turn 900ms linear infinite; }
+@keyframes dictate-turn { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dictate-spinner { animation: none; }
+  .dictate-level i { transition: none; }
+}

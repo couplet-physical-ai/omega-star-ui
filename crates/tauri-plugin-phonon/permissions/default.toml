@@ -1,0 +1,5 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Allow on-device dictation with Phonon-2 on mobile."
+permissions = ["allow-status", "allow-prepare", "allow-start", "allow-stop", "allow-cancel"]
