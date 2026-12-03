@@ -249,14 +249,16 @@ mkdir -m 700 "$BUILD_BIN"
 cat > "$BUILD_BIN/xcodebuild" <<'XCODEBUILD_SHIM'
 #!/bin/bash
 set -euo pipefail
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+REAL_XCODEBUILD="$DEVELOPER_DIR/usr/bin/xcodebuild"
 needs_signing=0
 for argument in "$@"; do
   case "$argument" in build|archive) needs_signing=1 ;; esac
 done
 if [[ "$needs_signing" == 1 ]]; then
-  exec "$DEVELOPER_DIR/usr/bin/xcodebuild" "$@" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
+  exec "$REAL_XCODEBUILD" "$@" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' DEVELOPMENT_TEAM=XXXXXXXXXX PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
 fi
-exec "$DEVELOPER_DIR/usr/bin/xcodebuild" "$@"
+exec "$REAL_XCODEBUILD" "$@"
 XCODEBUILD_SHIM
 chmod 700 "$BUILD_BIN/xcodebuild"
 export PATH="$BUILD_BIN:$DEVELOPER_DIR/usr/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
