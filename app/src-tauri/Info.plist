@@ -6,6 +6,8 @@
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>Omega Star uses the camera to read the QR label on a P3 when you commission it.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Omega Star uses the microphone for on-device dictation; audio never leaves your phone.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>Omega Star records where a P3 was scanned when you commission it.</string>
 </dict>
