@@ -250,7 +250,12 @@ async function inviteTester(groupId, tester) {
 async function attachBuild(group, buildId) {
   let linked = await all(`/v1/betaGroups/${group.id}/builds`);
   if (!linked.some((item) => item.id === buildId) && !group.attributes.hasAccessToAllBuilds) {
-    // A build that just turned VALID can 404 here for a minute or two; retry before giving up.
+    // A build that just turned VALID 404s here until its internal beta state is READY_FOR_BETA_TESTING.
+    for (let wait = 0; wait < 60; wait++) {
+      const detail = await api('GET', `/v1/builds/${buildId}/buildBetaDetail`).catch(() => null);
+      if (detail?.data?.attributes?.internalBuildState === 'READY_FOR_BETA_TESTING') break;
+      await sleep(15000);
+    }
     for (let attempt = 0; ; attempt++) {
       try {
         await api('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [rel('builds', buildId).data] });
