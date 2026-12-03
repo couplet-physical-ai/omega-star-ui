@@ -1,6 +1,6 @@
 //! Signing in to Omegastar: OAuth 2.1 (discovery, dynamic client registration once per install,
-//! PKCE S256 + state, a one-shot loopback callback on `127.0.0.1:<any port>`), the token
-//! exchange, `/auth/me`, and revoking the key on sign-out.
+//! PKCE S256 + state, desktop loopback and mobile app-scheme callbacks), the token exchange,
+//! `/auth/me`, and revoking the key on sign-out.
 //!
 //! The server matches loopback redirects on any port, so the client registers
 //! `http://127.0.0.1/callback` and each sign-in listens on a fresh ephemeral port.
@@ -22,6 +22,10 @@ use tokio::task::JoinHandle;
 use crate::api::{Api, ApiError};
 
 pub const REDIRECT_REGISTERED: &str = "http://127.0.0.1/callback";
+/// Private-use redirect handled by the mobile app's deep-link registration.
+pub const APP_REDIRECT_SCHEME: &str = "com.exowatt.omegastar";
+pub const APP_REDIRECT_REGISTERED: &str = "com.exowatt.omegastar://oauth/callback";
+pub const APP_REDIRECT_URIS: [&str; 2] = [REDIRECT_REGISTERED, APP_REDIRECT_REGISTERED];
 pub const SCOPE: &str = "omegastar";
 /// How long a browser sign-in may take before it gives up.
 pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -68,6 +72,32 @@ pub async fn register(api: &Api, d: &Discovery) -> Result<String, ApiError> {
     let body = json!({
         "client_name": format!("Omega Star ({})", hostname()),
         "redirect_uris": [REDIRECT_REGISTERED],
+        "token_endpoint_auth_method": "none",
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"],
+    });
+    let rb = api
+        .anonymous(Method::POST, &endpoint)
+        .header("Content-Type", "application/json")
+        .body(body.to_string());
+    Ok(api.send(rb).await?.json::<Registered>()?.client_id)
+}
+
+/// Register a separate public client for system-browser sign-in. Existing desktop clients only
+/// have the loopback URI; this client advertises both exact redirects so the same authorization
+/// client can continue to support desktop loopback sign-in.
+pub async fn register_app(api: &Api, d: &Discovery) -> Result<String, ApiError> {
+    #[derive(Deserialize)]
+    struct Registered {
+        client_id: String,
+    }
+    let endpoint = d
+        .registration_endpoint
+        .clone()
+        .unwrap_or_else(|| "/oauth/register".into());
+    let body = json!({
+        "client_name": format!("Omega Star ({})", hostname()),
+        "redirect_uris": APP_REDIRECT_URIS,
         "token_endpoint_auth_method": "none",
         "grant_types": ["authorization_code"],
         "response_types": ["code"],
@@ -144,6 +174,129 @@ pub fn authorize_url(
         // A fresh Google sign-in instead of Omegastar's MCP-client consent page (server: authorize.rs).
         .append_pair("prompt", "login");
     Ok(url.into())
+}
+
+/// One mobile authorization attempt. The state and verifier stay in Rust while the native
+/// authentication session is open; only `authorize_url` is handed to the system browser.
+pub struct AppFlow {
+    pub authorize_url: String,
+    pub state: String,
+    pub verifier: String,
+    client_id: String,
+    redirect_uri: String,
+    discovery: Discovery,
+}
+
+/// Build the system-browser authorization URL and retain the secrets needed to finish its
+/// one-shot callback. Mobile uses a separate client because older saved desktop registrations
+/// contain only the loopback URI.
+pub fn begin_app_flow(
+    discovery: &Discovery,
+    client_id: &str,
+    redirect: &str,
+) -> Result<AppFlow, ApiError> {
+    let parsed = url::Url::parse(redirect)
+        .map_err(|_| ApiError::invalid("the mobile OAuth redirect isn't a URL"))?;
+    if !is_app_redirect(redirect, &parsed) || parsed.query().is_some() {
+        return Err(ApiError::invalid(
+            "the mobile OAuth redirect must be com.exowatt.omegastar://oauth/callback",
+        ));
+    }
+    let pkce = Pkce::new();
+    let state = random_b64(24);
+    let authorize_url = authorize_url(discovery, client_id, redirect, &pkce, &state)?;
+    Ok(AppFlow {
+        authorize_url,
+        state,
+        verifier: pkce.verifier,
+        client_id: client_id.to_owned(),
+        redirect_uri: redirect.to_owned(),
+        discovery: discovery.clone(),
+    })
+}
+
+fn is_app_redirect(raw: &str, url: &url::Url) -> bool {
+    let authority = raw
+        .strip_prefix("com.exowatt.omegastar://")
+        .and_then(|rest| rest.split('/').next());
+    url.scheme() == APP_REDIRECT_SCHEME
+        && url.host_str() == Some("oauth")
+        && authority == Some("oauth")
+        && url.path() == "/callback"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.fragment().is_none()
+}
+
+/// Validate an app-scheme callback before exchanging its code. Codes are never included in errors
+/// or logs. OAuth errors (including a person's `access_denied`) are returned without a token call.
+fn app_callback_code(callback_url: &str, expected_state: &str) -> Result<String, ApiError> {
+    let invalid = || ApiError::new(0, "callback", "the mobile sign-in callback is invalid");
+    let url = url::Url::parse(callback_url).map_err(|_| invalid())?;
+    if !is_app_redirect(callback_url, &url) {
+        return Err(invalid());
+    }
+
+    let mut state = None;
+    let mut code = None;
+    let mut error = None;
+    let mut error_description = None;
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "state" if state.is_none() => state = Some(value.into_owned()),
+            "code" if code.is_none() => code = Some(value.into_owned()),
+            "error" if error.is_none() => error = Some(value.into_owned()),
+            "error_description" if error_description.is_none() => {
+                error_description = Some(value.into_owned())
+            }
+            "state" | "code" | "error" | "error_description" => return Err(invalid()),
+            _ => {}
+        }
+    }
+    if state.as_deref() != Some(expected_state) {
+        return Err(ApiError::new(
+            0,
+            "state_mismatch",
+            "the mobile sign-in state did not match",
+        ));
+    }
+    if let Some(error) = error {
+        let (code, message) = if error == "access_denied" {
+            (
+                "access_denied",
+                "the person cancelled or declined mobile sign-in",
+            )
+        } else {
+            // Do not echo callback-provided text: it is untrusted and never contains a code.
+            (
+                "authorization_error",
+                "the mobile authorization request failed",
+            )
+        };
+        let _ = error_description;
+        return Err(ApiError::new(0, code, message));
+    }
+    code.filter(|code| !code.is_empty()).ok_or_else(invalid)
+}
+
+/// Finish an app-scheme callback, exchanging its code with the PKCE verifier kept by
+/// [`begin_app_flow`]. Returns the Omegastar `os_…` key.
+pub async fn finish_app_flow(
+    api: &Api,
+    callback_url: &str,
+    pending: AppFlow,
+) -> Result<String, ApiError> {
+    let code = app_callback_code(callback_url, &pending.state)?;
+    exchange(
+        api,
+        &pending.discovery,
+        &pending.client_id,
+        &code,
+        &pending.verifier,
+        &pending.redirect_uri,
+    )
+    .await
 }
 
 /// `authorization_code` + PKCE at the token endpoint (form-encoded); returns the `os_…` key.
@@ -450,6 +603,77 @@ mod tests {
             ),
             ("st", "omegastar", "cid")
         );
+    }
+
+    #[test]
+    fn app_flow_builds_the_authorize_url_with_the_app_redirect() {
+        let d = Discovery {
+            authorization_endpoint: "https://os.example/oauth/authorize".into(),
+            token_endpoint: "https://os.example/oauth/token".into(),
+            registration_endpoint: None,
+        };
+        let flow = begin_app_flow(&d, "mobile-client", APP_REDIRECT_REGISTERED).unwrap();
+        let url = url::Url::parse(&flow.authorize_url).unwrap();
+        let q: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(flow.verifier.as_bytes()));
+        assert_eq!(q["redirect_uri"], APP_REDIRECT_REGISTERED);
+        assert_eq!(q["client_id"], "mobile-client");
+        assert_eq!(q["state"], flow.state);
+        assert_eq!(q["code_challenge"], challenge);
+        assert_eq!(q["code_challenge_method"], "S256");
+    }
+
+    #[test]
+    fn app_callback_rejects_a_state_mismatch() {
+        let error = app_callback_code(
+            "com.exowatt.omegastar://oauth/callback?code=secret-code&state=wrong",
+            "expected",
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "state_mismatch");
+        assert!(!error.message.contains("secret-code"));
+    }
+
+    #[test]
+    fn app_callback_handles_access_denied_without_exposing_a_code() {
+        let error = app_callback_code(
+            "com.exowatt.omegastar://oauth/callback?error=access_denied&error_description=private-description&state=s",
+            "s",
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "access_denied");
+        assert!(!error.message.contains("private-description"));
+    }
+
+    #[test]
+    fn mobile_redirect_choice_is_exact_and_registers_both_redirect_kinds() {
+        assert_eq!(
+            APP_REDIRECT_URIS,
+            [REDIRECT_REGISTERED, APP_REDIRECT_REGISTERED]
+        );
+        assert_ne!(APP_REDIRECT_SCHEME, "omegastar");
+        let valid = url::Url::parse(APP_REDIRECT_REGISTERED).unwrap();
+        assert!(is_app_redirect(APP_REDIRECT_REGISTERED, &valid));
+        for wrong in [
+            "com.exowatt.omegastar://oauth/not-callback",
+            "com.exowatt.omegastar://other/callback",
+            "com.exowatt.omegastar://@oauth/callback",
+            "omegastar://oauth/callback",
+            "com.exowatt.omegastar:/oauth/callback",
+        ] {
+            let url = url::Url::parse(wrong).unwrap();
+            assert!(!is_app_redirect(wrong, &url), "{wrong}");
+        }
+        assert!(begin_app_flow(
+            &Discovery {
+                authorization_endpoint: "https://os.example/oauth/authorize".into(),
+                token_endpoint: "https://os.example/oauth/token".into(),
+                registration_endpoint: None,
+            },
+            "cid",
+            "com.exowatt.omegastar://oauth/not-callback",
+        )
+        .is_err());
     }
 
     #[test]
