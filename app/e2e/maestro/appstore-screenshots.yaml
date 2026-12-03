@@ -1,0 +1,49 @@
+# App Store screenshots (6.9" iPhone, 1320x2868) in the offline demo workspace, with real taps.
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
+- tapOn: "Explore a demo workspace"
+- extendedWaitUntil:
+    visible: "Needs attention"
+    timeout: 30000
+- takeScreenshot: "01-home"
+# The drawer: a space opens in place, then its Dashboard (a leaf) closes the drawer.
+- tapOn: "Menu"
+- tapOn: "Procurement"
+- tapOn: "Dashboard"
+- extendedWaitUntil:
+    visible: "Go deeper"
+    timeout: 15000
+- takeScreenshot: "02-procurement-dashboard"
+- tapOn: "Hive Fresnel lens, PMMA lot Oct 3"
+- extendedWaitUntil:
+    visible: "Lots"
+    timeout: 15000
+- takeScreenshot: "03-hive-fresnel-lot"
+# Docs: the spec page from the page tree (it opens its sub-pages in place); close the drawer.
+- tapOn: "Menu"
+- tapOn: "Docs"
+- tapOn:
+    text: "P3 thermal battery · pilot specification"
+    index: 2
+- tapOn: "Close the menu"
+- extendedWaitUntil:
+    visible: "System outline"
+    timeout: 15000
+- takeScreenshot: "04-docs-thermal-battery-spec"
+# The drawer with the Docs tree drilled two levels deep.
+- tapOn: "Menu"
+- tapOn: "Hive sub-assembly"
+- waitForAnimationToEnd
+- takeScreenshot: "05-drawer-open"
+- tapOn: "Close the menu"
+- tapOn: "Menu"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Appearance"
+    timeout: 15000
+- takeScreenshot: "06-settings"
