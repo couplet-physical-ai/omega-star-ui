@@ -3,6 +3,9 @@ appId: com.exowatt.omegastar
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
 - tapOn: "Explore a demo workspace"
 - waitForAnimationToEnd
 - tapOn: "Menu"
@@ -20,7 +23,9 @@ appId: com.exowatt.omegastar
 - stopApp
 - launchApp:
     clearState: false
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000
 - assertNotVisible: "Sample inspection record for the PMMA lens lot on hold. All values are fictional."
 - assertVisible: "Home"
 - takeScreenshot: "cold-1-relaunch-home"

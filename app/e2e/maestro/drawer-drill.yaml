@@ -3,6 +3,9 @@ appId: com.exowatt.omegastar
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
 - assertVisible: "Explore a demo workspace"
 - tapOn: "Explore a demo workspace"
 - waitForAnimationToEnd
