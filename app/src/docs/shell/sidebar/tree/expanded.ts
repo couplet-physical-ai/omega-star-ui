@@ -27,9 +27,12 @@ function sweepV1() {
   }
 }
 
+/** While nobody is known (the offline demo): kept for this run only, so a drawer that closes and opens again keeps its tree. */
+const memory = new Map<string, ReadonlySet<string>>();
+
 export function loadExpanded(space: string): Set<string> {
   const k = keyOf(space);
-  if (!k) return new Set();
+  if (!k) return new Set(memory.get(space) ?? []);
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(k) ?? "[]");
     return new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []);
@@ -40,7 +43,7 @@ export function loadExpanded(space: string): Set<string> {
 
 export function saveExpanded(space: string, open: ReadonlySet<string>) {
   const k = keyOf(space);
-  if (!k) return;
+  if (!k) return void memory.set(space, new Set(open));
   try {
     localStorage.setItem(k, JSON.stringify([...open].slice(-LIMIT)));
   } catch {

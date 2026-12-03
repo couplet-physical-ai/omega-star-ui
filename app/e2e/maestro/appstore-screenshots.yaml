@@ -18,6 +18,8 @@ appId: com.exowatt.omegastar
 - extendedWaitUntil:
     visible: "Go deeper"
     timeout: 15000
+# Park the touch point on the page title so no tile keeps a hover tint from the drawer tap.
+- tapOn: "Procurement"
 - takeScreenshot: "02-procurement-dashboard"
 - tapOn: "Hive Fresnel lens, PMMA lot Oct 3"
 - extendedWaitUntil:
