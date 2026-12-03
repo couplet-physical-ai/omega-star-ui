@@ -42,10 +42,12 @@ import { currentCatalog, isDesktop, omega } from "../omega";
 import { isWebDeploy } from "../omega/platform";
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
+import { TabSwitcherSheet } from "./phone/TabSwitcherSheet";
 
 // Dialogs nobody needs for the first paint load on first use.
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
 import "./app-shell.css";
+import "./phone/phone.css";
 
 /** The browser tab, its history entry and bookmark name what the tab in front shows ("P3 #0088 · Omega Star"). */
 function DocumentTitle({ session }: { session: Session }) {
@@ -107,6 +109,7 @@ export function App() {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label?: string } | null>(null);
   const narrow = useNarrow();
   const [drawer, setDrawer] = useState(false); // narrow windows: the sidebar as a drawer over the page
+  const [tabSheet, setTabSheet] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [mru, setMru] = useState<string[]>([]); // pages most recently in front, for ⌘\ split
   const [panel, setPanel] = useState<string | null>(null);
@@ -124,7 +127,11 @@ export function App() {
     () => ({
       call: linkCall,
       palette: setPalette,
-      settings: () => setDialog({ kind: "settings" }),
+      settings: () => {
+        setDrawer(false);
+        setTabSheet(false);
+        setDialog({ kind: "settings" });
+      },
     }),
     [linkCall],
   );
@@ -228,6 +235,9 @@ export function App() {
 
   // The drawer closes once you've picked something (a page, a space) and when the window widens.
   useEffect(() => setDrawer(false), [sp?.activeTab, sp?.id, narrow]);
+  useEffect(() => {
+    if (!narrow || drawer || palette || dialog) setTabSheet(false);
+  }, [narrow, drawer, palette, dialog]);
   // …and when the palette or a dialog takes over (⌘T from the drawer's field).
   useEffect(() => {
     if (palette) setDrawer(false);
@@ -282,11 +292,13 @@ export function App() {
       else if (mod && k === ",") setDialog({ kind: "settings" });
       else if (docsStepKey(e, mod) && isDocsKind(cur ? session.tabsById[cur]?.page.kind : undefined)) stepDocs(session, sp.id, call, e.key === "[" || e.key === "ArrowLeft" ? -1 : 1);
       else if (mod && k === "\\") {
-        if (sp.split) call("split_set", { space: sp.id });
-        else {
-          const other = mru.find((id) => id !== cur && tabs.includes(id)) ?? tabs.find((id) => id !== cur);
-          if (cur && other) call("split_set", { space: sp.id, left: cur, right: other });
-        }
+        if (!narrow) {
+          if (sp.split) call("split_set", { space: sp.id });
+          else {
+            const other = mru.find((id) => id !== cur && tabs.includes(id)) ?? tabs.find((id) => id !== cur);
+            if (cur && other) call("split_set", { space: sp.id, left: cur, right: other });
+          }
+        } else handled = false;
       } else if (mod && !e.altKey && /^[1-9]$/.test(e.key)) {
         // ⌘1 … the space's pages in sidebar order (⌘1 its Dashboard).
         const kind = spaceNav(sp.id)[Number(e.key) - 1];
@@ -328,15 +340,21 @@ export function App() {
   // Stable for the shell's life (rows are memoised on them); they read the latest session.
   const sessionRef = useRef(session);
   sessionRef.current = session;
-  const onRowMenu = useCallback(
-    (tab: Tab, e: MouseEvent, closable: boolean) => {
+  const showRowMenu = useCallback(
+    (tab: Tab, x: number, y: number, closable: boolean) => {
       const session = sessionRef.current;
       if (!session) return;
-      e.preventDefault();
       const items = rowMenu(session, tab, actions, closable);
-      if (items.length) setMenu({ x: e.clientX, y: e.clientY, items, label: tabTitleFor(tab).title });
+      if (items.length) setMenu({ x, y, items, label: tabTitleFor(tab).title });
     },
     [actions],
+  );
+  const onRowMenu = useCallback(
+    (tab: Tab, e: Pick<MouseEvent, "clientX" | "clientY" | "preventDefault">, closable: boolean) => {
+      e.preventDefault();
+      showRowMenu(tab, e.clientX, e.clientY, closable);
+    },
+    [showRowMenu],
   );
 
   // Built only while the palette is open: with hundreds of tabs this is the costliest thing a
@@ -346,6 +364,7 @@ export function App() {
     const cur = sp.activeTab;
     // "Split view…": one command, then a second step listing this space's open pages.
     if (palette === "split") {
+      if (narrow) return [];
       return orderedTabs(session, sp)
         .filter((t) => t.id !== cur)
         .map((t): Command => ({
@@ -358,9 +377,9 @@ export function App() {
       ...sessionCommands(session, call),
       { id: "cmd:reopen", title: "Reopen what you just closed", keys: shownKeys("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
       { id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) },
-      ...(sp.split
+      ...(!narrow && sp.split
         ? [{ id: "cmd:unsplit", title: "Close the split", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => call("split_set", { space: sp.id }) } as Command]
-        : cur && orderedTabs(session, sp).length > 1
+        : !narrow && cur && orderedTabs(session, sp).length > 1
           ? [{ id: "cmd:split", title: "Split view…", hint: "Two pages side by side", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => setTimeout(() => setPalette("split"), 0) } as Command]
           : []),
       { id: "cmd:settings", title: "Settings", keys: K("mod+,"), icon: "settings", group: "Commands", run: () => setDialog({ kind: "settings" }) },
@@ -373,7 +392,7 @@ export function App() {
         .filter((c) => !c.hidden)
         .map((c): Command => ({ id: `ext:${c.id}`, title: c.title, keys: c.keys, icon: c.icon, group: "Commands", run: () => ctx && c.run(ctx) })),
     ];
-  }, [palette, session, sp, call, ext, ctx, appearance, me]);
+  }, [palette, session, sp, call, ext, ctx, appearance, me, narrow]);
 
   if (!session || !sp)
     return (
@@ -388,6 +407,8 @@ export function App() {
       <Sidebar session={session} actions={actions} onRowMenu={onRowMenu} drawer={narrow} onCloseDrawer={() => setDrawer(false)} />
     </OnChrome>
   );
+  const currentTab = sp.activeTab ? session.tabsById[sp.activeTab] : undefined;
+  const currentTitle = currentTab ? tabTitleFor(currentTab).title : "Omega Star";
   const agent = ext.panels.some((p) => p.id === "agent") ? { open: panel === "agent", toggle: () => setPanel((p) => (p === "agent" ? null : "agent")) } : undefined;
   return (
     <div className={`shell is-column${narrow ? " is-narrow" : ""}`}>
@@ -398,10 +419,16 @@ export function App() {
           {sidebar}
         </div>
       )}
-      <div className="main" inert={narrow && drawer}>
+      <div className="main" inert={narrow && (drawer || tabSheet || palette !== null || dialog !== null)}>
         {narrow && (
           <OnChrome>
-            <NarrowBar open={drawer} onMenu={() => setDrawer((d) => !d)} onSearch={() => setPalette("switch")} />
+            <NarrowBar
+              open={drawer}
+              title={currentTitle}
+              onMenu={() => setDrawer((d) => !d)}
+              onTabs={() => setTabSheet(true)}
+              onSearch={() => setPalette("switch")}
+            />
           </OnChrome>
         )}
         {!narrow && session.sidebarHidden && (
@@ -416,7 +443,7 @@ export function App() {
           </div>
         )}
         <div className="stage-row">
-          <div className="stage-wrap">
+          <div className="stage-wrap" inert={narrow && panel !== null}>
             <div className="stage-hold" inert={adminShown}>
               <Stage session={session} actions={actions} agent={agent} />
             </div>
@@ -436,6 +463,21 @@ export function App() {
       </div>
 
       {!narrow && session.sidebarHidden && <UpdateCorner color={sp.color} />}
+      {tabSheet && narrow && (
+        <TabSwitcherSheet
+          session={session}
+          onClose={() => setTabSheet(false)}
+          onSelect={(id) => {
+            setTabSheet(false);
+            void call("tab_select", { id });
+          }}
+          onCloseTab={(id) => void call("tab_close", { id })}
+          onNewTab={() => {
+            setTabSheet(false);
+            setPalette("open");
+          }}
+        />
+      )}
       {palette && (
         <Palette
           mode={palette}

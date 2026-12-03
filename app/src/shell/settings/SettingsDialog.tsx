@@ -5,11 +5,12 @@
 // group, icon, blurb and search words. `omega:open-settings` {section} opens one by id or alias.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Search, X } from "lucide-react";
+import { ChevronLeft, Search, X } from "lucide-react";
 import { omega } from "../../omega";
 import { asset } from "../../omega/platform";
 import { useExtensions, type ExtSettingsSection } from "../extensions";
 import { Scrim } from "../Menus";
+import { useNarrow } from "../narrow";
 import "./settings.css";
 
 /** The rail's groups, in order: the everyday ones, then the setup ones, then the app itself. */
@@ -53,13 +54,18 @@ export function matchSections(sections: ExtSettingsSection[], query: string): Ex
 }
 
 export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?: string }) {
+  const phone = useNarrow();
   const ext = useExtensions();
   const groups = useMemo(() => groupSections(ext.sections), [ext.sections, ext.sections.length]);
   const flat = groups.flatMap((g) => g.sections);
   const [current, setCurrent] = useState(initial ?? flat[0]?.id ?? "");
+  const [phoneDetail, setPhoneDetail] = useState(!!initial);
   const [query, setQuery] = useState("");
   useEffect(() => {
-    if (initial) setCurrent(initial);
+    if (initial) {
+      setCurrent(initial);
+      setPhoneDetail(true);
+    }
   }, [initial]);
   const shown = resolveSection(flat, current) ?? flat[0];
   const matches = useMemo(() => new Set(matchSections(flat, query).map((s) => s.id)), [flat, query]);
@@ -69,6 +75,7 @@ export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?
 
   const open = (id: string) => {
     setCurrent(id);
+    if (phone) setPhoneDetail(true);
     scroll.current?.scrollTo?.({ top: 0 });
   };
   // While searching, the first match is shown; ↑/↓ walk the rail, Return opens.
@@ -86,11 +93,12 @@ export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?
 
   return (
     <Scrim onClose={onClose}>
-      <div className="dialog settings-dialog" role="dialog" aria-label="Settings">
+      <div className={`dialog settings-dialog${phone ? " is-phone" : ""}${phone && phoneDetail ? " is-detail" : ""}`} role="dialog" aria-modal={phone || undefined} aria-label="Settings">
         <aside className="settings-rail">
           <div className="settings-rail-head">
             <img className="dialog-mark" src={asset("/brand/logo-tile.svg")} alt="" draggable={false} />
             <h2>Settings</h2>
+            <button type="button" className="settings-mobile-close" aria-label="Close Settings" onClick={onClose}><X size={19} aria-hidden /></button>
           </div>
           <label className="settings-search">
             <Search size={13} aria-hidden />
@@ -140,6 +148,7 @@ export function SettingsDialog({ onClose, initial }: { onClose(): void; initial?
         </aside>
         <section className="settings-page" role="tabpanel" aria-label={shown?.title}>
           <header className="settings-page-head">
+            {phone && <button type="button" className="settings-back" onClick={() => setPhoneDetail(false)}><ChevronLeft size={18} aria-hidden /> Settings</button>}
             <div>
               <h2>{shown?.title}</h2>
               {shown?.lede && <p className="muted">{shown.lede}</p>}

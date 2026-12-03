@@ -122,3 +122,13 @@
   .os-sk { animation: none; }
   .os-dot.syncing { animation: none; opacity: 0.6; }
 }
+
+
+/* The signed-out surface shares the edge-to-edge viewport without putting controls under iPhone chrome. */
+.app-gate { height: 100vh; height: 100dvh; }
+.app-gate-bar {
+  box-sizing: border-box;
+  height: calc(38px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) var(--gap, 8px) 0;
+}
+.os-gate-card { padding-bottom: calc(var(--s-8) + env(safe-area-inset-bottom, 0px)); }

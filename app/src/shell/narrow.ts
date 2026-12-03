@@ -1,7 +1,9 @@
 // Narrow windows (phones, an iPad in portrait, a desktop window dragged thin): below NARROW_PX the
 // sidebar becomes a drawer over the page behind a slim top bar, so the page gets the full width.
+// Tauri mobile always uses this shell, including landscape or externally resized app windows.
 
 import { useSyncExternalStore } from "react";
+import { isMobileApp } from "../omega/platform";
 
 /** Below this width (CSS px) the sidebar is a drawer. 1024 px landscape iPads keep the column. */
 export const NARROW_PX = 900;
@@ -16,7 +18,7 @@ function subscribe(fn: () => void) {
   return () => m.removeEventListener?.("change", fn);
 }
 
-const snapshot = () => mq()?.matches ?? false;
+const snapshot = () => isMobileApp || (mq()?.matches ?? false);
 
 /** Whether the window is narrow (the sidebar is a drawer). */
 export function useNarrow(): boolean {

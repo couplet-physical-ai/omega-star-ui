@@ -1,0 +1,240 @@
+/* Phone adaptation is attached to the existing narrow shell, so wide desktop styles stay untouched. */
+.shell.is-narrow {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.shell.is-narrow .narrow-bar {
+  position: relative;
+  z-index: 10;
+  height: calc(44px + env(safe-area-inset-top, 0px));
+  min-height: calc(44px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 8px 0;
+  gap: 6px;
+}
+.shell.is-narrow .narrow-bar .side-icon-btn,
+.shell.is-narrow .narrow-bar .nb-find,
+.shell.is-narrow .narrow-bar .nb-current {
+  min-width: 44px;
+  min-height: 44px;
+}
+.shell.is-narrow .narrow-bar .side-icon-btn { width: 44px; height: 44px; }
+.shell.is-narrow .narrow-bar .nb-current {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.shell.is-narrow .narrow-bar .nb-current:active { background: var(--hover); }
+.nb-current-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell.is-narrow .narrow-bar .spacer { display: none; }
+.shell.is-narrow .narrow-bar .conn-pill { max-width: 112px; min-height: 36px; }
+.shell.is-narrow .narrow-bar .conn-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell.is-narrow .narrow-bar .nb-find {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+.shell.is-narrow .narrow-bar .nb-find:active { background: var(--hover); }
+.shell.is-narrow .narrow-bar .nb-find kbd { display: none; }
+@media (max-width: 520px) {
+  .shell.is-narrow .narrow-bar .nb-find span { display: none; }
+}
+
+/* The drawer fills the viewport; its contents stop above the iPhone home-indicator area. */
+.shell.is-narrow .sidebar.drawer { width: min(360px, 90vw); }
+.shell.is-narrow .sidebar.drawer .side-top {
+  box-sizing: border-box;
+  height: calc(44px + env(safe-area-inset-top, 0px));
+  min-height: calc(44px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 10px 0 14px;
+}
+.shell.is-narrow .sidebar.drawer .side-scroll { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+.shell.is-narrow .sidebar.drawer .side-foot { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+
+/* At narrow widths the rows and their icon actions are sized for fingers, not a mouse. */
+.shell.is-narrow .sidebar .space-row,
+.shell.is-narrow .sidebar .tab,
+.shell.is-narrow .sidebar .field-button {
+  height: auto;
+  min-height: 44px;
+}
+.shell.is-narrow .sidebar .field-button { margin-top: 0; }
+.shell.is-narrow .sidebar .side-icon-btn,
+.shell.is-narrow .stage-bar .side-icon-btn,
+.shell.is-narrow .stage-back,
+.shell.is-narrow .side-panel .btn.icon {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+.shell.is-narrow .sidebar .side-foot .account-row button { min-width: 44px; min-height: 44px; }
+.shell.is-narrow .recent-row .tab { padding-right: 90px; }
+.shell.is-narrow .recent-row .row-more,
+.shell.is-narrow .recent-row .tx {
+  width: 44px;
+  height: 44px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 1;
+  display: grid;
+  place-items: center;
+}
+.shell.is-narrow .recent-row .row-more { position: absolute; right: 44px; }
+.shell.is-narrow .recent-row .tx { right: 0; }
+.shell.is-narrow .sidebar .row-more {
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-3);
+}
+.shell.is-narrow .sidebar .row-more:hover,
+.shell.is-narrow .sidebar .tx:hover { background: var(--hover); color: var(--ink); }
+
+/* The agent panel is a modal page on a phone, not a narrow column beside the page. */
+.shell.is-narrow .side-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  width: 100vw !important;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: none;
+}
+.shell.is-narrow .side-panel-edge { display: none; }
+.shell.is-narrow .side-panel .ag-head { min-height: 50px; height: 50px; padding-left: 12px; }
+.shell.is-narrow .side-panel .ag-head .btn.icon { width: 44px; height: 44px; }
+
+/* Stage pages keep their content clear of the home indicator; split affordances are unavailable here. */
+.shell.is-narrow .stage-bar { height: auto; min-height: 44px; padding-right: 8px; }
+.shell.is-narrow .pane-body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.shell.is-narrow .divider,
+.shell.is-narrow .pane-head,
+.shell.is-narrow .pane-x { display: none !important; }
+.shell.is-narrow .tab.split:not(.on) { background: transparent; }
+
+/* Tabs are a bottom sheet so the page remains visible behind the list. */
+.phone-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--scrim);
+  animation: fade var(--dur-1) ease-out;
+}
+.phone-tab-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: min(78vh, 720px);
+  height: min(78dvh, 720px);
+  max-height: calc(100vh - env(safe-area-inset-top, 0px));
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+  min-height: 240px;
+  overflow: hidden;
+  background: var(--elev);
+  border-radius: 18px 18px 0 0;
+  box-shadow: var(--shadow-lg);
+  animation: phone-sheet-up var(--dur-2) var(--ease);
+}
+.phone-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 74px;
+  padding: 12px 14px 8px 20px;
+  border-bottom: var(--hair) solid var(--line);
+}
+.phone-sheet-head > div { flex: 1; min-width: 0; }
+.phone-sheet-eyebrow { margin: 0 0 2px; color: var(--ink-3); font-size: var(--fs-xs); }
+.phone-sheet-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 650; color: var(--ink); }
+.phone-sheet-head h2 span { margin-left: 5px; color: var(--ink-3); font-size: var(--fs-sm); font-weight: 500; }
+.phone-sheet-close,
+.phone-tab-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+}
+.phone-sheet-close:hover,
+.phone-tab-close:hover,
+.phone-new-tab:hover { background: var(--hover); color: var(--ink); }
+.phone-tabs-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 12px; }
+.phone-tab-group + .phone-tab-group { margin-top: 10px; }
+.phone-tab-group h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 10px 8px 5px;
+  background: var(--elev);
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+}
+.phone-tab-list { display: flex; flex-direction: column; gap: 2px; }
+.phone-tab-row { display: flex; align-items: center; min-height: 50px; border-radius: var(--r-sm); }
+.phone-tab-row.current { background: color-mix(in srgb, var(--ink) 5%, var(--elev)); }
+.phone-tab-select {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.phone-tab-select:active { background: var(--hover); }
+.phone-tab-icon { flex: none; color: var(--ink-2); }
+.phone-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-tab-current { flex: none; color: var(--ink-3); font-size: var(--fs-xs); }
+.phone-tab-close { min-width: 44px; }
+.phone-tabs-empty { padding: 8px; color: var(--ink-2); }
+.phone-sheet-foot { flex: none; padding: 8px 12px max(10px, env(safe-area-inset-bottom, 0px)); border-top: var(--hair) solid var(--line); }
+.phone-new-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+@keyframes phone-sheet-up { from { transform: translateY(12px); opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .phone-tab-sheet { animation: none; } }

@@ -159,3 +159,81 @@
 .cx > .cx-card:first-child { margin-top: 14px; }
 
 @media (prefers-reduced-motion: reduce) { .set-progress.indeterminate > span { animation: none; width: 100%; opacity: 0.5; } }
+
+
+/* Phone: full-screen settings with a section index followed by a single section page. */
+.dialog.settings-dialog.is-phone {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: env(safe-area-inset-top, 0px) 0 0;
+  border-radius: 0;
+}
+.pal-scrim:has(> .settings-dialog.is-phone) { padding: 0 !important; align-items: stretch; }
+.settings-dialog.is-phone .settings-rail {
+  min-height: 0;
+  max-height: none;
+  padding: 12px 12px 0;
+  border: 0;
+  background: var(--elev);
+}
+.settings-dialog.is-phone .settings-rail-head { min-height: 48px; padding: 0 4px 10px; }
+.settings-dialog.is-phone .settings-rail-head h2 { flex: 1; font-size: 19px; }
+.settings-mobile-close,
+.settings-back { display: none; }
+.settings-dialog.is-phone .settings-mobile-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+}
+.settings-dialog.is-phone .settings-search { height: 44px; flex: none; margin-bottom: 12px; }
+.settings-dialog.is-phone .settings-nav { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.settings-dialog.is-phone .settings-nav button { min-height: 44px; height: auto; padding: 0 12px; }
+.settings-dialog.is-phone .settings-nav button.on { background: var(--hover); color: var(--ink); }
+.settings-dialog.is-phone .settings-nav button.on svg { color: var(--ink-2); }
+.settings-dialog.is-phone .settings-rail-foot { display: none; }
+.settings-dialog.is-phone:not(.is-detail) .settings-page { display: none; }
+.settings-dialog.is-phone.is-detail .settings-rail { display: none; }
+.settings-dialog.is-phone.is-detail .settings-page { display: flex; }
+.settings-dialog.is-phone .settings-page-head {
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+.settings-dialog.is-phone .settings-page-head .settings-back {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px 0 2px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 600;
+}
+.settings-dialog.is-phone .settings-page-head > div { flex: 1; min-width: 0; order: 1; }
+.settings-dialog.is-phone .settings-page-head .btn.icon { width: 44px; height: 44px; order: 2; }
+.settings-dialog.is-phone .settings-page-head h2 { font-size: 18px; }
+.settings-dialog.is-phone .settings-scroll { padding: 8px 16px max(24px, env(safe-area-inset-bottom, 0px)); }
+.settings-dialog.is-phone .set-line { flex-wrap: wrap; }
+.settings-dialog.is-phone .set-line .set-ctl { width: 100%; justify-content: flex-start; }
+.settings-dialog.is-phone .set-switch { width: 44px; height: 28px; }
+.settings-dialog.is-phone .set-switch span { border-radius: 14px; }
+.settings-dialog.is-phone .set-switch span::after { width: 24px; height: 24px; }
+.settings-dialog.is-phone .set-switch input:checked + span::after { transform: translateX(16px); }
+.settings-dialog.is-phone .settings-page-head .settings-back:active,
+.settings-dialog.is-phone .settings-mobile-close:active { background: var(--hover); }

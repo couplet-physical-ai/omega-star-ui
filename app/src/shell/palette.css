@@ -188,3 +188,29 @@
   .pal-row .pal-hint { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .pal-foot { display: none; }
 }
+
+
+/* Narrow command search is a top-anchored sheet; the dynamic viewport shrinks with the keyboard. */
+.shell.is-narrow .pal-scrim {
+  align-items: flex-start;
+  justify-content: stretch;
+  padding: calc(env(safe-area-inset-top, 0px) + 4px) 0 0;
+}
+.shell.is-narrow .pal {
+  width: 100%;
+  max-height: calc(100vh - env(safe-area-inset-top, 0px) - 4px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 4px);
+  border-radius: 0 0 16px 16px;
+  box-shadow: var(--shadow-lg);
+}
+.shell.is-narrow .pal-field { height: 56px; padding-right: 16px; padding-left: 18px; }
+.shell.is-narrow .pal-input { min-height: 44px; font-size: 16px; }
+.shell.is-narrow .pal-list { flex: 1; min-height: 0; }
+.shell.is-narrow .pal-row { height: auto; min-height: 48px; padding-top: 4px; padding-bottom: 4px; }
+.shell.is-narrow .pal-row.on { background: var(--hover); color: var(--ink); }
+.shell.is-narrow .pal-row.on .pal-icon { background: var(--panel-2); color: var(--ink-2); box-shadow: none; }
+.shell.is-narrow .pal-more { height: auto; min-height: 44px; }
+.shell.is-narrow .pal-foot { display: none; }
+@media (max-width: 899px) {
+  .menu-item { min-height: 44px; height: auto; }
+}
