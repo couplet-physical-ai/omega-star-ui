@@ -36,12 +36,12 @@ export default function DocsCrumbs({ session, space, tab, actions }: { session: 
           {c.to && i < last ? (
             <button className="crumb" onClick={() => void openNav(session, actions.call, c.to!.kind, space.id, c.to!.params ?? {})}>
               {c.icon && c.icon !== "lock" && <span className="crumb-icon" aria-hidden>{c.icon}</span>}
-              {c.label || "Untitled"}
+              <span className="crumb-tt">{c.label || "Untitled"}</span>
             </button>
           ) : (
             <span className="crumb here" aria-current={i === last ? "page" : undefined}>
               {c.icon && c.icon !== "lock" && <span className="crumb-icon" aria-hidden>{c.icon}</span>}
-              {c.label || "Untitled"}
+              <span className="crumb-tt">{c.label || "Untitled"}</span>
             </span>
           )}
         </span>

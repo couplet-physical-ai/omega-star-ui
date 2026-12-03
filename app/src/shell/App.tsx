@@ -378,7 +378,8 @@ export function App() {
     return [
       ...sessionCommands(session, call),
       { id: "cmd:reopen", title: "Reopen what you just closed", keys: shownKeys("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
-      { id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) },
+      // Narrow windows have no sidebar column to hide (the drawer opens from the bar).
+      ...(narrow ? [] : [{ id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) } as Command]),
       ...(!narrow && sp.split
         ? [{ id: "cmd:unsplit", title: "Close the split", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => call("split_set", { space: sp.id }) } as Command]
         : !narrow && cur && orderedTabs(session, sp).length > 1

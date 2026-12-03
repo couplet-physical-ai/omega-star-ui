@@ -50,6 +50,7 @@ button.crumb:hover { background: var(--hover); color: var(--ink); }
 @media (max-width: 520px) {
   .stage-bar { padding-left: 6px; }
   .crumb-step:not(:last-child):not(:first-child) { display: none; } /* phones: Space › Record */
+  .docs-steps + .crumb-step:not(:last-child) { display: inline-flex; } /* Docs: Back/Forward, then Docs › Page */
 }
 /* Hidden panes keep their layout and rendering state (content-visibility: hidden) instead of
    display: none, so switching back to a mounted page doesn't lay the whole page out again. */
