@@ -9,6 +9,7 @@ import { useAppearance } from "./appearance";
 import { docsForget, docsLeaving } from "./docsLeave";
 import { SignInCard } from "./SignInCard";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
+import { isMobileApp } from "../omega/platform";
 import "./signin.css";
 
 export const EXOWATT_DOMAIN = "@exowatt.com";
@@ -41,7 +42,7 @@ export function AppGate({ children }: { children: ReactNode }) {
   const state = appGateState(status, meta.statusKnown);
   if (state === "ok") return <>{children}</>;
   return (
-    <div className="app-gate" data-tauri-drag-region>
+    <div className={`app-gate${isMobileApp ? " is-mobile" : ""}`} data-tauri-drag-region>
       <div className="app-gate-bar" data-tauri-drag-region>
         {hasOwnWindowControls() && <WindowControls />}
       </div>

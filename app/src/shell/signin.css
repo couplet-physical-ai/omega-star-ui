@@ -113,8 +113,8 @@
 .os-counts dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--ink); }
 
 /* "Sign in with Google": Google's own light button, whatever the accent. */
-.os-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
-.os-google:hover:not(:disabled) { background: #f4f6f8; color: #1f1f1f; }
+.btn.os-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; }
+.btn.os-google:hover:not(:disabled) { background: #f4f6f8; color: #1f1f1f; }
 .os-google .google-g { flex: none; }
 
 /* The OS "reduce motion" setting stills these loops too (Settings › Reduce motion already does). */
@@ -132,3 +132,20 @@
   padding: env(safe-area-inset-top, 0px) var(--gap, 8px) 0;
 }
 .os-gate-card { padding-bottom: calc(var(--s-8) + env(safe-area-inset-bottom, 0px)); }
+
+/* A mobile Tauri gate is centered in its own safe-area viewport and may never widen the WebView. */
+.app-gate.is-mobile { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; }
+.app-gate.is-mobile .app-gate-bar,
+.app-gate.is-mobile .os-gate-card { width: 100%; min-width: 0; max-width: 100%; }
+.app-gate.is-mobile .os-gate-card {
+  box-sizing: border-box;
+  padding-left: calc(var(--s-4) + env(safe-area-inset-left, 0px));
+  padding-right: calc(var(--s-4) + env(safe-area-inset-right, 0px));
+}
+.app-gate.is-mobile .os-signin { width: min(380px, 100%); min-width: 0; max-width: 100%; margin-inline: auto; }
+.app-gate.is-mobile .os-signin > * { min-width: 0; max-width: 100%; }
+.app-gate.is-mobile .os-signin p { overflow-wrap: anywhere; }
+.app-gate.is-mobile .os-signin .os-primary {
+  width: 100%; min-width: 0; height: auto; min-height: 44px; padding: 8px 12px;
+  line-height: 1.3; white-space: normal;
+}

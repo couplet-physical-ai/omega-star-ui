@@ -10,3 +10,5 @@
 /app/public/cad/occt-import-js.wasm
 /app/public/webtab.js
 /dist
+/crates/tauri-plugin-phonon/android/.tauri/
+/crates/tauri-plugin-phonon/android/build/

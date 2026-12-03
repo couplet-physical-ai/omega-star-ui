@@ -3,6 +3,7 @@
 // traffic lights over our column (titleBarStyle Overlay), so this renders nothing there.
 import { memo, useEffect, useState } from "react";
 import { omega } from "../omega";
+import { isMobileApp } from "../omega/platform";
 import { isMac } from "./session";
 
 type Win = Awaited<ReturnType<typeof load>>;
@@ -11,7 +12,7 @@ let win: Promise<Win> | null = null;
 const getWin = () => (win ??= load());
 
 /** True where the shell draws its own window buttons. */
-export const hasOwnWindowControls = () => omega.isDesktop && !isMac;
+export const hasOwnWindowControls = () => omega.isDesktop && !isMobileApp && !isMac;
 
 // Dragging and double-click-to-maximise come from Tauri itself: any element marked
 // data-tauri-drag-region ("deep" = its whole subtree, minus buttons and other controls).

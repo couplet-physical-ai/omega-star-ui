@@ -237,3 +237,10 @@
 .settings-dialog.is-phone .set-switch input:checked + span::after { transform: translateX(16px); }
 .settings-dialog.is-phone .settings-page-head .settings-back:active,
 .settings-dialog.is-phone .settings-mobile-close:active { background: var(--hover); }
+
+/* Full-screen phone settings must cover its previous page without blur or translucent color-mix. */
+.pal-scrim:has(> .settings-dialog.is-phone) { z-index: 100; background: var(--bg); }
+.dialog.settings-dialog.is-phone,
+.settings-dialog.is-phone .settings-rail,
+.settings-dialog.is-phone .settings-page,
+.settings-dialog.is-phone .settings-page-head { background: var(--bg); }
