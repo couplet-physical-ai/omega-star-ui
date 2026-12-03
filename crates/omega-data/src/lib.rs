@@ -6,7 +6,7 @@
 //! and the pasted `omegastarKey` (used when there is no token), the `omegastar` settings block,
 //! and a way to open the system browser.
 //!
-//! * [`auth`]: OAuth 2.1 (discovery, registration, PKCE, loopback callback), `/auth/me`, revoke.
+//! * [`auth`]: OAuth 2.1 (discovery, registration, PKCE, loopback and app-scheme callbacks), `/auth/me`, revoke.
 //! * [`api`]: the one HTTP client and the server's error envelope.
 //! * [`mirror`]: type → id → row, applied from snapshots and deltas, saved as `mirror.bin.zst`.
 //! * [`query`]: the `os_query` cache (stale-while-revalidate, single-flight, invalidated by deltas).
@@ -61,7 +61,7 @@ pub struct Account {
     pub via: Option<String>,
 }
 
-/// The `omegastar` settings block: the server the sign-in belongs to, its client, the account.
+/// The `omegastar` settings block: the server, its desktop client, and account.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Saved {

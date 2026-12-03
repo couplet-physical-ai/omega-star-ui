@@ -2,19 +2,45 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use reqwest::Method;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tokio::sync::{oneshot, watch, Notify};
+use tokio::sync::{Mutex as AsyncMutex, oneshot, watch, Notify};
 
 use crate::api::{self, Api, ApiError, Write};
 use crate::auth::{self, Discovery, Page};
 use crate::mirror::{self, Mirror, MIRROR_FILE};
 use crate::query::Queries;
 use crate::{now_ms, same_server, Account, DataHost, OsStatus, Saved, StatusAccount};
+
+/// A pending app-scheme sign-in whose cancellation is driven by `os_sign_in_cancel`.
+pub struct PendingAppSignIn {
+    pub authorize_url: String,
+    pending: Option<auth::AppFlow>,
+    attempt_id: u64,
+    cancelled: oneshot::Receiver<()>,
+    owner: Weak<OmegaData>,
+}
+
+impl PendingAppSignIn {
+    /// Resolves when the app's sign-in cancel command is called.
+    pub async fn cancelled(&mut self) {
+        let _ = (&mut self.cancelled).await;
+    }
+}
+
+impl Drop for PendingAppSignIn {
+    fn drop(&mut self) {
+        if let Some(owner) = self.owner.upgrade() {
+            if owner.end_attempt(self.attempt_id) {
+                owner.host.sign_in_ended();
+            }
+        }
+    }
+}
 
 /// What the status says besides the mirror's seq and counts.
 #[derive(Default)]
@@ -66,6 +92,8 @@ pub struct OmegaData {
     client_suspect: AtomicBool,
     /// A client registered for a server the settings don't point at yet.
     fresh_client: Mutex<Option<String>>,
+    /// Serialize app-client registration so concurrent sign-in commands don't create duplicates.
+    app_client_id_lock: AsyncMutex<()>,
 }
 
 impl OmegaData {
@@ -99,6 +127,7 @@ impl OmegaData {
             attempts: AtomicU64::new(0),
             client_suspect: AtomicBool::new(false),
             fresh_client: Mutex::new(None),
+            app_client_id_lock: AsyncMutex::new(()),
         })
     }
 
@@ -338,6 +367,50 @@ impl OmegaData {
         out.map(|_| self.status())
     }
 
+    /// Begin mobile sign-in in the system authentication session. The returned flow keeps its
+    /// PKCE verifier and state in Rust; pass only `authorize_url` to the native session.
+    pub async fn begin_app_sign_in(self: &Arc<Self>) -> Result<PendingAppSignIn, ApiError> {
+        let (attempt_id, mut cancelled) = self.begin_attempt();
+        let result = tokio::select! {
+            result = async {
+                let discovery = auth::discover(&self.api).await?;
+                let client_id = self.app_client_id(&discovery).await?;
+                auth::begin_app_flow(&discovery, &client_id, auth::APP_REDIRECT_REGISTERED)
+            } => result,
+            _ = &mut cancelled => Err(ApiError::new(0, "cancelled", "the sign-in was cancelled")),
+        };
+        match result {
+            Ok(pending) => Ok(PendingAppSignIn {
+                authorize_url: pending.authorize_url.clone(),
+                pending: Some(pending),
+                attempt_id,
+                cancelled,
+                owner: Arc::downgrade(self),
+            }),
+            Err(error) => {
+                if self.end_attempt(attempt_id) {
+                    self.host.sign_in_ended();
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Validate the app-scheme callback, exchange its code, and install the returned key.
+    pub async fn finish_app_sign_in(
+        self: &Arc<Self>,
+        callback_url: &str,
+        mut pending: PendingAppSignIn,
+    ) -> Result<OsStatus, ApiError> {
+        let flow = pending.pending.take().ok_or_else(|| {
+            ApiError::new(0, "cancelled", "the mobile sign-in is no longer pending")
+        })?;
+        let token = auth::finish_app_flow(&self.api, callback_url, flow).await?;
+        let account = self.account_for(&token).await?;
+        self.install(token, account, None, Keep::Token).await?;
+        Ok(self.status())
+    }
+
     fn begin_attempt(&self) -> (u64, oneshot::Receiver<()>) {
         let id = self.attempts.fetch_add(1, Ordering::SeqCst) + 1;
         let (tx, rx) = oneshot::channel();
@@ -423,6 +496,45 @@ impl OmegaData {
         }
         *self.fresh_client.lock().unwrap() = Some(id.clone());
         Ok(id)
+    }
+
+    /// The system-browser client is separate from the legacy loopback client, so an existing
+    /// desktop registration without the app-scheme URI is never accidentally reused on mobile.
+    async fn app_client_id(&self, disc: &Discovery) -> Result<String, ApiError> {
+        let _lock = self.app_client_id_lock.lock().await;
+        let server = self.server();
+        if let Some(id) = self.load_app_client_id(&server) {
+            return Ok(id);
+        }
+        let id = auth::register_app(&self.api, disc).await?;
+        if let Err(error) = self.save_app_client_id(&server, &id) {
+            tracing::warn!("saving the app OAuth client registration: {error}");
+        }
+        Ok(id)
+    }
+
+    fn app_client_id_path(&self, server: &str) -> PathBuf {
+        let server = server.trim_end_matches('/').to_ascii_lowercase();
+        let hash = hex::encode(Sha256::digest(server.as_bytes()));
+        self.dir.join(format!("app-oauth-client-{hash}.txt"))
+    }
+
+    fn load_app_client_id(&self, server: &str) -> Option<String> {
+        std::fs::read_to_string(self.app_client_id_path(server))
+            .ok()
+            .map(|id| id.trim().to_owned())
+            .filter(|id| !id.is_empty())
+    }
+
+    fn save_app_client_id(&self, server: &str, client_id: &str) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        let path = self.app_client_id_path(server);
+        let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+        std::fs::write(&temporary, client_id)?;
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+        std::fs::rename(temporary, path)
     }
 
     async fn complete(

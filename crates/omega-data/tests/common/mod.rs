@@ -49,6 +49,7 @@ struct Db {
     keys: HashMap<String, String>,
     codes: HashMap<String, (String, String, String)>,
     clients: HashSet<String>,
+    redirects: HashMap<String, Vec<String>>,
     /// Fail this many sync calls with 503 first.
     fail: usize,
     writes: Vec<(Option<String>, Option<String>, Value)>,
@@ -139,6 +140,10 @@ impl Mock {
         self.db.lock().unwrap().writes.clone()
     }
 
+    pub fn registered_redirects(&self, client_id: &str) -> Vec<String> {
+        self.db.lock().unwrap().redirects.get(client_id).cloned().unwrap_or_default()
+    }
+
     fn failing(&self) -> bool {
         let mut db = self.db.lock().unwrap();
         if db.fail > 0 {
@@ -204,12 +209,26 @@ async fn register(State(m): State<Arc<Mock>>, Json(body): Json<Value>) -> Respon
         .as_str()
         .unwrap()
         .starts_with("Omega Star ("));
-    assert_eq!(body["redirect_uris"], json!(["http://127.0.0.1/callback"]));
+    assert!(
+        body["redirect_uris"] == json!(["http://127.0.0.1/callback"])
+            || body["redirect_uris"]
+                == json!(["http://127.0.0.1/callback", "omegastar://oauth/callback"]),
+        "unexpected redirect registrations: {}",
+        body["redirect_uris"]
+    );
     assert_eq!(body["token_endpoint_auth_method"], "none");
     assert_eq!(body["grant_types"], json!(["authorization_code"]));
     let n = m.hits.register.fetch_add(1, Ordering::SeqCst);
     let id = format!("client-{n}");
-    m.db.lock().unwrap().clients.insert(id.clone());
+    let redirects = body["redirect_uris"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|uri| uri.as_str().unwrap().to_owned())
+        .collect();
+    let mut db = m.db.lock().unwrap();
+    db.clients.insert(id.clone());
+    db.redirects.insert(id.clone(), redirects);
     (
         StatusCode::CREATED,
         Json(json!({"client_id": id, "client_name": body["client_name"]})),
