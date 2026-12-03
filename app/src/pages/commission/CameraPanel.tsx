@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, ImagePlus, RefreshCw, X } from "lucide-react";
 import { isDesktop } from "../../omega";
+import { isMobileApp, mobileOS } from "../../omega/platform";
 
 type State = { kind: "starting" } | { kind: "scanning" } | { kind: "paused" } | { kind: "error"; title: string; detail: string };
 type Decode = typeof import("jsqr").default;
@@ -24,17 +25,26 @@ function nativeDetector(): Detector | null {
   }
 }
 
-const REFUSED = isDesktop
-  ? "Allow Omega Star in System Settings › Privacy & Security › Camera, then try again. A USB scanner or a paste works meanwhile."
-  : "On an iPad: tap aA (or the page menu) › Website Settings › Camera › Allow, then try again. If it stays blocked, check Settings › Apps › Safari › Camera. A photo of the label works meanwhile.";
+function refusedHint(os: typeof mobileOS): string {
+  if (os === "ios") return "Open Settings › Omega Star and allow Camera access, then return to Omega Star and try again. A photo of the label also works meanwhile.";
+  if (os === "android") return "Open Settings › Apps › Omega Star › Permissions › Camera and allow access, then return to Omega Star and try again. A photo of the label also works meanwhile.";
+  return isDesktop
+    ? "Allow Omega Star in System Settings › Privacy & Security › Camera, then try again. A USB scanner or a paste works meanwhile."
+    : "On an iPad: tap aA (or the page menu) › Website Settings › Camera › Allow, then try again. If it stays blocked, check Settings › Apps › Safari › Camera. A photo of the label works meanwhile.";
+}
 
-export function describe(e: unknown): { title: string; detail: string } {
+export function describe(e: unknown, os: typeof mobileOS = mobileOS): { title: string; detail: string } {
   const name = (e as { name?: string })?.name ?? "";
-  if (name === "NotAllowedError" || name === "SecurityError") return { title: "Camera access was refused", detail: REFUSED };
+  if (name === "NotAllowedError" || name === "SecurityError") return { title: "Camera access was refused", detail: refusedHint(os) };
   if (name === "NotFoundError" || name === "OverconstrainedError")
     return { title: "No camera found", detail: "Use a device with a camera, choose a photo of the label, or scan with a USB scanner (it types the code and presses Enter)." };
   if (name === "NotReadableError") return { title: "The camera is busy", detail: "Another app or call is using it. Close that, then try again." };
   return { title: "The camera didn't start", detail: e instanceof Error ? e.message : "Try again, choose a photo of the label, or paste the code." };
+}
+
+/** Use the rear camera in the mobile app and keep desktop/web constraints unchanged. */
+export function cameraVideoConstraints(mobile = isMobileApp): MediaTrackConstraints {
+  return mobile ? { facingMode: "environment" } : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
 }
 
 /** One frame (or photo), downscaled, through jsQR. */
@@ -61,9 +71,11 @@ const loadImage = (url: string) =>
 const NO_CAMERA = {
   kind: "error" as const,
   title: "No camera here",
-  detail: isDesktop
+  detail: isDesktop && !isMobileApp
     ? "This window can't use a camera. Scan with a USB scanner (it types the code and presses Enter) or paste the code."
-    : "The camera needs this page over HTTPS. Open Omega Star's own address, then allow Camera. A photo of the label also works.",
+    : isMobileApp
+      ? `This app can't access a camera. ${refusedHint(mobileOS)}`
+      : "The camera needs this page over HTTPS. Open Omega Star's own address, then allow Camera. A photo of the label also works.",
 };
 
 export function CameraPanel({ onCode, onClose }: { onCode(code: string): void; onClose(): void }) {
@@ -131,7 +143,7 @@ export function CameraPanel({ onCode, onClose }: { onCode(code: string): void; o
       if (!navigator.mediaDevices?.getUserMedia) return setState(NO_CAMERA);
       setState({ kind: "starting" });
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        const s = await navigator.mediaDevices.getUserMedia({ video: cameraVideoConstraints(), audio: false });
         if (!alive) return s.getTracks().forEach((t) => t.stop());
         stream = s;
         const v = video.current;
@@ -206,7 +218,7 @@ export function CameraPanel({ onCode, onClose }: { onCode(code: string): void; o
             <strong>{state.kind === "paused" ? "Camera paused" : state.title}</strong>
             <span>{state.kind === "paused" ? "The camera stops while this page is in the background." : state.detail}</span>
             <div className="cm-cam-msg-acts">
-              {state.kind === "error" && !isDesktop && photoInput("Take a photo instead", true)}
+              {state.kind === "error" && (!isDesktop || isMobileApp) && photoInput("Take a photo instead", true)}
               <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>
                 {state.kind === "paused" ? <Camera /> : <RefreshCw />} {state.kind === "paused" ? "Resume the camera" : "Try again"}
               </button>
@@ -218,7 +230,7 @@ export function CameraPanel({ onCode, onClose }: { onCode(code: string): void; o
         <span className="muted" aria-live="polite">
           {state.kind === "starting" ? "Starting the camera…" : state.kind === "scanning" ? "Hold the label inside the frame." : "Camera off"}
         </span>
-        {(state.kind !== "error" || isDesktop) && photoInput(isDesktop ? "Photo of the label" : "Take a photo instead")}
+        {(state.kind !== "error" || (isDesktop && !isMobileApp)) && photoInput(isDesktop && !isMobileApp ? "Photo of the label" : "Take a photo instead")}
         <button type="button" className="btn ghost" onClick={onClose} aria-label="Close the camera">
           <X /> Close
         </button>
