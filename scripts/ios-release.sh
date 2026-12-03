@@ -42,7 +42,7 @@ CONTACT_MODE="$(stat -c '%a' "$LOCAL_CONTACT" 2>/dev/null || stat -f '%Lp' "$LOC
 [[ "$CONTACT_MODE" == 600 || "$CONTACT_MODE" == 400 ]] || { echo 'Review-contact file must have mode 0600 or 0400.' >&2; exit 1; }
 
 NONCE="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-MINI_HOME="$(timeout 30 ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$HOST" 'printf "%s\\n" "$HOME"')"
+MINI_HOME="$(timeout 30 ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$HOST" 'echo "$HOME"')"
 [[ "$MINI_HOME" == /* && "$MINI_HOME" != *' '* ]] || { echo 'Could not resolve the HOME mini account directory.' >&2; exit 1; }
 REMOTE_PARENT="$MINI_HOME/farm/omega-star-mobile/release"
 REMOTE_WORK="$REMOTE_PARENT/work-$NONCE"
@@ -82,6 +82,8 @@ PROFILE_DEST=''
 PROFILE_BACKUP=''
 PROFILE_INSTALLED=0
 WORK_CREATED=0
+IPA=''
+IPA_CREATED=0
 restore_signing() {
   local rc=$?
   trap - EXIT HUP INT TERM
@@ -98,6 +100,7 @@ restore_signing() {
     fi
     security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || rm -f "$KEYCHAIN"
   fi
+  if [[ "$rc" != 0 && "$IPA_CREATED" == 1 && -n "$IPA" ]]; then rm -f "$IPA"; fi
   if [[ "$WORK_CREATED" == 1 ]]; then rm -rf "$WORK"; fi
   rm -f "$CONTACT"
   exit "$rc"
@@ -118,7 +121,7 @@ cd "$REPO"
 
 SIGNING_DIR="$HOME/.config/exowatt-apple-signing"
 P12="$SIGNING_DIR/dist/distribution.p12"
-P12_PASSWORD_FILE="$SIGNING_DIR/p12-password"
+P12_PASSWORD_FILE="$SIGNING_DIR/dist/p12-password"
 CERT="$SIGNING_DIR/dist/distribution.cert.pem"
 ASC_KEY_ID_FILE="$SIGNING_DIR/asc-key-id"
 ASC_ISSUER_FILE="$SIGNING_DIR/asc-issuer"
@@ -157,7 +160,9 @@ security list-keychains -d user -s "$KEYCHAIN" "${ORIGINAL_KEYCHAINS[@]}"
 P12_PASSWORD="$(cat "$P12_PASSWORD_FILE")"
 security import "$P12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
-unset P12_PASSWORD KEYCHAIN_PASSWORD
+IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null)"
+[[ "$IDENTITIES" == *'Apple Distribution'* ]] || { echo 'Temporary signing keychain has no Apple Distribution identity.' >&2; exit 1; }
+unset IDENTITIES P12_PASSWORD KEYCHAIN_PASSWORD
 
 PROFILE_DECODED="$WORK/profile.plist"
 security cms -D -i "$PROFILE_SOURCE" > "$PROFILE_DECODED"
@@ -167,6 +172,11 @@ PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_DECODED")"
 PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_DECODED")"
 [[ "$TEAM" == XXXXXXXXXX && "$APP_IDENTIFIER" == XXXXXXXXXX.com.exowatt.omegastar && "$PROFILE_NAME" == 'Omega Star iOS App Store' && "$PROFILE_UUID" =~ ^[A-F0-9-]{36}$ ]] || { echo 'App Store provisioning profile does not match this app and team.' >&2; exit 1; }
 CERT_SHA1="$(openssl x509 -in "$CERT" -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
+P12_CERT_SHA1="$(openssl pkcs12 -in "$P12" -passin "file:$P12_PASSWORD_FILE" -clcerts -nokeys 2>/dev/null | openssl x509 -noout -fingerprint -sha1 | awk -F= '{gsub(":", "", $2); print toupper($2)}')"
+P12_PUBLIC="$(openssl pkcs12 -in "$P12" -passin "file:$P12_PASSWORD_FILE" -nocerts -nodes 2>/dev/null | openssl pkey -pubout 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')"
+PEM_PUBLIC="$(openssl pkey -in "$SIGNING_DIR/dist/distribution.key.pem" -pubout 2>/dev/null | openssl dgst -sha256 | awk '{print $NF}')"
+CERT_PUBLIC="$(openssl x509 -in "$CERT" -pubkey -noout | openssl dgst -sha256 | awk '{print $NF}')"
+[[ -n "$CERT_SHA1" && "$P12_CERT_SHA1" == "$CERT_SHA1" && "$P12_PUBLIC" == "$PEM_PUBLIC" && "$PEM_PUBLIC" == "$CERT_PUBLIC" ]] || { echo 'The supplied distribution p12, certificate and private key do not match.' >&2; exit 1; }
 PROFILE_HAS_CERT="$(python3 - "$PROFILE_DECODED" "$CERT_SHA1" <<'PY'
 import hashlib, plistlib, sys
 with open(sys.argv[1], 'rb') as stream:
@@ -212,6 +222,24 @@ FOUND_IPA="$(find "$REPO/app/src-tauri/gen/apple" -type f -name '*.ipa' -print -
 [[ -n "$FOUND_IPA" && -f "$FOUND_IPA" ]] || { echo 'Tauri did not produce an IPA.' >&2; exit 1; }
 mkdir -p "$OUT"
 install -m 600 "$FOUND_IPA" "$IPA"
+IPA_CREATED=1
+
+# Verify the exported distribution signature and embedded profile before uploading.
+IPA_CHECK="$WORK/ipa-check"
+mkdir -m 700 "$IPA_CHECK"
+unzip -q "$IPA" -d "$IPA_CHECK"
+APP_BUNDLE="$(find "$IPA_CHECK/Payload" -maxdepth 1 -type d -name '*.app' -print -quit)"
+[[ -n "$APP_BUNDLE" && -d "$APP_BUNDLE" ]] || { echo 'Exported IPA has no main app bundle.' >&2; exit 1; }
+codesign --verify --deep --strict "$APP_BUNDLE"
+SIGNATURE_INFO="$(codesign -dv --verbose=4 "$APP_BUNDLE" 2>&1)"
+[[ "$SIGNATURE_INFO" == *'Identifier=com.exowatt.omegastar'* && "$SIGNATURE_INFO" == *'TeamIdentifier=XXXXXXXXXX'* && "$SIGNATURE_INFO" == *'Authority=Apple Distribution'* ]] || { echo 'Exported app signature is not the expected Apple Distribution signature.' >&2; exit 1; }
+EMBEDDED_UUID="$(python3 - "$APP_BUNDLE/embedded.mobileprovision" <<'PY'
+import plistlib, subprocess, sys
+contents = subprocess.check_output(['security', 'cms', '-D', '-i', sys.argv[1]])
+print(plistlib.loads(contents)['UUID'])
+PY
+)"
+[[ "$EMBEDDED_UUID" == "$PROFILE_UUID" ]] || { echo 'IPA embeds an unexpected provisioning profile.' >&2; exit 1; }
 
 # Inspect bundle metadata before upload; never upload a different app/version/build.
 META="$(python3 - "$IPA" <<'PY'
