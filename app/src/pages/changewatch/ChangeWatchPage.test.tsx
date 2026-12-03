@@ -266,7 +266,8 @@ describe("changewatch", () => {
     srv.write([d()]);
     render(<ChangeWatchPage {...props()} />);
     await screen.findByRole("button", { name: /Sign in/ });
-    expect(screen.queryByText(/demo/i)).toBeNull();
+    // The sign-in card's own offline demo-workspace entry (demo/DemoEntry) is the only "demo" on the page: no demo feed.
+    expect(screen.queryAllByText(/demo/i).filter((el) => !el.closest(".demo-entry"))).toEqual([]);
     expect(screen.queryByRole("button", { name: /Pause/ })).toBeNull();
     expect(rows()).toHaveLength(0);
   });
