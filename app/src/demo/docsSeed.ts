@@ -93,7 +93,22 @@ export function createDemoDocsServer(): FakeDocsServer & DocsTransport {
   for (const [i, seed] of PAGES.entries()) {
     const meta = server.addPage("P3", seed.title, null, { schema_version: SCHEMA_VERSION });
     storedPage(server, meta, seed.content);
-    if (i === 0) server.stars.add(meta.id);
+    if (i === 0) {
+      server.stars.add(meta.id);
+      // Sub-pages two levels deep, so the tree has something to drill into.
+      const hive = server.addPage("P3", "Hive sub-assembly", meta.id, { schema_version: SCHEMA_VERSION });
+      storedPage(server, hive, doc(
+        para("Each P3 unit carries four solar-collector hives. This page collects the sample hive build notes."),
+        list("Fresnel lens array, PMMA", "Receiver and heat-transfer loop", "Tracker drive and limit switches"),
+      ));
+      const lens = server.addPage("P3", "Fresnel lens inspection", hive.id, { schema_version: SCHEMA_VERSION });
+      storedPage(server, lens, doc(
+        para("Sample inspection record for the PMMA lens lot on hold. All values are fictional."),
+        tasks([true, "Visual check for crazing and scratches"], [false, "Transmission measured at three points"], [false, "Supplier analysis attached"]),
+      ));
+      const tsm = server.addPage("P3", "Thermal storage module", meta.id, { schema_version: SCHEMA_VERSION });
+      storedPage(server, tsm, doc(para("Sample notes on the insulated thermal storage module: charge and discharge limits, sensors and service access.")));
+    }
     server.visits.push({ id: meta.id, at: `2026-12-03T07:${String(20 + i).padStart(2, "0")}:00.000Z` });
   }
   return server;

@@ -50,6 +50,8 @@
 }
 .shell.is-narrow .narrow-bar .nb-find:active { background: var(--hover); }
 .shell.is-narrow .narrow-bar .nb-find kbd { display: none; }
+/* Touch phones and tablets have no keyboard to name: the drawer's Search drops its Ctrl+K hint too. */
+@media (pointer: coarse) { .shell.is-narrow .sidebar.drawer .field-button kbd { display: none; } }
 @media (max-width: 520px) {
   .shell.is-narrow .narrow-bar .nb-find span { display: none; }
 }
