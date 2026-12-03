@@ -6,13 +6,15 @@
 import { desktopData } from "./desktop";
 import { DEPLOYED_BASE, webData } from "./web";
 import { isWebDeploy } from "../platform";
+import { createDemoBackend } from "../../demo/demoBackend";
+import { isDemoMode } from "../../demo/mode";
 import type { DataBackend, QueryOpts, WriteOpts } from "./backend";
 import type { QueryParams, WriteMethod } from "./types";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 let backend: DataBackend | null = null;
-const make = (): DataBackend => (isDesktop ? desktopData() : isWebDeploy ? webData(DEPLOYED_BASE, { deployed: true }) : webData());
+const make = (): DataBackend => (isDemoMode() ? createDemoBackend() : isDesktop ? desktopData() : isWebDeploy ? webData(DEPLOYED_BASE, { deployed: true }) : webData());
 const current = () => (backend ??= make());
 
 /** Tests and perf harnesses swap the backend (before anything subscribes). */

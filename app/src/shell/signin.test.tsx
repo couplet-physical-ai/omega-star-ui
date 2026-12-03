@@ -9,6 +9,7 @@ import { AccountPill } from "./AccountPill";
 import { AppGate, appGateState } from "./AppGate";
 import { clock, initials } from "./osFormat";
 import { setDocsOwner } from "./docsHost";
+import { DEMO_STORAGE_KEY } from "../demo/mode";
 
 let fake: FakeData;
 const page = <div data-testid="page">page body</div>;
@@ -62,11 +63,11 @@ describe("SignInGate", () => {
     expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 
-  it("offers only the Exowatt sign-in: no API key, no skip", async () => {
+  it("offers Exowatt sign-in and the local demo: no API key", async () => {
     setup({ ...SIGNED_OUT });
     render(<SignInGate>{page}</SignInGate>);
     await screen.findByRole("button", { name: "Sign in with Google" });
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in with Google"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign in with Google", "Explore a demo workspace"]);
     expect(screen.queryByLabelText("API key")).toBeNull();
     expect(screen.queryByText(/Continue without data/)).toBeNull();
     expect(screen.queryByTestId("page")).toBeNull();
@@ -227,6 +228,12 @@ describe("AppGate", () => {
     expect(appGateState(as("ada@exowatt.com", "dev"), true, false)).toBe("ok");
     expect(appGateState(as("ada@exowatt.com", "session"), true, false), "web build: Google SSO cookie session").toBe("ok");
     expect(appGateState(as("ada@gmail.com", "session"), true, false)).toBe("wrong-account");
+    expect(appGateState(as("demo@exowatt.com", "demo"), true, true)).toBe("wrong-account");
+    localStorage.setItem(DEMO_STORAGE_KEY, "1");
+    expect(appGateState(as("demo@exowatt.com", "demo"), true, true)).toBe("ok");
+    expect(appGateState(as("reviewer@example.test", "demo"), true, true)).toBe("wrong-account");
+    localStorage.removeItem(DEMO_STORAGE_KEY);
+    expect(appGateState(as("demo@exowatt.com", "demo"), true, true)).toBe("wrong-account");
     for (const [email, via] of [
       ["ada@exowatt.com", "dev"],
       ["ada@exowatt.com", "personal_key"],

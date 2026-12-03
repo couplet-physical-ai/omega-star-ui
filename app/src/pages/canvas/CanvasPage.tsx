@@ -4,6 +4,8 @@
 
 import { useCallback, useState } from "react";
 import { ArrowLeft, LogIn, MonitorDown } from "lucide-react";
+import { isDemoMode } from "../../demo/mode";
+import { seedDemoCanvas } from "../../demo/canvasSeed";
 import { isDesktop } from "../../omega";
 import { dropJoin, joinToken } from "../../shell/deepLink";
 import { openSettings } from "../../shell/agent/store";
@@ -147,7 +149,7 @@ function LocalCanvas({ page, logKey, signedOut, server, onBack, onUploaded }: Lo
         </div>
       )}
       <div className="cv-body">
-        <Board tabId={page.tab.id} logKey={logKey} docId={docId} name={page.tab.title || "Canvas"} server={server} open={page.open} />
+        <Board tabId={page.tab.id} logKey={logKey} docId={docId} name={page.tab.title || "Canvas"} server={server} open={page.open} onApi={isDemoMode() ? seedDemoCanvas : undefined} />
       </div>
     </div>
   );
