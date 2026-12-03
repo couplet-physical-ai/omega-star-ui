@@ -240,12 +240,12 @@ async function inviteTester(tester) {
   } catch (error) {
     if (error.status !== 409) throw error;
   }
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 60; attempt++) {
     current = (await api('GET', `/v1/betaTesters/${tester.id}`)).data;
     if (current.attributes.state && current.attributes.state !== 'NOT_INVITED') return current;
     await sleep(5000);
   }
-  throw new Error(`Beta tester invitation did not verify for ${tester.attributes.email}`);
+  throw new Error('Beta tester invitation state did not update within five minutes');
 }
 async function attachBuild(group, buildId) {
   let linked = await all(`/v1/betaGroups/${group.id}/builds`);
