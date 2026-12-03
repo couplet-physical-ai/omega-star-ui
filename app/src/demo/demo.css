@@ -70,3 +70,16 @@
   .demo-chip-full { display: none; }
   .demo-chip button { min-width: 32px; padding-inline: 4px; }
 }
+
+/* NarrowBar owns the demo state on phones; the fixed desktop chip would cover its page title. */
+.shell.is-narrow > .demo-chip { display: none; }
+.demo-chip-inline {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  flex: none;
+  gap: 4px;
+  line-height: 1;
+  pointer-events: auto;
+}
+.demo-chip-inline button { min-width: 44px; min-height: 44px; margin-inline-start: 0; padding-inline: 4px; }

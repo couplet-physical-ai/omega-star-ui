@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CopperCanvasApi } from "../pages/canvas/canvasHost";
-import { DEMO_IDS } from "./seed";
+import { DEMO_IDS, demoCanvasOps } from "./seed";
 import { seedDemoCanvas } from "./canvasSeed";
 import { persistDemoMode } from "./mode";
 
@@ -25,6 +25,12 @@ describe("demo canvas seeding", () => {
     seedDemoCanvas(api);
     expect(api.apply).toHaveBeenCalledOnce();
     expect(api.apply).toHaveBeenCalledWith(expect.objectContaining({ as: { id: DEMO_IDS.reviewer, name: "Demo Reviewer" } }));
+  });
+
+  it("keeps the board title clear of the Field review frame label", () => {
+    const title = demoCanvasOps[0].shape;
+    const frame = demoCanvasOps[1].shape;
+    expect(title.y + title.h + 24).toBeLessThan(frame.y);
   });
 
   it("leaves existing canvas contents untouched", () => {
