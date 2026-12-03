@@ -244,6 +244,9 @@ export PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
 export DEVELOPMENT_TEAM=XXXXXXXXXX
 export CI=true
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+export PATH="$DEVELOPER_DIR/usr/bin:/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
+timeout 30 xcodebuild -version
+timeout 30 xcrun --sdk iphoneos --show-sdk-path >/dev/null
 mkdir -p "$CARGO_TARGET_DIR"
 
 # Tauri runs the web build, Rust/iOS archive and App Store Connect export in one Xcode workflow.
