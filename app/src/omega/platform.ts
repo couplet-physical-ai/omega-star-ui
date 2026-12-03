@@ -8,11 +8,47 @@ import type { Catalog } from "./types";
 /** The production web build (served at /app/), not the desktop app or `npm run dev:web`. */
 export const isWebDeploy = import.meta.env.MODE === "web";
 
+/** Running inside a Tauri webview (desktop or mobile). `isDesktop` in omega/index.ts means the same: the Rust bridge. */
+export const isTauriApp = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** The phone/tablet OS when this is the Tauri mobile app (iOS or Android), else null. */
+export const mobileOS: "ios" | "android" | null = (() => {
+  if (!isTauriApp || typeof navigator === "undefined") return null;
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return "android";
+  // iPadOS reports a Mac UA; a Tauri webview with touch points on "Mac" is the iOS app.
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1)) return "ios";
+  return null;
+})();
+
+/** The iOS/Android app (Tauri mobile): the Rust bridge is there, desktop-only surfaces are not. */
+export const isMobileApp = mobileOS !== null;
+
+/** What this build can do. Pages and settings branch on these, never on the OS directly. */
+export const caps = {
+  /** Web tabs as child webviews over the window (desktop Window::add_child). Mobile opens the system browser. */
+  childWebviews: isTauriApp && !isMobileApp,
+  /** The local MCP server agents connect to (127.0.0.1). */
+  localMcp: isTauriApp && !isMobileApp,
+  /** Saved logins (Settings › Passwords, crates/omega-vault). */
+  vault: isTauriApp && !isMobileApp,
+  /** In-app updates from the signed feed; the stores update the mobile app. */
+  updater: isTauriApp && !isMobileApp,
+  /** Direct calls to a site EMS on the local network (Commission, Sites). Mobile goes through the site relay. */
+  directSiteEms: isTauriApp && !isMobileApp,
+  /** Real filesystem paths and folders (open folder, watch a directory). */
+  nativePaths: isTauriApp && !isMobileApp,
+} as const;
+
+/** Page kinds the mobile app leaves out: Orb (local OrbLang files and the local `orb` CLI). */
+export const MOBILE_HIDDEN_KINDS: ReadonlySet<string> = new Set(["orb.studio"]);
+
 /** Page kinds the web build leaves out: Orb (local OrbLang files and the local `orb` CLI). */
 export const WEB_HIDDEN_KINDS: ReadonlySet<string> = new Set(["orb.studio"]);
 
 /** True for a page kind this build doesn't have. */
-export const isHiddenKind = (kind: string) => isWebDeploy && WEB_HIDDEN_KINDS.has(kind);
+export const isHiddenKind = (kind: string) =>
+  (isWebDeploy && WEB_HIDDEN_KINDS.has(kind)) || (isMobileApp && MOBILE_HIDDEN_KINDS.has(kind));
 
 /** The catalog without the hidden kinds: not offered, not pinned in a fresh space, not openable. */
 export function webCatalog(c: Catalog, hidden: ReadonlySet<string> = WEB_HIDDEN_KINDS): Catalog {

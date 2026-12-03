@@ -8,7 +8,7 @@ import { apply, catalogProblems, initialSession, migrate, OpError } from "./ops"
 import { applyPatch, DEFAULT_SETTINGS, SECRET_NAMES, settingsFrom, type SecretName, type Settings, type SettingsPatch } from "./settings";
 import type { Catalog, Op, OpArgs, PageRef, Session, ToolResult } from "./types";
 import { data } from "./data/client";
-import { isWebDeploy, webCatalog } from "./platform";
+import { isMobileApp, isWebDeploy, MOBILE_HIDDEN_KINDS, webCatalog } from "./platform";
 
 export * from "./types";
 export type { Settings, SettingsPatch, SecretName } from "./settings";
@@ -22,7 +22,7 @@ const fullCatalog: Catalog = {
   retiredPinnedSites: (spacesJson as { retiredPinnedSites?: string[] }).retiredPinnedSites ?? [],
 };
 /** What this build offers: the web build (omega/platform.ts) leaves out the EMS pages and Orb. */
-export const catalog: Catalog = isWebDeploy ? webCatalog(fullCatalog) : fullCatalog;
+export const catalog: Catalog = isWebDeploy ? webCatalog(fullCatalog) : isMobileApp ? webCatalog(fullCatalog, MOBILE_HIDDEN_KINDS) : fullCatalog;
 
 // ---------- the effective catalog (CONTRACT §6.2): this build's catalog as the layout arranges it ----------
 // platform/layout/store.ts sets it; it is saved, so a reload reconciles with it and layout-added spaces survive.
