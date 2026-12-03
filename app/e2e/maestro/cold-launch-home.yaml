@@ -1,0 +1,31 @@
+# Phone app: a cold launch always opens Home, never the last page you were on.
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
+- tapOn: "Explore a demo workspace"
+- waitForAnimationToEnd
+- tapOn: "Menu"
+- waitForAnimationToEnd
+- tapOn: "Docs"
+- waitForAnimationToEnd
+- tapOn:
+    text: "P3 thermal battery · pilot specification"
+    index: 2
+- tapOn: "Hive sub-assembly"
+- tapOn: "Fresnel lens inspection"
+- waitForAnimationToEnd
+- assertVisible: "Sample inspection record for the PMMA lens lot on hold. All values are fictional."
+- takeScreenshot: "cold-0-deep-page"
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 30000
+- assertNotVisible: "Sample inspection record for the PMMA lens lot on hold. All values are fictional."
+- assertVisible: "Home"
+- takeScreenshot: "cold-1-relaunch-home"

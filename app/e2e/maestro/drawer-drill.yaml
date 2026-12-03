@@ -1,0 +1,47 @@
+# Phone drawer: drill three levels deep without the drawer closing; a leaf closes it.
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
+- assertVisible: "Explore a demo workspace"
+- tapOn: "Explore a demo workspace"
+- waitForAnimationToEnd
+- tapOn: "Menu"
+- waitForAnimationToEnd
+- takeScreenshot: "drill-0-drawer"
+# Level 1 (Apps): a space opens in place, the drawer stays up.
+- tapOn: "Manufacturing"
+- waitForAnimationToEnd
+- assertVisible: "Work orders"
+- assertVisible: "Close the menu"
+- takeScreenshot: "drill-1-space-open"
+# Docs tree: page → sub-page → sub-sub-page.
+- tapOn: "Docs"
+- waitForAnimationToEnd
+- assertVisible: "Pages"
+- scrollUntilVisible:
+    element: "Hive sub-assembly"
+    direction: DOWN
+    timeout: 1000
+    optional: true
+- tapOn:
+    text: "P3 thermal battery · pilot specification"
+    index: 2
+- waitForAnimationToEnd
+- assertVisible: "Hive sub-assembly"
+- assertVisible: "Close the menu"
+- takeScreenshot: "drill-2-page-open"
+- tapOn: "Hive sub-assembly"
+- waitForAnimationToEnd
+- assertVisible: "Fresnel lens inspection"
+- assertVisible: "Close the menu"
+- takeScreenshot: "drill-3-subpage-open"
+# A leaf: goes there and closes the drawer.
+- tapOn: "Fresnel lens inspection"
+- waitForAnimationToEnd
+- assertNotVisible: "Close the menu"
+- assertVisible: "Sample inspection record for the PMMA lens lot on hold. All values are fictional."
+- takeScreenshot: "drill-4-leaf-page"

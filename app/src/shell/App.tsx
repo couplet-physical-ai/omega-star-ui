@@ -40,7 +40,8 @@ import { currentLayout } from "../platform/layout/hooks";
 import { copyViewLink, interceptLinkClicks, setShareServer, setShareSession, startPresence, useAddressSync, withOurLinks } from "./share";
 import { agentApi } from "./agent/api";
 import { currentCatalog, isDesktop, omega } from "../omega";
-import { isWebDeploy } from "../omega/platform";
+import { isMobileApp, isWebDeploy } from "../omega/platform";
+
 import { UpdateCorner } from "./updates/UpdatePill";
 import { GalaxySky } from "./GalaxySky";
 import { TabSwitcherSheet } from "./phone/TabSwitcherSheet";
@@ -49,6 +50,9 @@ import { TabSwitcherSheet } from "./phone/TabSwitcherSheet";
 const Settings = lazy(() => import("./SettingsHost").then((m) => ({ default: m.Settings })));
 import "./app-shell.css";
 import "./phone/phone.css";
+
+/** Home: the glance over every space (the first row of the sidebar). */
+const HOME_KIND = "exodyne.glance";
 
 /** The browser tab, its history entry and bookmark name what the tab in front shows ("P3 #0088 · Omega Star"). */
 function DocumentTitle({ session }: { session: Session }) {
@@ -234,6 +238,16 @@ export function App() {
     return () => (idle ? (window as unknown as { cancelIdleCallback(h: number): void }).cancelIdleCallback(h) : clearTimeout(h));
   }, [navKinds]);
 
+  // The phone app always starts on Home: a cold launch (or a relaunch after iOS/Android killed it) never
+  // drops you back on the last page you had open. Tabs from before stay in the tab switcher; desktop keeps
+  // restoring where you were.
+  const landedHome = useRef(false);
+  useEffect(() => {
+    if (!isMobileApp || landedHome.current || !session) return;
+    landedHome.current = true;
+    void openNav(session, call, HOME_KIND);
+  }, [session, call]);
+
   // The drawer closes when the window widens. Picking a row decides for itself (Sidebar): a leaf closes it,
   // a row with children (a space, a Docs page with sub-pages) opens it in place and leaves the drawer up.
   useEffect(() => setDrawer(false), [narrow]);
@@ -378,7 +392,8 @@ export function App() {
     return [
       ...sessionCommands(session, call),
       { id: "cmd:reopen", title: "Reopen what you just closed", keys: shownKeys("mod+shift+t"), icon: "rotate-ccw", group: "Commands", run: () => call("tab_reopen", {}) },
-      { id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) },
+      // Narrow windows have no sidebar column to hide (the drawer opens from the bar).
+      ...(narrow ? [] : [{ id: "cmd:sidebar", title: session.sidebarHidden ? "Show the sidebar" : "Hide the sidebar", keys: K("mod+s"), icon: "panel-left", group: "Commands", run: () => call("layout_set", { sidebarHidden: !session.sidebarHidden }) } as Command]),
       ...(!narrow && sp.split
         ? [{ id: "cmd:unsplit", title: "Close the split", keys: K("mod+\\"), icon: "columns-2", group: "Commands", run: () => call("split_set", { space: sp.id }) } as Command]
         : !narrow && cur && orderedTabs(session, sp).length > 1

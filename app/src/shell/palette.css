@@ -214,3 +214,8 @@
 @media (max-width: 899px) {
   .menu-item { min-height: 44px; height: auto; }
 }
+
+/* Touch phones and tablets: no keyboard, so no shortcut chips, Return glyphs or key legend. */
+@media (pointer: coarse) {
+  .pal-row kbd, .pal-row .pal-enter, .pal-foot { display: none; }
+}
