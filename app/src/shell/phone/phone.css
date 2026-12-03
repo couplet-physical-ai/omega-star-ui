@@ -55,7 +55,8 @@
 }
 
 /* The drawer fills the viewport; its contents stop above the iPhone home-indicator area. */
-.shell.is-narrow .sidebar.drawer { width: min(360px, 90vw); }
+.shell.is-narrow .sidebar.drawer { width: min(360px, 90vw); background: var(--bg); }
+:root[data-chrome="galaxy"] .shell.is-narrow .sidebar.drawer { background: #0b0c10; }
 .shell.is-narrow .sidebar.drawer .side-top {
   box-sizing: border-box;
   height: calc(44px + env(safe-area-inset-top, 0px));
@@ -83,19 +84,22 @@
   min-height: 44px;
 }
 .shell.is-narrow .sidebar .side-foot .account-row button { min-width: 44px; min-height: 44px; }
-.shell.is-narrow .recent-row .tab { padding-right: 90px; }
+.shell.is-narrow .recent-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.shell.is-narrow .recent-row.on { background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.shell.is-narrow .recent-row.on .tab { background: transparent; box-shadow: none; }
+.shell.is-narrow .recent-row .tab { flex: 1; width: auto; min-width: 0; padding-right: 4px; }
 .shell.is-narrow .recent-row .row-more,
 .shell.is-narrow .recent-row .tx {
+  position: static;
+  flex: 0 0 44px;
   width: 44px;
   height: 44px;
-  top: 50%;
-  transform: translateY(-50%);
+  margin: 0;
+  transform: none;
   opacity: 1;
   display: grid;
   place-items: center;
 }
-.shell.is-narrow .recent-row .row-more { position: absolute; right: 44px; }
-.shell.is-narrow .recent-row .tx { right: 0; }
 .shell.is-narrow .sidebar .row-more {
   border: 0;
   border-radius: var(--r-sm);
