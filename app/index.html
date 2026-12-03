@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <title>Omega Star</title>
     <script>
@@ -18,7 +18,10 @@
         d.dataset.density = a.density === "compact" ? "compact" : "comfortable";
         if (a.reduceMotion) d.dataset.reduceMotion = "true";
         if (a.sidebarWidth) d.style.setProperty("--side-w", a.sidebarWidth + "px");
-        d.dataset.os = /Mac|iPhone|iPad/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux";
+        var platform = navigator.platform || "";
+        var ua = navigator.userAgent || "";
+        var ios = /iPhone|iPad|iPod/i.test(platform + " " + ua) || ((platform === "MacIntel" || /Macintosh/i.test(ua)) && (navigator.maxTouchPoints || 0) > 1);
+        d.dataset.os = ios ? "ios" : /Android/i.test(ua) ? "android" : /Mac/i.test(platform + " " + ua) ? "mac" : /Win/i.test(platform) ? "windows" : "linux";
         if (a.textSize === "small" || a.textSize === "large") d.dataset.text = a.textSize;
         if (a.corners === "square" || a.corners === "round") d.dataset.corners = a.corners;
         d.dataset.accent = a.accent === "orange" ? "orange" : "red";

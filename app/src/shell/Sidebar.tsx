@@ -5,7 +5,7 @@
 // while customizing). Under the hood every row is a tab (agents and MCP depend on that); the words
 // never say so.
 import { lazy, memo, Suspense, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
-import { PanelLeft, Search, X } from "lucide-react";
+import { MoreHorizontal, PanelLeft, Search, X } from "lucide-react";
 import type { Session, Space, Tab } from "../omega";
 import { keys as shortcut } from "../ui/human";
 import { TabLabel } from "./TabLabel";
@@ -16,6 +16,7 @@ import { Icon } from "./Icon";
 import { TabGlyph } from "./Favicon";
 import { activeSpace, isMac } from "./session";
 import type { Actions } from "./actions";
+import { useLongPress, type LongPressPoint } from "./phone/longPress";
 import { previewSidebarWidth, setAppearance, getAppearance, useAppearance, SIDEBAR_MIN, SIDEBAR_MAX } from "./appearance";
 import { WindowControls, hasOwnWindowControls } from "./WindowControls";
 import { SWATCH } from "./spaceColors";
@@ -32,11 +33,13 @@ import { docsShown, globalNav, isSpaceHidden, navTabs, openNav, originKind, rece
 import { DOCS_ROW, frontTab, isDocsKind, lastDocsKind, openApps, openDocs, rememberDocsView, sidebarMode, type SidebarMode } from "./docsMode";
 import "./sidebar.css";
 
+type MenuPoint = Pick<MouseEvent, "clientX" | "clientY" | "preventDefault">;
+
 interface Props {
   session: Session;
   actions: Actions;
-  /** A row's right-click menu: Copy link, and Close on a Recent row. */
-  onRowMenu?(tab: Tab, e: MouseEvent, closable: boolean): void;
+  /** A row's context menu: right-click or long-press; Close is added on a Recent row. */
+  onRowMenu?(tab: Tab, e: MenuPoint, closable: boolean): void;
   /** Narrow windows: drawn as a drawer over the page. */
   drawer?: boolean;
   onCloseDrawer?(): void;
@@ -61,7 +64,8 @@ function where(session: Session, sp: Space): Here {
 /** One fixed page: Home, a space's Dashboard or Work orders, Activity. Clicking it shows that page (its one tab). */
 const NavRow = memo(function NavRow({
   item, on, via, nested, onOpen, onMenu,
-}: { item: NavItem; on: boolean; via: boolean; nested?: boolean; onOpen(kind: string): void; onMenu?(kind: string, e: MouseEvent): void }) {
+}: { item: NavItem; on: boolean; via: boolean; nested?: boolean; onOpen(kind: string): void; onMenu?(kind: string, e: MenuPoint): void }) {
+  const longPress = useLongPress((point: LongPressPoint) => onMenu?.(item.kind, { ...point, preventDefault() {} }));
   return (
     <button
       className={`tab nav-row${nested ? " nested" : ""}${on ? " on" : ""}${via ? " via" : ""}`}
@@ -71,6 +75,7 @@ const NavRow = memo(function NavRow({
       onPointerEnter={() => prefetchPage(item.kind)}
       onClick={() => onOpen(item.kind)}
       onContextMenu={onMenu ? (e) => onMenu(item.kind, e) : undefined}
+      {...longPress}
     >
       <Icon name={item.icon} size={15} className="ti" />
       <span className="tt">{item.label}</span>
@@ -81,8 +86,9 @@ const NavRow = memo(function NavRow({
 /** A record you opened in this space (a lot, a unit, a site…): its name, and × to put it away. */
 const RecentRow = memo(function RecentRow({
   tab, on, space, actions, onMenu,
-}: { tab: Tab; on: boolean; space: string; actions: Actions; onMenu?(tab: Tab, e: MouseEvent, closable: boolean): void }) {
+}: { tab: Tab; on: boolean; space: string; actions: Actions; onMenu?(tab: Tab, e: MenuPoint, closable: boolean): void }) {
   const t = useTabTitle(tab);
+  const longPress = useLongPress((point: LongPressPoint) => onMenu?.(tab, { ...point, preventDefault() {} }, true));
   return (
     <div className={`recent-row${on ? " on" : ""}`}>
       <button
@@ -94,9 +100,22 @@ const RecentRow = memo(function RecentRow({
         onClick={() => actions.call("tab_select", { id: tab.id })}
         onAuxClick={(e) => e.button === 1 && actions.call("tab_close", { id: tab.id })}
         onContextMenu={(e) => onMenu?.(tab, e, true)}
+        {...longPress}
       >
         <TabGlyph tab={tab} />
         <TabLabel t={t} />
+      </button>
+      <button
+        className="row-more"
+        aria-label={`More actions for ${t.title}`}
+        title={`More actions for ${t.title}`}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onMenu?.(tab, e, true);
+        }}
+      >
+        <MoreHorizontal size={18} aria-hidden />
       </button>
       <button
         className="tx"
@@ -241,7 +260,7 @@ export function Sidebar({ session, actions, onRowMenu, drawer, onCloseDrawer }: 
   // Rows read the latest session through this, so their handlers stay stable (rows are memoised).
   const live = useRef({ session, actions, onRowMenu });
   live.current = { session, actions, onRowMenu };
-  const h = useRef<{ open(kind: string): void; space(id: string): void; menu(kind: string, e: MouseEvent): void; mode(m: SidebarMode): void } | null>(null);
+  const h = useRef<{ open(kind: string): void; space(id: string): void; menu(kind: string, e: MenuPoint): void; mode(m: SidebarMode): void } | null>(null);
   h.current ??= {
     mode: (m) => {
       const { session, actions } = live.current;

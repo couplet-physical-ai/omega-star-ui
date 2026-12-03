@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/omega-core", "crates/omega-mcp", "crates/omega-agent", "crates/omega-update", "crates/omega-account", "crates/omega-vault", "crates/omega-data", "app/src-tauri"]
+members = ["crates/omega-core", "crates/omega-mcp", "crates/omega-agent", "crates/omega-update", "crates/omega-account", "crates/omega-vault", "crates/omega-data", "crates/tauri-plugin-auth-session", "crates/tauri-plugin-phonon", "app/src-tauri"]
 
 [workspace.package]
 version = "0.8.3"

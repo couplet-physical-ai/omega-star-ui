@@ -4737,6 +4737,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-auth-session"
+version = "0.8.3"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "url",
+]
+
+[[package]]
 name = "tauri-plugin-deep-link"
 version = "2.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4797,6 +4807,16 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 1.1.8+spec-1.1.0",
  "url",
+]
+
+[[package]]
+name = "tauri-plugin-phonon"
+version = "0.8.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

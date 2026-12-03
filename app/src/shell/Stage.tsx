@@ -13,6 +13,7 @@ import { Icon } from "./Icon";
 import { TabLabel } from "./TabLabel";
 import { tabTip, tabTitleFor, useTabTitle } from "./tabTitle";
 import { DesktopOnly } from "./DesktopOnly";
+import { useNarrow } from "./narrow";
 import { PortalHost } from "../../../packages/omegastar-ui/src/primitives/Dialog";
 import { copyText, copyViewLink } from "./share/copy";
 import { linkFor } from "./share/linkFor";
@@ -323,10 +324,11 @@ function PaneTitle({ tab }: { tab: Tab }) {
 }
 
 export function Stage({ session, actions, agent }: { session: Session; actions: Actions; agent?: { open: boolean; toggle(): void } }) {
+  const narrow = useNarrow();
   const sp = activeSpace(session);
   const live = useRef(session);
   live.current = session;
-  const split = sp.split && (sp.activeTab === sp.split.left || sp.activeTab === sp.split.right) ? sp.split : null;
+  const split = !narrow && sp.split && (sp.activeTab === sp.split.left || sp.activeTab === sp.split.right) ? sp.split : null;
   const shown = split ? [split.left, split.right] : sp.activeTab ? [sp.activeTab] : [];
   const shownKey = shown.join();
 
