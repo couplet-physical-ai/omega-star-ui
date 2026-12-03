@@ -250,7 +250,16 @@ async function inviteTester(groupId, tester) {
 async function attachBuild(group, buildId) {
   let linked = await all(`/v1/betaGroups/${group.id}/builds`);
   if (!linked.some((item) => item.id === buildId) && !group.attributes.hasAccessToAllBuilds) {
-    await api('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [rel('builds', buildId).data] });
+    // A build that just turned VALID can 404 here for a minute or two; retry before giving up.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await api('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [rel('builds', buildId).data] });
+        break;
+      } catch (error) {
+        if (error.status !== 404 || attempt >= 12) throw error;
+        await sleep(15000);
+      }
+    }
     linked = await all(`/v1/betaGroups/${group.id}/builds`);
   }
   if (!linked.some((item) => item.id === buildId)) throw new Error(`Build did not verify in beta group ${group.attributes.name}`);
