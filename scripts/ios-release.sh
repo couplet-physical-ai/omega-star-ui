@@ -6,18 +6,54 @@ set -euo pipefail
 HOST="felipe-exowatt@100.64.0.11"
 VERSION=""
 BUILD_NUMBER=""
+BACKGROUND=0
+STATUS_JOB=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --host) HOST="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
     --build-number) BUILD_NUMBER="$2"; shift 2 ;;
+    --background) BACKGROUND=1; shift ;;
+    --status) STATUS_JOB="$2"; shift 2 ;;
     -h|--help)
-      printf 'Usage: scripts/ios-release.sh [--host user@host] [--version X.Y.Z] [--build-number N]\n'
+      printf 'Usage: scripts/ios-release.sh [--host user@host] [--version X.Y.Z] [--build-number N] [--background]\n'
+      printf '       scripts/ios-release.sh [--host user@host] --status JOB_ID\n'
       exit 0
       ;;
     *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$STATUS_JOB" ]]; then
+  [[ "$BACKGROUND" == 0 && -z "$VERSION" && -z "$BUILD_NUMBER" && "$STATUS_JOB" =~ ^[a-f0-9]{32}$ ]] || { echo 'Use --status with only a 32-character release job id.' >&2; exit 2; }
+  MINI_HOME="$(timeout 30 ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$HOST" 'echo "$HOME"')"
+  [[ "$MINI_HOME" == /* && "$MINI_HOME" != *' '* ]] || { echo 'Could not resolve the HOME mini account directory.' >&2; exit 1; }
+  REMOTE_PARENT="$MINI_HOME/farm/omega-star-mobile/release"
+  REMOTE_OUT="$REMOTE_PARENT/out"
+  timeout 30 ssh -n -T -o BatchMode=yes -o ConnectTimeout=10 "$HOST" /bin/bash -s -- "$REMOTE_PARENT" "$REMOTE_OUT" "$STATUS_JOB" <<'REMOTE_STATUS'
+set -euo pipefail
+PARENT="$1"; OUT="$2"; JOB="$3"
+LOG="$OUT/build-$JOB.log"
+STATUS="$OUT/build-$JOB.status"
+PIDFILE="$OUT/build-$JOB.pid"
+RUNNER="$PARENT/runner-$JOB.sh"
+if [[ -f "$STATUS" ]]; then
+  RC="$(cat "$STATUS")"
+  [[ "$RC" =~ ^[0-9]+$ ]] || { echo 'Invalid release status file.' >&2; exit 1; }
+  echo "state=EXITED exit=$RC"
+  rm -f "$RUNNER"
+elif [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+  echo 'state=RUNNING'
+else
+  echo 'state=UNKNOWN (no completion marker or live process)' >&2
+  [[ -f "$LOG" ]] && tail -n 60 "$LOG" >&2
+  exit 1
+fi
+if [[ -f "$LOG" ]]; then tail -n 60 "$LOG"; else echo 'Release log not present yet.'; fi
+if [[ -f "$STATUS" && "$RC" != 0 ]]; then exit "$RC"; fi
+REMOTE_STATUS
+  exit $?
+fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 BRANCH="$(git -C "$REPO_ROOT" branch --show-current)"
@@ -48,24 +84,33 @@ REMOTE_PARENT="$MINI_HOME/farm/omega-star-mobile/release"
 REMOTE_WORK="$REMOTE_PARENT/work-$NONCE"
 REMOTE_CONTACT="$REMOTE_PARENT/.review-contact-$NONCE.json"
 REMOTE_OUT="$REMOTE_PARENT/out"
+REMOTE_RUNNER="$REMOTE_PARENT/runner-$NONCE.sh"
+REMOTE_LOG="$REMOTE_OUT/build-$NONCE.log"
+REMOTE_STATUS="$REMOTE_OUT/build-$NONCE.status"
+REMOTE_PID="$REMOTE_OUT/build-$NONCE.pid"
 REMOTE_CONTACT_CREATED=0
+REMOTE_RUNNER_CREATED=0
+REMOTE_DETACHED=0
+REMOTE_SCRIPT_LOCAL=""
 cleanup_contact() {
-  if [[ "$REMOTE_CONTACT_CREATED" == 1 ]]; then
-    timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "rm -f \"$REMOTE_CONTACT\"" >/dev/null 2>&1 || true
+  if [[ "$REMOTE_DETACHED" != 1 && ( "$REMOTE_CONTACT_CREATED" == 1 || "$REMOTE_RUNNER_CREATED" == 1 ) ]]; then
+    timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "/bin/bash -c 'rm -f \"$REMOTE_CONTACT\" \"$REMOTE_RUNNER\"'" >/dev/null 2>&1 || true
   fi
+  if [[ -n "$REMOTE_SCRIPT_LOCAL" ]]; then rm -f "$REMOTE_SCRIPT_LOCAL"; fi
 }
 trap cleanup_contact EXIT
 
 printf 'Preparing private review-contact handoff on the HOME mini.\n'
 timeout 45 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "umask 077; mkdir -p \"$REMOTE_PARENT\"; test ! -e \"$REMOTE_CONTACT\""
-timeout 45 scp -p -q -o BatchMode=yes -o ConnectTimeout=10 "$LOCAL_CONTACT" "$HOST:$REMOTE_CONTACT"
 REMOTE_CONTACT_CREATED=1
+timeout 45 scp -p -q -o BatchMode=yes -o ConnectTimeout=10 "$LOCAL_CONTACT" "$HOST:$REMOTE_CONTACT"
 
-printf 'Starting locked release build on the HOME mini (branch %s, version %s).\n' "$BRANCH" "$VERSION"
-set +e
-timeout 14400 ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$HOST" \
-  "env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer PATH=/opt/homebrew/bin:\$HOME/.cargo/bin:\$PATH /usr/bin/lockf -t 3600 /tmp/exo-mobile-build.lock /bin/bash -s -- '$BRANCH' '$VERSION' '${BUILD_NUMBER:-auto}' '$BASELINE' '$NONCE' '$REMOTE_WORK' '$REMOTE_OUT' '$REMOTE_CONTACT'" <<'REMOTE_SCRIPT'
+printf 'Preparing locked release build on the HOME mini (branch %s, version %s).\n' "$BRANCH" "$VERSION"
+REMOTE_SCRIPT_LOCAL="$(mktemp "${TMPDIR:-/tmp}/omega-ios-release.XXXXXX")"
+cat > "$REMOTE_SCRIPT_LOCAL" <<'REMOTE_SCRIPT'
 set -euo pipefail
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+export PATH=/opt/homebrew/bin:$HOME/.cargo/bin:$PATH
 BRANCH="$1"; VERSION="$2"; REQUESTED_BUILD="$3"; BASELINE="$4"; NONCE="$5"; WORK="$6"; OUT="$7"; CONTACT="$8"
 [[ "$BRANCH" == mobile/release-ios && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BASELINE" =~ ^[0-9]+$ && "$NONCE" =~ ^[0-9a-f]{32}$ ]] || { echo 'Invalid release parameters.' >&2; exit 2; }
 [[ "$REQUESTED_BUILD" == auto || "$REQUESTED_BUILD" =~ ^[0-9]+$ ]] || { echo 'Invalid build number.' >&2; exit 2; }
@@ -250,13 +295,13 @@ fi
 PROFILE_INSTALLED=1
 install -m 600 "$PROFILE_SOURCE" "$PROFILE_DEST"
 
-# Dependencies and all generated build outputs stay inside this throwaway release workspace.
+# App/generated outputs stay in this throwaway workspace; Cargo's expensive LTO cache is shared across release builds.
 cd "$REPO/app"
 if ! timeout 600 env CI=true npm ci --registry=https://npm.dev.example.internal/; then
   echo 'Private npm registry install failed; retrying once with the default registry.' >&2
   timeout 600 env CI=true npm ci
 fi
-export CARGO_TARGET_DIR="$WORK/cargo-target"
+export CARGO_TARGET_DIR="$(dirname "$OUT")/cargo-target"
 export CODE_SIGN_STYLE=Manual
 export CODE_SIGN_IDENTITY='Apple Distribution'
 export PROVISIONING_PROFILE_SPECIFIER='Omega Star iOS App Store'
@@ -363,6 +408,39 @@ timeout 900 env API_PRIVATE_KEYS_DIR="$SIGNING_DIR" xcrun altool --upload-app -f
 node "$REPO/scripts/ios-asc.mjs" setup-testflight "$VERSION" "$BUILD_NUMBER" "$CONTACT"
 printf 'IPA retained at %s\n' "$IPA"
 REMOTE_SCRIPT
+chmod 600 "$REMOTE_SCRIPT_LOCAL"
+REMOTE_RUNNER_CREATED=1
+timeout 45 scp -p -q -o BatchMode=yes -o ConnectTimeout=10 "$REMOTE_SCRIPT_LOCAL" "$HOST:$REMOTE_RUNNER"
+timeout 45 ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$HOST" "chmod 700 \"$REMOTE_RUNNER\""
+
+if [[ "$BACKGROUND" == 1 ]]; then
+  timeout 45 ssh -n -T -o BatchMode=yes -o ConnectTimeout=10 "$HOST" /bin/bash -s -- "$REMOTE_PARENT" "$REMOTE_RUNNER" "$BRANCH" "$VERSION" "${BUILD_NUMBER:-auto}" "$BASELINE" "$NONCE" "$REMOTE_WORK" "$REMOTE_OUT" "$REMOTE_CONTACT" "$REMOTE_LOG" "$REMOTE_STATUS" "$REMOTE_PID" <<'REMOTE_LAUNCH'
+set -euo pipefail
+PARENT="$1"; RUNNER="$2"; BRANCH="$3"; VERSION="$4"; REQUESTED_BUILD="$5"; BASELINE="$6"; NONCE="$7"; WORK="$8"; OUT="$9"; CONTACT="${10}"; LOG="${11}"; STATUS="${12}"; PIDFILE="${13}"
+[[ "$RUNNER" == "$PARENT/runner-$NONCE.sh" && "$WORK" == "$PARENT/work-$NONCE" && "$OUT" == "$PARENT/out" && "$CONTACT" == "$PARENT/.review-contact-$NONCE.json" ]] || { echo 'Unexpected release job paths.' >&2; exit 2; }
+[[ ! -e "$STATUS" && ! -e "$PIDFILE" ]] || { echo 'Release job id already exists.' >&2; exit 1; }
+mkdir -p "$OUT"
+nohup /bin/bash -c '
+  set +e
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+  export PATH=/opt/homebrew/bin:$HOME/.cargo/bin:$PATH
+  /usr/bin/lockf -t 3600 /tmp/exo-mobile-build.lock /bin/bash "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" > "${10}" 2>&1
+  rc=$?
+  echo "$rc" > "${11}.tmp"
+  mv -f "${11}.tmp" "${11}"
+  exit "$rc"
+' _ "$RUNNER" "$BRANCH" "$VERSION" "$REQUESTED_BUILD" "$BASELINE" "$NONCE" "$WORK" "$OUT" "$CONTACT" "$LOG" "$STATUS" </dev/null >/dev/null 2>&1 &
+echo "$!" > "$PIDFILE"
+echo "Release job started; pid $(cat "$PIDFILE")."
+REMOTE_LAUNCH
+  REMOTE_DETACHED=1
+  printf 'Release job: %s\nLog: %s\nStatus: scripts/ios-release.sh --status %s\n' "$NONCE" "$REMOTE_LOG" "$NONCE"
+  exit 0
+fi
+
+set +e
+timeout 14400 ssh -n -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$HOST" \
+  /usr/bin/lockf -t 3600 /tmp/exo-mobile-build.lock /bin/bash "$REMOTE_RUNNER" "$BRANCH" "$VERSION" "${BUILD_NUMBER:-auto}" "$BASELINE" "$NONCE" "$REMOTE_WORK" "$REMOTE_OUT" "$REMOTE_CONTACT"
 REMOTE_RC=$?
 set -e
 exit "$REMOTE_RC"
