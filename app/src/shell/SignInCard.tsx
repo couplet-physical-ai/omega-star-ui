@@ -91,7 +91,7 @@ export function SignInCard({ compact = false, title = "Sign in to Omega Star", l
     <div className={`os-signin${compact ? " compact" : ""}`} role="group" aria-label={title}>
       {!compact && <img className="os-signin-mark" src={asset("/brand/logo-tile.svg")} alt="" draggable={false} />}
       {!compact && <h2>{title}</h2>}
-      {lead ?? <p className="muted">{isMobileApp ? "Use your @exowatt.com account." : "Sign in with your Exowatt Google account."}</p>}
+      {lead ?? <p className="muted">{isMobileApp ? "For Exowatt employees: sign in with your @exowatt.com account." : "Sign in with your Exowatt Google account."}</p>}
       {waiting ? (
         <div className="os-wait" role="status">
           <span className="os-spinner" aria-hidden />

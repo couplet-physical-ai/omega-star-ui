@@ -84,7 +84,7 @@ describe("SignInGate", () => {
     platformState.mobile = true;
     setup({ ...SIGNED_OUT });
     render(<SignInGate>{page}</SignInGate>);
-    expect(await screen.findByText("Use your @exowatt.com account.")).toBeTruthy();
+    expect(await screen.findByText("For Exowatt employees: sign in with your @exowatt.com account.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
     expect(screen.queryByText("Sign in with your Exowatt Google account.")).toBeNull();
   });

@@ -23,6 +23,14 @@
 .demo-entry-link:hover:not(:disabled) { color: var(--ink, #111); }
 .demo-entry-link:focus-visible { outline: 2px solid var(--line, #777); outline-offset: 2px; }
 .demo-entry-link:disabled { cursor: progress; opacity: 0.7; }
+/* The phone app: the demo is a full-width second button (App Review and visitors without an account). */
+.demo-entry.is-app { justify-items: stretch; gap: 6px; margin-top: 14px; }
+.demo-entry.is-app .demo-entry-link {
+  min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #dadce0); border-radius: 8px;
+  background: var(--panel, #fff); color: var(--ink, #111); font-size: 15px; font-weight: 600; text-decoration: none;
+}
+.demo-entry.is-app p { font-size: 12px; }
+.demo-entry.is-app .demo-entry-or { color: var(--ink-2, #555); font-size: 13px; }
 .demo-entry p { margin: 0; color: var(--ink-3, #777); font-size: 11px; line-height: 1.4; }
 .demo-entry .demo-entry-error { color: var(--ink-2, #555); }
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isMobileApp } from "../omega/platform";
 import { enterDemo } from "./demo";
 import "./demo.css";
 
@@ -17,11 +18,12 @@ export function DemoEntry() {
     }
   };
   return (
-    <div className="demo-entry">
+    <div className={`demo-entry${isMobileApp ? " is-app" : ""}`}>
+      {isMobileApp && <p className="demo-entry-or">No Exowatt account?</p>}
       <button type="button" className="demo-entry-link" disabled={busy} onClick={() => void open()}>
         {busy ? "Opening demo workspace…" : "Explore a demo workspace"}
       </button>
-      <p>Offline sample data · no sign-in required</p>
+      <p>{isMobileApp ? "Every feature with offline sample data · no account or network needed" : "Offline sample data · no sign-in required"}</p>
       {error && <p className="demo-entry-error" role="alert">The demo workspace could not be opened. Reload and try again.</p>}
     </div>
   );
