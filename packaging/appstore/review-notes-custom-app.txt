@@ -1,16 +1,40 @@
-CUSTOM APP FOR EXOWATT (private distribution through Apple Business Manager)
-Omega Star is Exowatt's internal operations app, distributed privately to Exowatt Inc. through Apple Business Manager. It is used only by Exowatt employees and contractors who manufacture, deploy and service our P3 thermal batteries. Real accounts are Exowatt Google Workspace accounts (exowatt.com), and the live server accepts connections only from Exowatt's corporate network, so App Review cannot use a real account.
+Screen recording (physical iPhone, iOS 26): <URL>
 
-HOW TO REVIEW EVERYTHING WITHOUT AN ACCOUNT
-On the sign-in screen, tap "Explore a demo workspace" (the second button, under "No Exowatt account?"). It opens the full app with fictional sample data, entirely offline. No account, network or VPN is needed.
-- Home: what needs attention, with links into each space. Tap the menu button (top left) for navigation.
-- Spaces: in the menu, tap a space (Procurement, Manufacturing, Deployment, Operations, R&D, Simulations) to show its pages, then tap a page (e.g. Dashboard). Tap any row to open a record (e.g. "Hive Fresnel lens, PMMA lot").
-- Docs: in the menu, switch to "Docs" and tap "P3 thermal battery · pilot specification". Pages with sub-pages open in place (try "Hive sub-assembly"). Edit text, tick checklists, and tap the microphone button to dictate (on-device speech recognition).
-- Canvas: menu > Simulations > Canvas, a shared whiteboard.
+Omega Star is a Custom App distributed privately to Exowatt, Inc. through Apple Business Manager (Organization ID 00000000). Answers to the Guideline 2.1 questions follow.
+
+1. SCREEN RECORDING
+The link above is a recording made on a physical iPhone with the latest iOS. It starts at app launch and shows the typical flow: the sign-in screen, the demo workspace and each main feature. Accounts cannot be created in the app: every account is an existing Exowatt Google Workspace account managed by Exowatt IT. So there is no sign-up and no in-app account deletion.
+
+2. PURPOSE, AUDIENCE AND THE PROBLEM IT SOLVES
+Omega Star is Exowatt's internal operations app. It is used only by Exowatt employees and contractors who buy parts for, build, install and service our P3 thermal batteries. It puts the company's records in one place on the phone: purchasing, inventory, work orders, units in transit, site commissioning, faults, documents and shared whiteboards. A technician at a site can scan a unit, commission it and record faults without a laptop.
+
+3. SETUP, ACCESS AND DEMO
+No demo credentials are needed. Real sign-in is "Continue with Google" for an exowatt.com account, and the live server accepts connections only from Exowatt's corporate network. For review, tap "Explore a demo workspace" (the second button, under "No Exowatt account?"). It opens the full app with fictional sample data, entirely offline. It needs no account, network or VPN.
+- Home: what needs attention. The menu button (top left) opens navigation.
+- Spaces: in the menu, tap Procurement, Manufacturing, Deployment, Operations, R&D or Simulations, then a page (e.g. Dashboard). Tap any row to open a record.
+- Docs: in the menu, switch to "Docs" and open "P3 thermal battery · pilot specification". The microphone button dictates text.
+- Commission: menu > Deployment > Commission. Tap "P3-SIM-0101 · clean run" to commission a sample unit end to end. "Scan with camera" asks for camera permission.
+- Canvas: menu > Simulations > Canvas.
+- Activity: near the bottom of the menu. My Zip: menu > Procurement > My Zip.
 - Search: the magnifier (top right); try "lens".
-- Camera: menu > Deployment > Commission opens the unit scanner and asks for camera permission.
 - Settings: the gear next to "Demo Reviewer" at the bottom of the menu.
 - Leave the demo: "Exit" in the top bar.
 
+4. EXTERNAL SERVICES
+- Google (Exowatt's Google Workspace): sign-in, through Omega Star's own OAuth 2.1 server and ASWebAuthenticationSession.
+- Omega Star server (omegastar.exowatt.com, run by Exowatt): all company data and APIs.
+- Exowatt's AI gateway (run by Exowatt): the in-app assistant, for signed-in employees only. It is off in the demo.
+- Hugging Face: a one-time download of the open Phonon-2 speech model (CC-BY-4.0). Dictation then runs on the device, and no audio leaves the phone.
+- Zip and Cloud EMS: company procurement and energy-site data, read through the Omega Star server only.
+No advertising, analytics or tracking SDKs. No data is sold or shared for tracking.
+
+5. REGIONAL DIFFERENCES
+None. The app is available in the United States only and behaves the same everywhere.
+
+6. REGULATED INDUSTRY
+Not applicable. Omega Star provides no regulated financial, medical, gambling or similar services, so there are no licenses or documents to provide.
+
 PERMISSIONS
-Camera: scanning unit QR codes and taking commissioning photos. Microphone and speech recognition: dictation into documents. Location: the site location stamped on a commissioning record. No data is used for tracking or advertising.
+- Camera: scanning unit QR codes and taking commissioning photos.
+- Microphone and speech recognition: dictation into documents.
+- Location: the position stamped on a commissioning record.
