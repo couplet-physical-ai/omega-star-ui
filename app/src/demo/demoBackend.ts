@@ -5,6 +5,7 @@ import { normPath, OsError } from "../omega/data/backend";
 import type { DataBackend } from "../omega/data/backend";
 import type { OsDelta, OsMirror, QueryParams, Row, Serial, StockMove } from "../omega/data/types";
 import { DEMO_IDS, demoSeed, demoSerials, demoShipments } from "./seed";
+import { summary as zipSummary, zipAnswers } from "../pages/zip/fixtures";
 import type { ShipmentTracking } from "../pages/transit/model";
 
 export interface DemoState {
@@ -130,6 +131,12 @@ export function queryDemoSeed(path: string, q: QueryParams = {}, state: DemoStat
   const normalized = normPath(path).split("?")[0];
   const parts = normalized.split("/").filter(Boolean).map(decode);
   const segment = parts[0] ?? "";
+  if (segment === "zip" && parts[1] === "me") {
+    // My Zip in the demo: the page's sample requests, approvals and purchase order, for the demo person.
+    const answers = zipAnswers();
+    answers["/zip/me"] = zipSummary({ zip_user: { email: "demo@exowatt.com", name: "Demo Reviewer" }, zip_web_url: null });
+    return answers[normalized] ?? page([], q);
+  }
   if (segment === "search" || segment === "resolve") {
     const term = String(q.q ?? "").trim();
     const hits = searchRows(state).flatMap(({ type, row }) => {

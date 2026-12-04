@@ -25,3 +25,13 @@ describe("the offline demo's Activity and Commission", () => {
     expect(depsFor("live", null).transport.mode).toBe("live");
   });
 });
+
+describe("the offline demo's My Zip", () => {
+  it("answers the My Zip summary and requests for the demo person", async () => {
+    const { queryDemoSeed } = await import("./demoBackend");
+    const s = queryDemoSeed("/zip/me") as { enabled: boolean; zip_user: { name: string } };
+    expect(s.enabled).toBe(true);
+    expect(s.zip_user.name).toBe("Demo Reviewer");
+    expect((queryDemoSeed("/zip/me/requests") as { items: unknown[] }).items.length).toBeGreaterThan(0);
+  });
+});

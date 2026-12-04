@@ -1,5 +1,5 @@
 // Test fixtures for My Zip: one summary, two requests, two approvals (direct and through a queue), one PO
-// and a request's full detail, as /api/v1/zip/me answers them. Never imported by the app.
+// and a request's full detail, as /api/v1/zip/me answers them. The tests and the offline demo workspace (demo/demoBackend.ts) use them.
 
 export const summary = (patch: Record<string, unknown> = {}) => ({
   enabled: true,
