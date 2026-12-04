@@ -12,6 +12,13 @@ appId: com.exowatt.omegastar
     visible: "Needs attention"
     timeout: 30000
 - tapOn: "Menu"
+- waitForAnimationToEnd
+- tapOn: "Simulations"
+- waitForAnimationToEnd
+- tapOn: "Canvas"
+- waitForAnimationToEnd
+- takeScreenshot: "r2-canvas"
+- tapOn: "Menu"
 - tapOn: "Deployment"
 - tapOn: "Commission"
 - waitForAnimationToEnd
@@ -24,13 +31,6 @@ appId: com.exowatt.omegastar
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: "r1b-commission-run"
-- tapOn: "Menu"
-- waitForAnimationToEnd
-- tapOn: "Simulations"
-- waitForAnimationToEnd
-- tapOn: "Canvas"
-- waitForAnimationToEnd
-- takeScreenshot: "r2-canvas"
 - tapOn: "Search pages and records"
 - inputText: "lens"
 - waitForAnimationToEnd
@@ -42,3 +42,9 @@ appId: com.exowatt.omegastar
     visible: "Appearance"
     timeout: 15000
 - takeScreenshot: "r4-settings"
+- tapOn: "Close Settings"
+- tapOn: "Exit"
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 15000
+- takeScreenshot: "r5-exit"
