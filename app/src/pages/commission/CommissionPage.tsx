@@ -117,7 +117,8 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
   // The run card owns the next action once this code is running; the field only starts new ones.
   const showGo = canRun && parsed?.ok === true && !sameAsRun;
 
-  const refocus = () => requestAnimationFrame(() => input.current?.focus());
+  // On a phone, focusing the field again would pop the keyboard over the run.
+  const refocus = () => !touch && requestAnimationFrame(() => input.current?.focus());
 
   const go = async (opts: { single?: boolean; code?: string } = {}) => {
     const code = (opts.code ?? qr).trim();
@@ -194,7 +195,7 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
             <QrCode size={20} aria-hidden />
             <input
               ref={input}
-              autoFocus={canRun}
+              autoFocus={canRun && !touch}
               disabled={!canRun}
               spellCheck={false}
               autoComplete="off"

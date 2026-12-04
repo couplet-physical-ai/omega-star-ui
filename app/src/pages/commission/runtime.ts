@@ -8,7 +8,7 @@ import { caps, isMobileApp, isWebDeploy } from "../../omega/platform";
 import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
 import { isDemoMode } from "../../demo/mode";
-import { demoTransport } from "./demo";
+import { demo, demoTransport } from "./demo";
 import { ONLINE_WAIT, RELAY_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
 
 export const APP = "omega-star/0.1.0";
@@ -115,10 +115,18 @@ export async function locate(_run: Run, s: Settings | null, opts: { geoMs?: numb
   return { fix: null, note: "No position: location services are off and Settings has no default" };
 }
 
+function demoFix(): { fix: GpsFix | null; note: string } {
+  const p = demo.sitePosition(null);
+  return p
+    ? { fix: { lat: p.lat, lon: p.lon, accuracy_m: null, captured_at: new Date().toISOString(), source: "manual" }, note: "the demo site's position" }
+    : { fix: null, note: "No position in the demo" };
+}
+
 export function depsFor(mode: Mode, s: Settings | null, relay = mode === "live" && viaRelay(s)): Deps {
   return {
     transport: mode === "demo" ? demoTransport : liveTransport,
-    locate: (run) => locate(run, s),
+    // The demo never asks for location: the run is stamped with the demo site's position.
+    locate: mode === "demo" ? async () => demoFix() : (run) => locate(run, s),
     operator: s?.commission.operator ?? null,
     device: device(),
     online: ONLINE_WAIT[mode],
