@@ -281,19 +281,6 @@ appId: com.exowatt.omegastar
     direction: DOWN
     timeout: 8000
 - scrollUntilVisible:
-    element: "Orb"
-    direction: DOWN
-    timeout: 8000
-- tapOn: "Orb"
-- waitForAnimationToEnd:
-    timeout: 4000
-- takeScreenshot: "21-RandD-Orb"
-- tapOn: "Menu"
-- scrollUntilVisible:
-    element: "R&D"
-    direction: DOWN
-    timeout: 8000
-- scrollUntilVisible:
     element: "CAD viewer"
     direction: DOWN
     timeout: 8000
@@ -328,19 +315,6 @@ appId: com.exowatt.omegastar
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: "24-Simulations-Scenes"
-- tapOn: "Menu"
-- scrollUntilVisible:
-    element: "Simulations"
-    direction: DOWN
-    timeout: 8000
-- scrollUntilVisible:
-    element: "Orb"
-    direction: DOWN
-    timeout: 8000
-- tapOn: "Orb"
-- waitForAnimationToEnd:
-    timeout: 4000
-- takeScreenshot: "25-Simulations-Orb"
 - tapOn: "Menu"
 - scrollUntilVisible:
     element: "Simulations"

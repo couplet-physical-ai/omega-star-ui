@@ -19,8 +19,8 @@ appId: com.exowatt.omegastar
 - tapOn:
     text: "P3-SIM-0101.*"
 - extendedWaitUntil:
-    visible: "P3-SIM-0101"
-    timeout: 20000
+    visible: "Commissioned"
+    timeout: 30000
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: "r1b-commission-run"

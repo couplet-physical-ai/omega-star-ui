@@ -82,7 +82,8 @@ function EmbedView({ tab, space, visible, setParams, setTitle }: PageProps) {
   const local = isLocalUrl(url);
   const isEmuTwin = kind === "emu.twin";
   // EMU Global's usual address is the fleet service the EMU app reads, not a page: say so.
-  const emuApp = kind === "emu.global" && isEmuFleetService(url);
+  // On a phone the site twin's local emu-server can't run either: both EMU pages point to the EMU app.
+  const emuApp = (kind === "emu.global" && isEmuFleetService(url)) || (isMobileApp && isEmuTwin && local);
   const mode: "native" | "card" | "frame" = !url ? "frame" : emuApp || (!caps.childWebviews && refusesFraming(url)) ? "card" : caps.childWebviews && !local ? "native" : "frame";
   const name = isEmuTwin ? "the site twin" : title;
   // People read the catalog's short blurb ("Company file storage", "The site in 3D"); the long
