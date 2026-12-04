@@ -1,0 +1,16 @@
+CUSTOM APP FOR EXOWATT (private distribution through Apple Business Manager)
+Omega Star is Exowatt's internal operations app, distributed privately to Exowatt Inc. through Apple Business Manager. It is used only by Exowatt employees and contractors who manufacture, deploy and service our P3 thermal batteries. Real accounts are Exowatt Google Workspace accounts (exowatt.com), and the live server accepts connections only from Exowatt's corporate network, so App Review cannot use a real account.
+
+HOW TO REVIEW EVERYTHING WITHOUT AN ACCOUNT
+On the sign-in screen, tap "Explore a demo workspace" (the second button, under "No Exowatt account?"). It opens the full app with fictional sample data, entirely offline. No account, network or VPN is needed.
+- Home: what needs attention, with links into each space. Tap the menu button (top left) for navigation.
+- Spaces: in the menu, tap a space (Procurement, Manufacturing, Deployment, Operations, R&D, Simulations) to show its pages, then tap a page (e.g. Dashboard). Tap any row to open a record (e.g. "Hive Fresnel lens, PMMA lot").
+- Docs: in the menu, switch to "Docs" and tap "P3 thermal battery · pilot specification". Pages with sub-pages open in place (try "Hive sub-assembly"). Edit text, tick checklists, and tap the microphone button to dictate (on-device speech recognition).
+- Canvas: menu > Simulations > Canvas, a shared whiteboard.
+- Search: the magnifier (top right); try "lens".
+- Camera: menu > Deployment > Commission opens the unit scanner and asks for camera permission.
+- Settings: the gear next to "Demo Reviewer" at the bottom of the menu.
+- Leave the demo: "Exit" in the top bar.
+
+PERMISSIONS
+Camera: scanning unit QR codes and taking commissioning photos. Microphone and speech recognition: dictation into documents. Location: the site location stamped on a commissioning record. No data is used for tracking or advertising.

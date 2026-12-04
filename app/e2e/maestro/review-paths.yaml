@@ -25,15 +25,9 @@ appId: com.exowatt.omegastar
     timeout: 8000
 - takeScreenshot: "r1b-commission-run"
 - tapOn: "Menu"
-- scrollUntilVisible:
-    element: "Simulations"
-    direction: DOWN
-    timeout: 8000
+- waitForAnimationToEnd
 - tapOn: "Simulations"
-- scrollUntilVisible:
-    element: "Canvas"
-    direction: DOWN
-    timeout: 8000
+- waitForAnimationToEnd
 - tapOn: "Canvas"
 - waitForAnimationToEnd
 - takeScreenshot: "r2-canvas"

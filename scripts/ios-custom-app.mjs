@@ -1,0 +1,49 @@
+// Omega Star custom-app resubmission helper (ASC API). Usage on the mini:
+//   node custom-app.mjs prepare <buildNumber> <notes.txt>   update the review notes + attach the build (no submit)
+//   node custom-app.mjs status                               version / build / submission state
+//   node custom-app.mjs submit                               submit version 0.8.3 for review (only after the Private switch)
+import fs from "node:fs"; import crypto from "node:crypto";
+const d = process.env.HOME + "/.config/exowatt-apple-signing/";
+const kid = fs.readFileSync(d + "asc-key-id", "utf8").trim(), iss = fs.readFileSync(d + "asc-issuer", "utf8").trim(), key = fs.readFileSync(d + "AuthKey_XXXXXXXXXX.p8");
+const APP = "0000000000", V = "06e86211-87b0-4e9d-8990-0a1b4d97d4a5", RD = "4d7d1954-d8f9-4b17-a2e7-af64da37567e";
+function tok() { const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"); const now = Math.floor(Date.now() / 1000);
+  const h = b({ alg: "ES256", kid, typ: "JWT" }), p = b({ iss, iat: now, exp: now + 900, aud: "appstoreconnect-v1" });
+  return h + "." + p + "." + crypto.sign("sha256", Buffer.from(h + "." + p), { key, dsaEncoding: "ieee-p1363" }).toString("base64url"); }
+async function api(m, path, body) { const r = await fetch("https://api.appstoreconnect.apple.com" + path, { method: m, headers: { Authorization: "Bearer " + tok(), "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); const j = t ? JSON.parse(t) : null; if (r.status >= 300) throw new Error(`${m} ${path}: ${r.status} ${JSON.stringify(j?.errors?.map((e) => e.code + ": " + e.detail))}`); return j; }
+async function buildId(n) { const r = await api("GET", `/v1/builds?filter[app]=${APP}&filter[version]=${n}&filter[preReleaseVersion.version]=0.8.3`); const b = r.data?.[0]; if (!b) throw new Error(`build ${n} not found`); if (b.attributes.processingState !== "VALID") throw new Error(`build ${n} is ${b.attributes.processingState}`); return b.id; }
+async function status() {
+  const v = await api("GET", `/v1/appStoreVersions/${V}?include=build`);
+  const subs = await api("GET", `/v1/reviewSubmissions?filter[app]=${APP}`);
+  const rd = await api("GET", `/v1/appStoreReviewDetails/${RD}`);
+  console.log(JSON.stringify({ state: v.data.attributes.appStoreState, build: v.included?.[0]?.attributes?.version ?? null, notesChars: rd.data.attributes.notes?.length ?? 0, notesHead: rd.data.attributes.notes?.slice(0, 80), submissions: subs.data.map((x) => [x.id, x.attributes.state]) }));
+}
+const [cmd, a1, a2] = process.argv.slice(2);
+if (cmd === "prepare") {
+  const notes = fs.readFileSync(a2, "utf8").trim();
+  if (notes.length > 4000) throw new Error("notes over 4000 characters");
+  await api("PATCH", `/v1/appStoreReviewDetails/${RD}`, { data: { type: "appStoreReviewDetails", id: RD, attributes: { notes } } });
+  await api("PATCH", `/v1/appStoreVersions/${V}/relationships/build`, { data: { type: "builds", id: await buildId(a1) } });
+  await status();
+} else if (cmd === "status") await status();
+else if (cmd === "submit") {
+  const newSubmission = async () => {
+    const id = (await api("POST", "/v1/reviewSubmissions", { data: { type: "reviewSubmissions", attributes: { platform: "IOS" }, relationships: { app: { data: { type: "apps", id: APP } } } } })).data.id;
+    await api("POST", "/v1/reviewSubmissionItems", { data: { type: "reviewSubmissionItems", relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id } }, appStoreVersion: { data: { type: "appStoreVersions", id: V } } } } });
+    return id;
+  };
+  const send = async (id) => (await api("PATCH", `/v1/reviewSubmissions/${id}`, { data: { type: "reviewSubmissions", id, attributes: { submitted: true } } })).data.attributes.state;
+  const open = (await api("GET", `/v1/reviewSubmissions?filter[app]=${APP}`)).data.filter((x) => ["READY_FOR_REVIEW", "UNRESOLVED_ISSUES"].includes(x.attributes.state));
+  let id = open.find((x) => x.attributes.state === "READY_FOR_REVIEW")?.id ?? open.find((x) => x.attributes.state === "UNRESOLVED_ISSUES")?.id;
+  let state;
+  try {
+    if (!id) id = await newSubmission();
+    state = await send(id);
+  } catch (e) {
+    // A rejected submission may refuse a resubmit through the API: open a fresh one for the same version.
+    console.error(`resubmitting ${id} failed (${e.message}); opening a new submission`);
+    id = await newSubmission();
+    state = await send(id);
+  }
+  console.log(JSON.stringify({ id, state })); await status();
+} else { console.error("usage: prepare <build> <notes.txt> | status | submit"); process.exit(2); }
