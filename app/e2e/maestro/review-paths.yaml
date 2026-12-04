@@ -43,7 +43,7 @@ appId: com.exowatt.omegastar
     timeout: 15000
 - takeScreenshot: "r4-settings"
 - tapOn: "Close Settings"
-- tapOn: "Exit"
+- tapOn: "Exit demo workspace"
 - extendedWaitUntil:
     visible: "Explore a demo workspace"
     timeout: 15000
