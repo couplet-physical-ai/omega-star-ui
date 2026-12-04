@@ -1,0 +1,50 @@
+# Every path the App Review notes describe, with real taps in the offline demo.
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
+- assertVisible: "No Exowatt account?"
+- tapOn: "Explore a demo workspace"
+- extendedWaitUntil:
+    visible: "Needs attention"
+    timeout: 30000
+- tapOn: "Menu"
+- tapOn: "Deployment"
+- tapOn: "Commission"
+- waitForAnimationToEnd
+- takeScreenshot: "r1-commission"
+- tapOn:
+    text: "P3-SIM-0101.*"
+- extendedWaitUntil:
+    visible: "P3-SIM-0101"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: "r1b-commission-run"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Simulations"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Simulations"
+- scrollUntilVisible:
+    element: "Canvas"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Canvas"
+- waitForAnimationToEnd
+- takeScreenshot: "r2-canvas"
+- tapOn: "Search pages and records"
+- inputText: "lens"
+- waitForAnimationToEnd
+- takeScreenshot: "r3-search"
+- tapOn: "Cancel"
+- tapOn: "Menu"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Appearance"
+    timeout: 15000
+- takeScreenshot: "r4-settings"

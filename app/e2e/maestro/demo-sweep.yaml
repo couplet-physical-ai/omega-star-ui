@@ -1,0 +1,374 @@
+# Demo sweep: every page in the drawer, one screenshot each (offline demo).
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
+- tapOn: "Explore a demo workspace"
+- extendedWaitUntil:
+    visible: "Needs attention"
+    timeout: 30000
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Procurement"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Procurement"
+- scrollUntilVisible:
+    element: "Dashboard"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Dashboard"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "01-Procurement-Dashboard"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Procurement"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Inventory"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Inventory"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "02-Procurement-Inventory"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Procurement"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Inbound"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Inbound"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "03-Procurement-Inbound"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Procurement"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Purchase orders"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Purchase orders"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "04-Procurement-Purchase_orders"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Procurement"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "My Zip"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "My Zip"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "05-Procurement-My_Zip"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Manufacturing"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Manufacturing"
+- scrollUntilVisible:
+    element: "Dashboard"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Dashboard"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "06-Manufacturing-Dashboard"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Manufacturing"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Work orders"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Work orders"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "07-Manufacturing-Work_orders"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Manufacturing"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "CAD viewer"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "CAD viewer"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "08-Manufacturing-CAD_viewer"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Deployment"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Deployment"
+- scrollUntilVisible:
+    element: "Dashboard"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Dashboard"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "09-Deployment-Dashboard"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Deployment"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Transit"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Transit"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "10-Deployment-Transit"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Deployment"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Commission"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Commission"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "11-Deployment-Commission"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Deployment"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Sites"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Sites"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "12-Deployment-Sites"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Deployment"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Wiring & cables"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Wiring & cables"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "13-Deployment-Wiring_and_cables"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Deployment"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Timeline"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Timeline"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "14-Deployment-Timeline"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Operations"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Operations"
+- scrollUntilVisible:
+    element: "Dashboard"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Dashboard"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "15-Operations-Dashboard"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Operations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Faults & work"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Faults & work"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "16-Operations-Faults_and_work"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Operations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "EMS"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "EMS"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "17-Operations-EMS"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Operations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Fleet in 3D"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Fleet in 3D"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "18-Operations-Fleet_in_3D"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Operations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Site in 3D"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Site in 3D"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "19-Operations-Site_in_3D"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "R&D"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "R&D"
+- scrollUntilVisible:
+    element: "Dashboard"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Dashboard"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "20-RandD-Dashboard"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "R&D"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Orb"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Orb"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "21-RandD-Orb"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "R&D"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "CAD viewer"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "CAD viewer"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "22-RandD-CAD_viewer"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Simulations"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Simulations"
+- scrollUntilVisible:
+    element: "Dashboard"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Dashboard"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "23-Simulations-Dashboard"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Simulations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Scenes"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Scenes"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "24-Simulations-Scenes"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Simulations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Orb"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Orb"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "25-Simulations-Orb"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Simulations"
+    direction: DOWN
+    timeout: 8000
+- scrollUntilVisible:
+    element: "Canvas"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Canvas"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "26-Simulations-Canvas"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "Activity"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "Activity"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "27-Activity"
+- tapOn: "Menu"
+- scrollUntilVisible:
+    element: "My Tuesday"
+    direction: DOWN
+    timeout: 8000
+- tapOn: "My Tuesday"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "28-My_Tuesday"
