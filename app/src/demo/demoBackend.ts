@@ -190,7 +190,28 @@ export function queryDemoSeed(path: string, q: QueryParams = {}, state: DemoStat
   if (segment === "stock-moves") return page(state.stockMoves, q);
   if (segment === "step-executions") return page(filterRows(demoSeed.stepExecutions, q), q);
   if (segment === "tool-calibrations") return page([], q);
+  if (segment === "changewatch") return demoChangewatch(state, q);
   return page([], q);
+}
+
+/** Activity (GET /changewatch) in the demo: the seed's own records as past changes, newest last; nothing new arrives. */
+export function demoChangewatch(state: DemoState, q: QueryParams = {}): { items: Record<string, unknown>[]; head: number; more: boolean; cursor: number } {
+  const ev = (kind: string, row: Record<string, unknown>, label: string, summary: string, link: string | null) => ({
+    id: `demo-cw-${kind}-${String(row.id)}`, at: String(row.updated_at ?? row.created_at ?? ""), op: "edit", action: `${kind}.updated`,
+    entity_type: kind, entity_id: String(row.id), label, summary,
+    actor: { kind: "person", name: "Demo Reviewer", on_behalf_of: null, person_id: DEMO_IDS.reviewer, agent_id: null },
+    scenario: null, link: link ? { type: link, id: String(row.id) } : null, changes: [],
+  });
+  const rows = [
+    ...state.serials.map((r) => ev("serial", r as unknown as Record<string, unknown>, r.serial_no, `${r.serial_no} is ${r.status.replace(/_/g, " ")}`, "serial")),
+    ...entityRows(state, "lots").map((r) => ev("lot", r, String(r.lot_code), `${String(r.lot_code)} is ${String(r.status)}`, "lot")),
+    ...entityRows(state, "faults").map((r) => ev("fault", r, String(r.code), String(r.title), null)),
+  ].sort((a, b) => a.at.localeCompare(b.at)).map((e, i) => ({ ...e, seq: i + 1 }));
+  const head = rows.length;
+  const after = Number(q.after);
+  const limit = Math.max(1, Number(q.limit) || 50);
+  const items = Number.isFinite(after) ? rows.filter((e) => e.seq > after).slice(0, limit) : rows.slice(-limit).reverse();
+  return { items, head, more: false, cursor: head };
 }
 
 /** A fresh, always-online local backend. `via: demo` is intentionally not a real auth method. */

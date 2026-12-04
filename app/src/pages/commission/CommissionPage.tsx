@@ -24,6 +24,8 @@ import { parseP3Qr } from "./p3Qr";
 import { PairCard } from "./Pair";
 import { ActivityList, RunCard, RunDetails, usePersonName, useRunOperating, WEB_APP } from "./RunView";
 import { devReads, liveGaps, liveTransport, viaRelay } from "./runtime";
+import { isDemoMode } from "../../demo/mode";
+import { demo } from "./demo";
 import { loadAllProvisionings, loadSites, recentScans, type RecentScan } from "./sitesData";
 import { builtOn, isSimUnit, outcomeWords, runStages, siteName, slotName, unitName } from "./words";
 import "./commission.css";
@@ -124,7 +126,7 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
     try {
       const p = parseP3Qr(code);
       if (run && p.ok && p.qr === run.qr && nextStep(run) && outcome(run) !== "failed" && !opts.code) await resume(tab.id, { settings, single: opts.single ?? stepMode });
-      else await start(tab.id, code, { mode: "live", settings, single: opts.single ?? stepMode });
+      else await start(tab.id, code, { mode: isDemoMode() ? "demo" : "live", settings, single: opts.single ?? stepMode });
     } finally {
       refocus();
     }
@@ -239,6 +241,16 @@ export default function CommissionPage({ tab, setParams, open, visible }: PagePr
         )}
       </form>
       {camera && canRun && <CameraPanel onCode={onCode} onClose={() => setCamera(false)} />}
+      {isDemoMode() && !run && (
+        <div className="cm-samples" role="group" aria-label="Sample units">
+          <p className="muted">Demo workspace: no unit at hand? Commission a sample one.</p>
+          {demo.samples().slice(0, 3).map((x) => (
+            <button key={x.serial} type="button" className="btn ghost" disabled={busy} onClick={() => void go({ code: x.qr })}>
+              {x.serial} · {x.note}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 

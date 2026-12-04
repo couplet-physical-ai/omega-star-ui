@@ -9,6 +9,7 @@ import { isDesktop } from "../index";
 import { asConnectError, devProxy } from "../connect";
 import { data } from "../data";
 import { isWebDeploy } from "../platform";
+import { isDemoMode } from "../../demo/mode";
 import type { CwConnect, CwSocket, CwSocketHandlers } from "./stream";
 import { listQuery, parsePage, type SubscribeFrame } from "./types";
 
@@ -204,6 +205,8 @@ export function pollConnect(opts: PollOpts = {}): CwConnect {
 export type TransportKind = "desktop" | "web" | "dev" | "poll";
 
 export function transportKind(): TransportKind {
+  // The offline demo has no server: Activity polls the demo backend's GET /changewatch.
+  if (isDemoMode()) return "poll";
   if (isDesktop) return "desktop";
   if (devProxy()) return "poll";
   return isWebDeploy ? "web" : "dev";

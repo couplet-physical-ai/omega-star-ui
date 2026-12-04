@@ -7,6 +7,8 @@ import { devBrowserReads, devProxy, request } from "../../omega/connect";
 import { caps, isMobileApp, isWebDeploy } from "../../omega/platform";
 import { hasOmegastarKey, type Settings } from "../../omega/settings";
 import type { GpsFix, ScanInfo } from "./contract";
+import { isDemoMode } from "../../demo/mode";
+import { demoTransport } from "./demo";
 import { ONLINE_WAIT, RELAY_WAIT, type Deps, type Mode, type Run, type Transport } from "./flow";
 
 export const APP = "omega-star/0.1.0";
@@ -25,6 +27,8 @@ export const viaRelay = (s?: Settings | null): boolean =>
 
 /** Is everything the live flow needs set up? Lists what's missing. */
 export function liveGaps(s: Settings | null): string[] {
+  // The offline demo workspace commissions against ./demo.ts (simulated Omegastar + site EMS): nothing to set up.
+  if (isDemoMode()) return [];
   if (!isDesktop && viaRelay(s)) return [];
   if (!s) return ["settings"];
   const gaps: string[] = [];
@@ -113,7 +117,7 @@ export async function locate(_run: Run, s: Settings | null, opts: { geoMs?: numb
 
 export function depsFor(mode: Mode, s: Settings | null, relay = mode === "live" && viaRelay(s)): Deps {
   return {
-    transport: liveTransport,
+    transport: mode === "demo" ? demoTransport : liveTransport,
     locate: (run) => locate(run, s),
     operator: s?.commission.operator ?? null,
     device: device(),

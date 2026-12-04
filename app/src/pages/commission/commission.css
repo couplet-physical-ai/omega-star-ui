@@ -366,3 +366,8 @@ details[open] > summary > .cm-chev { transform: rotate(90deg); }
   .cm-redo { width: 44px; height: 44px; }
   .cm-recent-list button { min-height: 60px; }
 }
+
+/* The offline demo's sample units (no QR at hand). */
+.cm-samples { display: grid; gap: 6px; margin-top: 12px; justify-items: start; }
+.cm-samples p { margin: 0; font-size: 12px; }
+.cm-samples .btn { max-width: 100%; white-space: normal; text-align: left; }
