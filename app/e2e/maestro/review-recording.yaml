@@ -1,4 +1,5 @@
 # App Review screen recording: launch, sign-in screen, the offline demo's main features, back to sign-in.
+# Canvas comes first: from Home the drawer has nothing expanded (Maestro taps the right row).
 # Paced for people (pauses), not for speed. Recorded with `xcrun simctl io <udid> recordVideo`.
 appId: com.exowatt.omegastar
 ---
@@ -25,6 +26,21 @@ appId: com.exowatt.omegastar
 - tapOn: "Menu"
 - extendedWaitUntil:
     visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Simulations"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Canvas"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3500
+    optional: true
+- tapOn: "Menu"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
     timeout: 1500
     optional: true
 - tapOn: "Procurement"
@@ -47,21 +63,6 @@ appId: com.exowatt.omegastar
 - extendedWaitUntil:
     visible: "zz-pause-never-shown"
     timeout: 3000
-    optional: true
-- tapOn: "Menu"
-- extendedWaitUntil:
-    visible: "zz-pause-never-shown"
-    timeout: 1000
-    optional: true
-- tapOn: "Simulations"
-- extendedWaitUntil:
-    visible: "zz-pause-never-shown"
-    timeout: 1000
-    optional: true
-- tapOn: "Canvas"
-- extendedWaitUntil:
-    visible: "zz-pause-never-shown"
-    timeout: 3500
     optional: true
 - tapOn: "Menu"
 - extendedWaitUntil:

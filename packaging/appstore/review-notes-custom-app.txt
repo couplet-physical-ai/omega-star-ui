@@ -1,9 +1,9 @@
-Screen recording (physical iPhone, iOS 26): <URL>
+Screen recording: attached to this App Review Information (file omega-star-0.8.3-build-9-review.mp4). It was captured from the submitted build running in Xcode iOS Simulator (iPhone 17 Pro Max, iOS 26.5). The same build is installed and in use on employee iPhones through TestFlight.
 
 Omega Star is a Custom App distributed privately to Exowatt, Inc. through Apple Business Manager (Organization ID 00000000). Answers to the Guideline 2.1 questions follow.
 
 1. SCREEN RECORDING
-The link above is a recording made on a physical iPhone with the latest iOS. It starts at app launch and shows the typical flow: the sign-in screen, the demo workspace and each main feature. Accounts cannot be created in the app: every account is an existing Exowatt Google Workspace account managed by Exowatt IT. So there is no sign-up and no in-app account deletion.
+The attached recording starts at app launch from the home screen and shows the typical flow: the sign-in screen (Google sign-in and the demo entry), the demo workspace and its main features (a space dashboard and record, Canvas, commissioning a sample unit, Docs, Search, Settings), and the return to the sign-in screen. Accounts cannot be created in the app: every account is an existing Exowatt Google Workspace account managed by Exowatt IT. So there is no sign-up and no in-app account deletion.
 
 2. PURPOSE, AUDIENCE AND THE PROBLEM IT SOLVES
 Omega Star is Exowatt's internal operations app. It is used only by Exowatt employees and contractors who buy parts for, build, install and service our P3 thermal batteries. It puts the company's records in one place on the phone: purchasing, inventory, work orders, units in transit, site commissioning, faults, documents and shared whiteboards. A technician at a site can scan a unit, commission it and record faults without a laptop.

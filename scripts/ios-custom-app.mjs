@@ -1,5 +1,7 @@
 // Omega Star custom-app resubmission helper (ASC API). Usage on the mini:
 //   node custom-app.mjs prepare <buildNumber> <notes.txt>   update the review notes + attach the build (no submit)
+//   node custom-app.mjs attach <file.mp4>                   App Review attachment (reserve, upload, commit)
+//   node custom-app.mjs notes <notes.txt>                   update the review notes only
 //   node custom-app.mjs status                               version / build / submission state
 //   node custom-app.mjs submit                               submit version 0.8.3 for review (only after the Private switch)
 import fs from "node:fs"; import crypto from "node:crypto";
@@ -24,6 +26,30 @@ if (cmd === "prepare") {
   if (notes.length > 4000) throw new Error("notes over 4000 characters");
   await api("PATCH", `/v1/appStoreReviewDetails/${RD}`, { data: { type: "appStoreReviewDetails", id: RD, attributes: { notes } } });
   await api("PATCH", `/v1/appStoreVersions/${V}/relationships/build`, { data: { type: "builds", id: await buildId(a1) } });
+  await status();
+} else if (cmd === "attach") {
+  // App Review attachment (the screen recording): reserve, upload the parts, commit with the MD5.
+  const buf = fs.readFileSync(a1), name = a1.split("/").pop();
+  const old = await api("GET", `/v1/appStoreReviewDetails/${RD}/appStoreReviewAttachments`);
+  for (const x of old.data) if (x.attributes.fileName === name) await api("DELETE", `/v1/appStoreReviewAttachments/${x.id}`);
+  const r = await api("POST", "/v1/appStoreReviewAttachments", { data: { type: "appStoreReviewAttachments", attributes: { fileName: name, fileSize: buf.length }, relationships: { appStoreReviewDetail: { data: { type: "appStoreReviewDetails", id: RD } } } } });
+  const id = r.data.id;
+  for (const op of r.data.attributes.uploadOperations) {
+    const headers = Object.fromEntries((op.requestHeaders ?? []).map((h) => [h.name, h.value]));
+    const put = await fetch(op.url, { method: op.method, headers, body: buf.subarray(op.offset, op.offset + op.length) });
+    if (put.status >= 300) throw new Error(`upload part at ${op.offset}: ${put.status}`);
+  }
+  const md5 = crypto.createHash("md5").update(buf).digest("hex");
+  await api("PATCH", `/v1/appStoreReviewAttachments/${id}`, { data: { type: "appStoreReviewAttachments", id, attributes: { uploaded: true, sourceFileChecksum: md5 } } });
+  for (let i = 0; i < 30; i++) {
+    const a = (await api("GET", `/v1/appStoreReviewAttachments/${id}`)).data.attributes;
+    if (a.assetDeliveryState?.state === "COMPLETE" || a.assetDeliveryState?.state === "FAILED" || i === 29) { console.log(JSON.stringify({ id, fileName: a.fileName, fileSize: a.fileSize, md5, delivery: a.assetDeliveryState })); break; }
+    await new Promise((res) => setTimeout(res, 5000));
+  }
+} else if (cmd === "notes") {
+  const notes = fs.readFileSync(a1, "utf8").trim();
+  if (notes.length > 4000) throw new Error("notes over 4000 characters");
+  await api("PATCH", `/v1/appStoreReviewDetails/${RD}`, { data: { type: "appStoreReviewDetails", id: RD, attributes: { notes } } });
   await status();
 } else if (cmd === "status") await status();
 else if (cmd === "submit") {
