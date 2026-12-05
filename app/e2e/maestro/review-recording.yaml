@@ -1,0 +1,151 @@
+# App Review screen recording: launch, sign-in screen, the offline demo's main features, back to sign-in.
+# Paced for people (pauses), not for speed. Recorded with `xcrun simctl io <udid> recordVideo`.
+appId: com.exowatt.omegastar
+---
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 2500
+    optional: true
+- launchApp
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 4000
+    optional: true
+- tapOn: "Explore a demo workspace"
+- extendedWaitUntil:
+    visible: "Needs attention"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3000
+    optional: true
+- tapOn: "Menu"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1500
+    optional: true
+- tapOn: "Procurement"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1200
+    optional: true
+- tapOn: "Dashboard"
+- extendedWaitUntil:
+    visible: "Go deeper"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 2500
+    optional: true
+- tapOn: "Hive Fresnel lens, PMMA lot Oct 3"
+- extendedWaitUntil:
+    visible: "Quality reports"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3000
+    optional: true
+- tapOn: "Menu"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Simulations"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Canvas"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3500
+    optional: true
+- tapOn: "Menu"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Deployment"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Commission"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 2500
+    optional: true
+- tapOn:
+    text: "P3-SIM-0101.*"
+- extendedWaitUntil:
+    visible: "Commissioned"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3500
+    optional: true
+- tapOn: "Menu"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn: "Docs"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1000
+    optional: true
+- tapOn:
+    text: "P3 thermal battery · pilot specification"
+    index: 2
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 1200
+    optional: true
+- tapOn: "Close the menu"
+- extendedWaitUntil:
+    visible: "System outline"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3500
+    optional: true
+- tapOn: "Search pages and records"
+- inputText: "lens"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3000
+    optional: true
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 800
+    optional: true
+- tapOn: "Menu"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 800
+    optional: true
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Appearance"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 2500
+    optional: true
+- tapOn: "Close Settings"
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 800
+    optional: true
+- tapOn: "Exit demo workspace"
+- extendedWaitUntil:
+    visible: "Explore a demo workspace"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "zz-pause-never-shown"
+    timeout: 3500
+    optional: true
