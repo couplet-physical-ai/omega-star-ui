@@ -1,4 +1,4 @@
-Screen recording: attached to this App Review Information (file omega-star-0.8.3-build-9-review.mp4). It was captured from the submitted build running in Xcode iOS Simulator (iPhone 17 Pro Max, iOS 26.5). The same build is installed and in use on employee iPhones through TestFlight.
+Screen recording: attached to this App Review Information (file omega-star-0.8.3-build-9-review.mp4). It was captured from the submitted build running in Xcode iOS Simulator (iPhone 17 Pro Max, iOS 26.5). The same build is installed and in use on employee iPhones through TestFlight. Only idle waits between steps were shortened; nothing else is edited.
 
 Omega Star is a Custom App distributed privately to Exowatt, Inc. through Apple Business Manager (Organization ID 00000000). Answers to the Guideline 2.1 questions follow.
 
