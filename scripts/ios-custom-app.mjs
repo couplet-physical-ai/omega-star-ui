@@ -62,6 +62,11 @@ else if (cmd === "submit") {
   const open = (await api("GET", `/v1/reviewSubmissions?filter[app]=${APP}`)).data.filter((x) => ["READY_FOR_REVIEW", "UNRESOLVED_ISSUES"].includes(x.attributes.state));
   let id = open.find((x) => x.attributes.state === "READY_FOR_REVIEW")?.id ?? open.find((x) => x.attributes.state === "UNRESOLVED_ISSUES")?.id;
   let state;
+  // A rejected submission comes back by marking its items resolved, then submitting it again
+  // (a new submission can't take the version while the old one holds it).
+  if (id && open.find((x) => x.id === id)?.attributes.state === "UNRESOLVED_ISSUES")
+    for (const it of (await api("GET", `/v1/reviewSubmissions/${id}/items`)).data)
+      if (it.attributes.state === "REJECTED") await api("PATCH", `/v1/reviewSubmissionItems/${it.id}`, { data: { type: "reviewSubmissionItems", id: it.id, attributes: { resolved: true } } });
   try {
     if (!id) id = await newSubmission();
     state = await send(id);
