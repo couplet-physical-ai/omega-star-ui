@@ -16,9 +16,10 @@
         "status": { "type": "enum", "values": ["draft", "submitted", "approved", "ordered", "rejected"], "default": "draft" },
         "requester": { "type": "person", "default": "$actor" },
         "notes": { "type": "text", "max": 2000 },
-        "po_id": { "type": "ref", "to": "purchase_order", "title": "Purchase order" }
+        "po_id": { "type": "ref", "to": "purchase_order", "title": "Purchase order" },
+        "scenario": { "type": "string", "max": 80, "title": "Scenario", "description": "Tag for training or test writes (e.g. Training-2026-12-01); left empty on real records." }
       },
-      "filters": ["status", "part_id", "requester"],
+      "filters": ["status", "part_id", "requester", "scenario"],
       "search": ["notes"],
       "title_field": "notes"
     }
