@@ -28,3 +28,13 @@ appId: com.exowatt.omegastar
       text: ".*(accounts.google.com|omegastar.exowatt.com|Sign in).*"
     timeout: 30000
 - takeScreenshot: "f3-safari"
+# 4. What the server's redirect does at the end: the app link. iOS asks, the app takes it and checks it
+#    (a made-up code and state here, so the app must refuse it with a message, not hang).
+- openLink: "com.exowatt.omegastar://oauth/callback?code=simulated&state=simulated"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Sign in with Google"
+    timeout: 30000
+- takeScreenshot: "f4-back-in-app"
