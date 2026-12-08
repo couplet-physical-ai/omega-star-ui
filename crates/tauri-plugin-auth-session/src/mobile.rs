@@ -26,6 +26,7 @@ impl<R: Runtime> Clone for AuthSession<R> {
 struct AuthenticateArgs {
     url: String,
     callback_scheme: String,
+    ephemeral: bool,
 }
 
 /// Initialize the Kotlin or Swift plugin class.
@@ -44,9 +45,27 @@ pub(crate) async fn authenticate<R: Runtime>(
     app: AppHandle<R>,
     url: String,
     callback_scheme: String,
+    ephemeral: bool,
 ) -> Result<Callback, String> {
     let session = app.state::<AuthSession<R>>().inner().clone();
-    session.authenticate(url, callback_scheme).await
+    session.authenticate(url, callback_scheme, ephemeral).await
+}
+
+#[derive(Serialize)]
+struct OpenArgs {
+    url: String,
+}
+
+pub(crate) async fn open_external<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("only http(s) URLs open in the browser".into());
+    }
+    let session = app.state::<AuthSession<R>>().inner().clone();
+    session
+        .0
+        .run_mobile_plugin_async::<()>("openExternal", OpenArgs { url })
+        .await
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) async fn cancel<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
@@ -59,12 +78,14 @@ impl<R: Runtime> AuthSession<R> {
         &self,
         url: String,
         callback_scheme: String,
+        ephemeral: bool,
     ) -> Result<Callback, String> {
         validate(&url, &callback_scheme)?;
         let handle = self.0.clone();
         let args = AuthenticateArgs {
             url,
             callback_scheme,
+            ephemeral,
         };
         handle
             .run_mobile_plugin_async::<Callback>("authenticate", args)

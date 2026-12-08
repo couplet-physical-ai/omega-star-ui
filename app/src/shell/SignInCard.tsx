@@ -3,7 +3,7 @@
 // in a plain browser, the dev server's key). No other way in: the app gate (./AppGate.tsx), pages and Settings use it.
 // The words: Omega Star is the app; the server is never named on screen unless it isn't production.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { data, OsError, useOsStatus } from "../omega/data";
 import { hostOf } from "./osFormat";
 import { asset, isMobileApp, isWebDeploy } from "../omega/platform";
@@ -12,6 +12,9 @@ import "./signin.css";
 
 const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 /** Closing the sign-in window (or Cancel) isn't an error worth a red line. */
+/** After this long without an answer the card offers Try again (the sign-in itself keeps going). */
+export const SLOW_SIGN_IN_MS = 25_000;
+
 const cancelled = (e: unknown) => e instanceof OsError && e.code === "cancelled";
 const raw = (e: unknown) => {
   if (e instanceof OsError) return e.hint ? `${e.message}. ${e.hint}` : e.message;
@@ -66,12 +69,31 @@ interface CardProps {
 export function SignInCard({ compact = false, title = "Sign in to Omega Star", lead, extra, notice }: CardProps) {
   const status = useOsStatus();
   const [waiting, setWaiting] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [back, setBack] = useState(false);
+  const again = useRef(false);
+  const [run, setRun] = useState(0);
   const [error, setError] = useState<{ line: string; details: string } | null>(null);
   const host = status.serverUrl ? hostOf(status.serverUrl) : PRODUCTION_HOST;
   const testServer = host !== PRODUCTION_HOST;
   const shown = error ?? signInNotice(notice);
 
+  // Never a dead spinner: after a while offer to start over; back from Google or Safari, say we're finishing.
+  useEffect(() => {
+    if (!waiting) return void (setSlow(false), setBack(false));
+    const t = setTimeout(() => setSlow(true), SLOW_SIGN_IN_MS);
+    const onVisible = () => document.visibilityState === "visible" && setBack(true);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [waiting, run]);
+
   const signIn = async () => {
+    setRun((n) => n + 1);
+    setSlow(false);
+    setBack(false);
     setWaiting(true);
     setError(null);
     try {
@@ -80,10 +102,19 @@ export function SignInCard({ compact = false, title = "Sign in to Omega Star", l
       if (!cancelled(e)) setError(signInError(e));
     } finally {
       setWaiting(false);
+      if (again.current) {
+        again.current = false;
+        void signIn();
+      }
     }
   };
   const cancel = () => {
     setWaiting(false);
+    void data.cancelSignIn();
+  };
+  /** Start over: end this sign-in, and begin a new one as soon as it has ended. */
+  const tryAgain = () => {
+    again.current = true;
     void data.cancelSignIn();
   };
 
@@ -95,7 +126,12 @@ export function SignInCard({ compact = false, title = "Sign in to Omega Star", l
       {waiting ? (
         <div className="os-wait" role="status">
           <span className="os-spinner" aria-hidden />
-          <span>{isMobileApp ? "Waiting for Google…" : isDesktop ? "Finish in your browser…" : "Signing in…"}</span>
+          <span>{isMobileApp ? (back ? "Finishing sign-in…" : "Waiting for Google…") : isDesktop ? "Finish in your browser…" : "Signing in…"}</span>
+          {slow && (
+            <button type="button" className="btn" onClick={tryAgain}>
+              Try again
+            </button>
+          )}
           <button type="button" className="btn ghost" onClick={cancel}>
             Cancel
           </button>

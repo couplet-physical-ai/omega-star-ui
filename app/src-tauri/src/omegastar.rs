@@ -30,10 +30,10 @@ type Res<T> = Result<T, CmdError>;
 /// A failed `os_*` command as the window gets it (status 0: no answer arrived).
 #[derive(Debug, serde::Serialize)]
 pub struct CmdError {
-    status: u16,
-    code: String,
-    message: String,
-    hint: Option<String>,
+    pub(crate) status: u16,
+    pub(crate) code: String,
+    pub(crate) message: String,
+    pub(crate) hint: Option<String>,
 }
 
 impl From<omega_data::ApiError> for CmdError {
@@ -351,20 +351,6 @@ fn err(e: omega_data::ApiError) -> CmdError {
     e.into()
 }
 
-#[cfg(mobile)]
-fn auth_session_error(message: String) -> CmdError {
-    let code = if message == "cancelled" {
-        "cancelled"
-    } else {
-        "auth_session"
-    };
-    CmdError {
-        status: 0,
-        code: code.into(),
-        message,
-        hint: None,
-    }
-}
 
 #[tauri::command]
 pub async fn os_status(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
@@ -378,40 +364,69 @@ pub async fn os_sign_in(os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
     os.inner().clone().sign_in().await.map_err(err)
 }
 
-/// The mobile system-browser sign-in; PKCE state stays in Rust while the native session is open.
+/// The mobile sign-in; PKCE state stays in Rust. A private sheet first, then the shared sheet, then
+/// Safari (src/signin.rs), so one stuck path never strands anyone. Each step reports to /auth/telemetry.
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn os_sign_in(app: AppHandle, os: State<'_, Arc<OmegaData>>) -> Res<OsStatus> {
+    use crate::signin::{self, Mode};
     let data = os.inner().clone();
-    let mut pending = data.begin_app_sign_in().await.map_err(err)?;
-    let callback = tokio::select! {
-        result = tauri_plugin_auth_session::authenticate(
-            app.clone(),
-            pending.authorize_url.clone(),
-            omega_data::auth::APP_REDIRECT_SCHEME.to_owned(),
-        ) => result.map_err(auth_session_error)?,
-        _ = pending.cancelled() => {
-            let _ = tauri_plugin_auth_session::cancel(app.clone()).await;
-            return Err(CmdError {
-                status: 0,
-                code: "cancelled".into(),
-                message: "the sign-in was cancelled".into(),
-                hint: None,
-            });
-        }
-        _ = tokio::time::sleep(omega_data::auth::SIGN_IN_TIMEOUT) => {
-            let _ = tauri_plugin_auth_session::cancel(app.clone()).await;
-            return Err(CmdError {
-                status: 0,
-                code: "auth_session".into(),
-                message: "the system sign-in session timed out".into(),
-                hint: None,
-            });
+    let tel = signin::Telemetry::new(data.server());
+    tel.send("begin", None, None);
+    let mut pending = match data.begin_app_sign_in().await {
+        Ok(p) => p,
+        Err(e) => {
+            tel.send("begin_failed", None, Some(&e.message));
+            return Err(err(e));
         }
     };
-    data.finish_app_sign_in(&callback.callback_url, pending)
-        .await
-        .map_err(err)
+    let deadline = tokio::time::sleep(omega_data::auth::SIGN_IN_TIMEOUT);
+    tokio::pin!(deadline);
+    let mut mode = Mode::Private;
+    let mut cancels = 0;
+    let callback = loop {
+        tel.send("open", Some(mode), None);
+        let url = pending.authorize_url.clone();
+        let outcome = tokio::select! {
+            r = signin::attempt(&app, mode, &url) => r,
+            _ = pending.cancelled() => {
+                let _ = tauri_plugin_auth_session::cancel(app.clone()).await;
+                tel.send("cancelled_by_app", Some(mode), None);
+                return Err(CmdError { status: 0, code: "cancelled".into(), message: "the sign-in was cancelled".into(), hint: None });
+            }
+            _ = &mut deadline => {
+                let _ = tauri_plugin_auth_session::cancel(app.clone()).await;
+                tel.send("timed_out", Some(mode), None);
+                return Err(CmdError { status: 0, code: "auth_session".into(), message: "the sign-in timed out".into(), hint: None });
+            }
+        };
+        match outcome {
+            Ok(url) => {
+                tel.send("returned", Some(mode), None);
+                break url;
+            }
+            Err(e) => {
+                if e == "cancelled" {
+                    cancels += 1;
+                }
+                tel.send("failed", Some(mode), Some(&e));
+                match signin::next_after(mode, &e, cancels) {
+                    Some(next) => mode = next,
+                    None => return Err(signin::failed(e)),
+                }
+            }
+        }
+    };
+    match data.finish_app_sign_in(&callback, pending).await {
+        Ok(status) => {
+            tel.send("signed_in", Some(mode), None);
+            Ok(status)
+        }
+        Err(e) => {
+            tel.send("exchange_failed", Some(mode), Some(&e.message));
+            Err(err(e))
+        }
+    }
 }
 
 #[tauri::command]

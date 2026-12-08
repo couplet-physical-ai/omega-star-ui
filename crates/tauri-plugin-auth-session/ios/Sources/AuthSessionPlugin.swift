@@ -5,6 +5,12 @@ import UIKit
 struct AuthenticateArgs: Decodable {
   let url: String
   let callbackScheme: String
+  /// A private session (no Safari cookies in or out): a stale Google or Omega Star cookie can't wedge it.
+  let ephemeral: Bool?
+}
+
+struct OpenArgs: Decodable {
+  let url: String
 }
 
 class AuthSessionPlugin: Plugin, ASWebAuthenticationPresentationContextProviding {
@@ -49,12 +55,26 @@ class AuthSessionPlugin: Plugin, ASWebAuthenticationPresentationContextProviding
         }
         invoke.resolve(["callbackUrl": callbackURL.absoluteString])
       }
-      session.prefersEphemeralWebBrowserSession = false
+      session.prefersEphemeralWebBrowserSession = args.ephemeral ?? true
       session.presentationContextProvider = self
       self.activeSession = session
       if !session.start() {
         self.activeSession = nil
         invoke.reject("failed to start authentication session")
+      }
+    }
+  }
+
+  /// The system browser (Safari): the last-resort sign-in comes back through the app's URL scheme.
+  @objc public func openExternal(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(OpenArgs.self)
+    guard let url = URL(string: args.url), url.scheme == "https" || url.scheme == "http" else {
+      invoke.reject("invalid URL")
+      return
+    }
+    DispatchQueue.main.async {
+      UIApplication.shared.open(url, options: [:]) { opened in
+        if opened { invoke.resolve() } else { invoke.reject("Safari didn't open") }
       }
     }
   }

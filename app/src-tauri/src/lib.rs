@@ -35,6 +35,8 @@ mod plugins; // plugin bundles: plugins_sync and the omegaplugin:// scheme (crat
 mod room_ws; // the y-websocket relay canvas_ws.rs and docs_ws.rs share
 #[cfg(any(desktop, target_os = "ios"))]
 mod secrets;
+#[cfg(mobile)]
+mod signin; // the phone sign-in: private sheet, shared sheet, then Safari, with telemetry
 mod share; // Copy Link to This View: the Edit menu item (macOS) and its clipboard write
 mod tools;
 #[cfg(desktop)]

@@ -15,9 +15,16 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 @InvokeArg
+class OpenArgs {
+    lateinit var url: String
+}
+
+@InvokeArg
 class AuthenticateArgs {
     lateinit var url: String
     lateinit var callbackScheme: String
+    // iOS only (a private ASWebAuthenticationSession); Custom Tabs have no such mode.
+    var ephemeral: Boolean? = null
 }
 
 @TauriPlugin
@@ -57,6 +64,23 @@ class AuthSessionPlugin(private val activity: Activity) : Plugin(activity) {
             } else {
                 finishWithError(message)
             }
+        }
+    }
+
+    /** The system browser: the last-resort sign-in comes back through the app's URL scheme. */
+    @Command
+    fun openExternal(invoke: Invoke) {
+        val args = invoke.parseArgs(OpenArgs::class.java)
+        val uri = Uri.parse(args.url)
+        if (uri.scheme != "https" && uri.scheme != "http") {
+            invoke.reject("invalid URL")
+            return
+        }
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "the browser didn't open")
         }
     }
 

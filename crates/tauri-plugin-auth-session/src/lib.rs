@@ -25,18 +25,41 @@ pub async fn authenticate<R: Runtime>(
     url: String,
     callback_scheme: String,
 ) -> Result<Callback, String> {
+    authenticate_with(app, url, callback_scheme, false).await
+}
+
+/// [`authenticate`], choosing a private (ephemeral) iOS session that shares no cookies with Safari.
+pub async fn authenticate_with<R: Runtime>(
+    app: AppHandle<R>,
+    url: String,
+    callback_scheme: String,
+    ephemeral: bool,
+) -> Result<Callback, String> {
     #[cfg(mobile)]
     {
-        mobile::authenticate(app, url, callback_scheme).await
+        mobile::authenticate(app, url, callback_scheme, ephemeral).await
     }
     #[cfg(desktop)]
     {
-        let _ = app;
+        let _ = (app, ephemeral);
         desktop::authenticate(&url, &callback_scheme)
     }
 }
 
 /// Cancel the active native authentication session, if there is one.
+/// Open an http(s) URL in the system browser (Safari on iOS): the last-resort sign-in.
+pub async fn open_external<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        mobile::open_external(app, url).await
+    }
+    #[cfg(desktop)]
+    {
+        let _ = (app, url);
+        Err("open_external is for the mobile app".into())
+    }
+}
+
 pub async fn cancel<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     #[cfg(mobile)]
     {

@@ -91,6 +91,14 @@ fn register_scheme<R: Runtime>(_app: &AppHandle<R>) {
 }
 
 fn deliver<R: Runtime>(app: &AppHandle<R>, urls: impl IntoIterator<Item = String>) {
+    // A system-browser sign-in comes back as com.exowatt.omegastar://oauth/callback: hand it to the waiting sign-in.
+    let urls: Vec<String> = urls.into_iter().collect();
+    #[cfg(mobile)]
+    for u in &urls {
+        if crate::signin::is_app_callback(u) {
+            crate::signin::deliver_callback(u.clone());
+        }
+    }
     let urls = ours(urls);
     if urls.is_empty() {
         return;

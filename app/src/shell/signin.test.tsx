@@ -70,6 +70,32 @@ describe("SignInGate", () => {
     expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 
+  it("a slow phone sign-in offers Try again, which starts a new one; back in the app it says Finishing", async () => {
+    platformState.mobile = true;
+    setup({ ...SIGNED_OUT });
+    let calls = 0;
+    const ends: (() => void)[] = [];
+    fake.signIn = () => {
+      calls += 1;
+      return new Promise<void>((_, reject) => ends.push(() => reject(Object.assign(new Error("cancelled"), { code: "cancelled" }))));
+    };
+    fake.cancelSignIn = async () => ends.shift()?.();
+    render(<SignInGate>{page}</SignInGate>);
+    const button = await screen.findByRole("button", { name: "Sign in with Google" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(button);
+    expect(screen.getByRole("status").textContent).toMatch(/Waiting for Google…/);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(25_000));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(screen.getByRole("status").textContent).toMatch(/Finishing sign-in…/);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(calls).toBe(2);
+    expect(screen.getByRole("status").textContent).toMatch(/Waiting for Google…/);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("offers Exowatt sign-in and the local demo: no API key", async () => {
     setup({ ...SIGNED_OUT });
     render(<SignInGate>{page}</SignInGate>);

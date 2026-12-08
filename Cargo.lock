@@ -2895,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "omega-account"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "omega-agent"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2933,7 +2933,7 @@ dependencies = [
 
 [[package]]
 name = "omega-core"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "chrono",
  "serde",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "omega-data"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2969,7 +2969,7 @@ dependencies = [
 
 [[package]]
 name = "omega-mcp"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "axum",
  "hex",
@@ -2984,7 +2984,7 @@ dependencies = [
 
 [[package]]
 name = "omega-star"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3017,7 +3017,7 @@ dependencies = [
 
 [[package]]
 name = "omega-update"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "chrono",
  "hex",
@@ -3032,7 +3032,7 @@ dependencies = [
 
 [[package]]
 name = "omega-vault"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "aes",
  "argon2",
@@ -4740,7 +4740,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-auth-session"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "serde",
  "tauri",
@@ -4813,7 +4813,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-phonon"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "serde",
  "serde_json",
