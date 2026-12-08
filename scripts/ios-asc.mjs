@@ -12,7 +12,7 @@ const KEY_ID = readFileSync(join(SIGNING_DIR, 'asc-key-id'), 'utf8').trim();
 const ISSUER = readFileSync(join(SIGNING_DIR, 'asc-issuer'), 'utf8').trim();
 const PRIVATE_KEY = createPrivateKey(readFileSync(join(SIGNING_DIR, `AuthKey_${KEY_ID}.p8`)));
 const APP_ID = process.env.OMEGA_IOS_ASC_APP_ID || '0000000000';
-const VERSION_ID = process.env.OMEGA_IOS_ASC_VERSION_ID || '06e86211-87b0-4e9d-8990-0a1b4d97d4a5';
+const VERSION_ID = process.env.OMEGA_IOS_ASC_VERSION_ID || '00000000-0000-0000-0000-000000000000';
 const BUNDLE_ID = 'com.exowatt.omegastar';
 const API = 'https://api.appstoreconnect.apple.com';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

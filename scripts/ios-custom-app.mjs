@@ -3,17 +3,17 @@
 //   node custom-app.mjs attach <file.mp4>                   App Review attachment (reserve, upload, commit)
 //   node custom-app.mjs notes <notes.txt>                   update the review notes only
 //   node custom-app.mjs status                               version / build / submission state
-//   node custom-app.mjs submit                               submit version 0.8.3 for review (only after the Private switch)
+//   node custom-app.mjs submit                               submit the version for review (only after the Private switch)
 import fs from "node:fs"; import crypto from "node:crypto";
 const d = process.env.HOME + "/.config/exowatt-apple-signing/";
 const kid = fs.readFileSync(d + "asc-key-id", "utf8").trim(), iss = fs.readFileSync(d + "asc-issuer", "utf8").trim(), key = fs.readFileSync(d + "AuthKey_XXXXXXXXXX.p8");
-const APP = "0000000000", V = "06e86211-87b0-4e9d-8990-0a1b4d97d4a5", RD = "4d7d1954-d8f9-4b17-a2e7-af64da37567e";
+const APP = "0000000000", V = process.env.OMEGA_IOS_ASC_VERSION_ID || "00000000-0000-0000-0000-000000000000", RD = process.env.OMEGA_IOS_ASC_REVIEW_DETAIL_ID || "00000000-0000-0000-0000-000000000000";
 function tok() { const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"); const now = Math.floor(Date.now() / 1000);
   const h = b({ alg: "ES256", kid, typ: "JWT" }), p = b({ iss, iat: now, exp: now + 900, aud: "appstoreconnect-v1" });
   return h + "." + p + "." + crypto.sign("sha256", Buffer.from(h + "." + p), { key, dsaEncoding: "ieee-p1363" }).toString("base64url"); }
 async function api(m, path, body) { const r = await fetch("https://api.appstoreconnect.apple.com" + path, { method: m, headers: { Authorization: "Bearer " + tok(), "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); const j = t ? JSON.parse(t) : null; if (r.status >= 300) throw new Error(`${m} ${path}: ${r.status} ${JSON.stringify(j?.errors?.map((e) => e.code + ": " + e.detail))}`); return j; }
-async function buildId(n) { const r = await api("GET", `/v1/builds?filter[app]=${APP}&filter[version]=${n}&filter[preReleaseVersion.version]=0.8.3`); const b = r.data?.[0]; if (!b) throw new Error(`build ${n} not found`); if (b.attributes.processingState !== "VALID") throw new Error(`build ${n} is ${b.attributes.processingState}`); return b.id; }
+async function buildId(n) { const r = await api("GET", `/v1/builds?filter[app]=${APP}&filter[version]=${n}&filter[preReleaseVersion.version]=${process.env.OMEGA_IOS_VERSION || "0.8.4"}`); const b = r.data?.[0]; if (!b) throw new Error(`build ${n} not found`); if (b.attributes.processingState !== "VALID") throw new Error(`build ${n} is ${b.attributes.processingState}`); return b.id; }
 async function status() {
   const v = await api("GET", `/v1/appStoreVersions/${V}?include=build`);
   const subs = await api("GET", `/v1/reviewSubmissions?filter[app]=${APP}`);
