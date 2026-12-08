@@ -1,0 +1,30 @@
+# Phone sign-in fallbacks: the private sheet, then (dismissed) the shared sheet, then (dismissed) Safari.
+# The script then opens a com.exowatt.omegastar://oauth/callback link, as Safari would, and the app takes it.
+appId: com.exowatt.omegastar
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in with Google"
+    timeout: 30000
+- tapOn: "Sign in with Google"
+# 1. Private sheet: no "wants to use … to sign in" prompt, the Google page opens straight away.
+- extendedWaitUntil:
+    visible:
+      text: "Cancel"
+    timeout: 30000
+- takeScreenshot: "f1-private-sheet"
+- tapOn: "Cancel"
+# 2. Shared sheet: iOS asks first (that prompt is the sign it shares Safari's cookies).
+- extendedWaitUntil:
+    visible:
+      text: ".*Wants to Use.*"
+    timeout: 20000
+- takeScreenshot: "f2-shared-prompt"
+- tapOn: "Cancel"
+# 3. Safari opens with the same sign-in.
+- extendedWaitUntil:
+    visible:
+      text: ".*(accounts.google.com|omegastar.exowatt.com|Sign in).*"
+    timeout: 30000
+- takeScreenshot: "f3-safari"
