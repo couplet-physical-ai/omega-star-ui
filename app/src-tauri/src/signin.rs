@@ -40,12 +40,8 @@ pub const MODES: [Mode; 3] = [Mode::Private, Mode::Shared, Mode::Safari];
 /// How long the Safari attempt waits for the app link to come back.
 pub const SAFARI_WAIT: Duration = Duration::from_secs(300);
 
-/// What one attempt ended with, and whether the next mode should be tried.
-pub fn next_after(mode: Mode, error: &str, cancels_so_far: usize) -> Option<Mode> {
-    // Two dismissed sheets in a row is the person saying no: don't push Safari on them.
-    if error == "cancelled" && cancels_so_far >= 2 {
-        return None;
-    }
+/// The mode to try after one fails, dismissed or not (the app's own Cancel stops everything instead).
+pub fn next_after(mode: Mode) -> Option<Mode> {
     let i = MODES.iter().position(|m| *m == mode)?;
     MODES.get(i + 1).copied()
 }
@@ -157,11 +153,9 @@ mod tests {
 
     #[test]
     fn modes_run_private_then_shared_then_safari() {
-        assert_eq!(next_after(Mode::Private, "boom", 0), Some(Mode::Shared));
-        assert_eq!(next_after(Mode::Private, "cancelled", 1), Some(Mode::Shared));
-        assert_eq!(next_after(Mode::Shared, "boom", 0), Some(Mode::Safari));
-        assert_eq!(next_after(Mode::Shared, "cancelled", 2), None);
-        assert_eq!(next_after(Mode::Safari, "boom", 0), None);
+        assert_eq!(next_after(Mode::Private), Some(Mode::Shared));
+        assert_eq!(next_after(Mode::Shared), Some(Mode::Safari));
+        assert_eq!(next_after(Mode::Safari), None);
     }
 
     #[test]

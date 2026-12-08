@@ -383,7 +383,6 @@ pub async fn os_sign_in(app: AppHandle, os: State<'_, Arc<OmegaData>>) -> Res<Os
     let deadline = tokio::time::sleep(omega_data::auth::SIGN_IN_TIMEOUT);
     tokio::pin!(deadline);
     let mut mode = Mode::Private;
-    let mut cancels = 0;
     let callback = loop {
         tel.send("open", Some(mode), None);
         let url = pending.authorize_url.clone();
@@ -406,11 +405,8 @@ pub async fn os_sign_in(app: AppHandle, os: State<'_, Arc<OmegaData>>) -> Res<Os
                 break url;
             }
             Err(e) => {
-                if e == "cancelled" {
-                    cancels += 1;
-                }
                 tel.send("failed", Some(mode), Some(&e));
-                match signin::next_after(mode, &e, cancels) {
+                match signin::next_after(mode) {
                     Some(next) => mode = next,
                     None => return Err(signin::failed(e)),
                 }
