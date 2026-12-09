@@ -2,6 +2,8 @@
 
 # Omega Star
 
+**Public mirror of Omega Star, Apache-2.0.** This repository is a scrubbed mirror of Exowatt's `omega-star-ui` repository, published under the [Apache License 2.0](LICENSE) (see also [NOTICE](NOTICE)). Internal infrastructure identifiers (private hostnames and IPs, cloud account and resource ids) were replaced with placeholders such as `example.internal`, `10.0.0.x` and `000000000000`, so deploy scripts and CI configuration here are reference material and do not run as-is. CI is disabled on this mirror; it is updated by re-syncing from the original.
+
 **This repository, `omega-star-ui`, is the Omega Star app**: the desktop app (Tauri), the web app served at
 <https://omegastar.exowatt.com/app/>, the layout catalogue, the design system and the `@exowatt/omegastar-*` SDK
 packages. Omega Star lives in three repositories:
